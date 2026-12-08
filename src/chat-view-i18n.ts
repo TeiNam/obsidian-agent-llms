@@ -97,6 +97,10 @@ export const VIEW_I18N = {
     linkSuggestFailed: (msg: string) => `Failed to apply: ${msg}`,
     linkSuggestProgress: (percent: number) => `Finding related notes… ${percent}% (click to cancel)`,
     linkSuggestCancelled: "Link suggestions cancelled.",
+    linkSuggestHeading: "Related notes",
+    linkSuggestNoWikiNotes: (folder: string) =>
+      `No indexed notes in the wiki folder "${folder}". Index the vault, then try again.`,
+    linkSuggestSelectAll: "Select all",
     canonicalTitle: "Duplicate candidates",
     canonicalIntro:
       "Nothing is deleted or merged. Approved clusters get aliases plus a candidate list written into the canonical note, so you can merge them yourself.",
@@ -283,6 +287,10 @@ ${content}`,
     linkSuggestFailed: (msg: string) => `반영 실패: ${msg}`,
     linkSuggestProgress: (percent: number) => `관련 노트를 찾는 중… ${percent}% (누르면 취소)`,
     linkSuggestCancelled: "링크 제안을 취소했습니다.",
+    linkSuggestHeading: "관련 노트",
+    linkSuggestNoWikiNotes: (folder: string) =>
+      `위키 폴더 "${folder}"에 색인된 노트가 없습니다. 볼트를 색인한 뒤 다시 시도하세요.`,
+    linkSuggestSelectAll: "모두 선택",
     canonicalTitle: "중복 후보",
     canonicalIntro:
       "아무것도 지우거나 합치지 않습니다. 승인한 군집은 정본 노트에 별칭과 후보 목록으로 기록되며, 병합은 직접 판단해 진행하세요.",
@@ -469,6 +477,10 @@ ${content}`,
     linkSuggestFailed: (msg: string) => `反映に失敗しました: ${msg}`,
     linkSuggestProgress: (percent: number) => `関連ノートを検索中… ${percent}%（クリックでキャンセル）`,
     linkSuggestCancelled: "リンク提案をキャンセルしました。",
+    linkSuggestHeading: "関連ノート",
+    linkSuggestNoWikiNotes: (folder: string) =>
+      `Wikiフォルダ「${folder}」にインデックス済みのノートがありません。ボルトをインデックスしてから再試行してください。`,
+    linkSuggestSelectAll: "すべて選択",
     canonicalTitle: "重複候補",
     canonicalIntro:
       "何も削除・統合しません。承認したクラスタは正本ノートに別名と候補一覧として記録され、統合はご自身で判断してください。",

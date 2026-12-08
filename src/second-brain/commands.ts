@@ -401,6 +401,12 @@ export function registerSecondBrainCommands(host: SecondBrainCommandHost): void 
   });
 
   host.addCommand({
+    id: "second-brain-wiki-link-suggestions",
+    name: n.cmdWikiLinkSuggestions,
+    callback: () => void openLinkSuggestions(host, "wiki"),
+  });
+
+  host.addCommand({
     id: "second-brain-review-queue",
     name: n.cmdReviewQueue,
     callback: async () => {

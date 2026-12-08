@@ -289,10 +289,13 @@ export function parseRelatedLinksBlock(block: string | null): string[] {
  * 제목은 표시용 별칭(`[[경로|제목]]`)으로 붙인다.
  *
  * 기존 링크를 먼저 두어 순서를 안정시킨다. 대소문자만 다른 중복은 하나로 합친다.
+ *
+ * @param heading 블록 제목. 사용자 언어로 넘긴다. 링크만 되읽으므로 언어를 바꿔도 이전 링크는 남는다.
  */
 export function mergeRelatedLinksBlock(
   existingBlock: string | null,
-  suggestions: readonly LinkSuggestion[]
+  suggestions: readonly LinkSuggestion[],
+  heading = "관련 노트"
 ): string {
   /** 중복 판정용 소문자 키. 표시에는 쓰지 않는다 — 경로 대소문자를 보존해야 한다. */
   const seen = new Set<string>();
@@ -319,7 +322,7 @@ export function mergeRelatedLinksBlock(
 
   if (links.length === 0) return "";
 
-  const lines = ["## 관련 노트", ""];
+  const lines = [`## ${heading}`, ""];
   for (const { target, alias } of links) {
     lines.push(`- ${formatNoteLink(target, alias)}`);
   }

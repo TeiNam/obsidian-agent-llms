@@ -39,6 +39,7 @@ export const NOTICE_I18N = {
     cmdDecisions: "Extract decisions → ledger (decisions)",
     cmdCanonicalize: "Review duplicate candidates (canonical note and aliases)",
     cmdLinkSuggestions: "Suggest links (connect orphan and stub notes)",
+    cmdWikiLinkSuggestions: "Suggest links across the wiki (connect wiki notes by meaning)",
     cmdReviewQueue: "Review queue (notes to revisit)",
     cmdRunScheduler: "Run Second Brain cleanup (scheduler)",
 
@@ -238,6 +239,7 @@ export const NOTICE_I18N = {
     cmdDecisions: "결정 추출 → 원장 (decisions)",
     cmdCanonicalize: "중복 후보 검토 (정본·별칭 정리)",
     cmdLinkSuggestions: "링크 제안 (고아·스텁 노트 연결)",
+    cmdWikiLinkSuggestions: "위키 전체 링크 제안 (의미가 가까운 위키 노트 연결)",
     cmdReviewQueue: "복습 큐 (다시 볼 노트)",
     cmdRunScheduler: "Second Brain 정리 실행 (스케줄러)",
 
@@ -434,6 +436,7 @@ export const NOTICE_I18N = {
     cmdDecisions: "決定を抽出 → 台帳 (decisions)",
     cmdCanonicalize: "重複候補をレビュー (正本・エイリアス整理)",
     cmdLinkSuggestions: "リンク提案 (孤立・スタブノートの接続)",
+    cmdWikiLinkSuggestions: "Wiki全体のリンク提案 (意味の近いWikiノートを接続)",
     cmdReviewQueue: "復習キュー (見直すノート)",
     cmdRunScheduler: "Second Brain整理を実行 (スケジューラ)",
 

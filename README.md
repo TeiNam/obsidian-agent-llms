@@ -37,6 +37,7 @@ An AI assistant sidebar plugin for Obsidian with multi-provider backend support 
 - **Citation Verification** — Cited note paths and `#heading` anchors are checked against the index; unresolved citations are flagged under the answer
 - **Contradiction Review** — Approve contradiction fixes note by note; only the generated region is replaced (0 LLM calls to apply)
 - **Link Suggestions** — Proposes links for orphan and stub notes from index embeddings (0 LLM calls)
+- **Wiki-wide link suggestions** — Does the same for every note in the wiki folder, so wiki notes connect to each other and to your own notes in the graph. Links are written only into wiki notes, and only the ones you approve
 - **Duplicate Candidates** — Finds notes covering the same subject and proposes a canonical note plus aliases; nothing is deleted or merged (0 LLM calls)
 - **Decision Ledger** — Collects scattered decisions with rationale, owner, deadline, and sources; superseded decisions are marked rather than deleted
 - **Inbox Triage** — Suggests titles, folders, and tags for newly captured notes; renames go through Obsidian's link-preserving API

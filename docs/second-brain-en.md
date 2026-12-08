@@ -113,17 +113,20 @@ With both Second Brain and the scheduler enabled, the plugin checks on startup a
 
 ### Approval-Based Cleanup
 
-Five commands propose changes and then wait. Each opens a list you tick item by item; nothing is written until you approve, and what gets written goes into a sentinel block, so your own text in the same file survives.
+Six commands propose changes and then wait. Each opens a list you tick item by item; nothing is written until you approve, and what gets written goes into a sentinel block, so your own text in the same file survives.
 
 | Command | What it proposes | LLM calls to apply |
 |---------|------------------|--------------------|
 | Review and apply contradictions (reconcile → apply) | Corrections for statements that conflict across notes on one topic | 0 — the check already ran |
 | Suggest links (connect orphan and stub notes) | Links from orphan and stub notes to related notes | 0 |
+| Suggest links across the wiki (connect wiki notes by meaning) | Links from every note in the wiki folder to related notes, wiki notes included | 0 |
 | Review duplicate candidates (canonical note and aliases) | A canonical note plus aliases for notes covering the same subject | 0 |
 | Extract decisions → ledger (decisions) | Decisions with rationale, owner, deadline, and sources | 0 — extraction already ran |
 | Inbox triage (title, move, tag suggestions) | A title, target folder, and tags for newly captured notes | 0 — the suggestions already ran |
 
 **Link suggestions** require a similarity of at least 0.82 and propose at most three links per note. The approved links are appended in a `related-links` block, and re-running replaces that block rather than appending duplicates. Each note is compared as a whole: its chunk vectors are averaged into one vector, so a single shared chunk, such as a template header, does not produce a link. In a large vault the search can take a while. A progress notice appears, and clicking it cancels the search.
+
+The orphan-and-stub command leaves the wiki folder out on both ends. **Suggest links across the wiki** starts from every Markdown note in the wiki folder and may link to any indexed note, wiki notes included, so the wiki connects in the graph. It writes only into wiki notes, never into your own notes. The list can be long, so the approval screen has a **Select all** box; nothing is selected until you tick it.
 
 **Duplicate candidates** require a similarity of at least 0.9, and a cluster holds at most 8 notes. **Nothing is deleted or merged.** The canonical note gets `aliases` in its frontmatter plus a `canonical-candidates` block listing the rest, so you can merge them yourself — or decide they were not duplicates after all.
 
