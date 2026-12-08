@@ -57,4 +57,4 @@ npm run build
 git diff --check
 ```
 
-빌드 결과인 `main.js`와 저장소의 `manifest.json`, `styles.css`가 설치 파일이다. 최소 Obsidian 버전은 1.13.2다.
+빌드 결과인 `main.js`·`styles.css`와 저장소의 `manifest.json`이 설치 파일이다. `styles.css`는 빌드가 `src/styles/`의 파일을 이름 순서대로 이어 붙여 만든다. 최소 Obsidian 버전은 1.13.2다.

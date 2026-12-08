@@ -1,5 +1,6 @@
-# 빌드 출력
+# 빌드 출력. styles.css 는 빌드가 src/styles/ 를 이어 붙여 만든다(esbuild.config.mjs).
 main.js
+styles.css
 dist/
 
 # 의존성
