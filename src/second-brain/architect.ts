@@ -175,7 +175,7 @@ function renderModuleLines(node: ModuleNode, depth: number): string[] {
       lines.push(`${indent}- ${name}/`);
       lines.push(...renderModuleLines(child, depth + 1));
     } else {
-      const mark = child.isEntryPoint === true ? " (진입점)" : "";
+      const mark = child.isEntryPoint === true ? " (entry point)" : "";
       lines.push(`${indent}- ${name}${mark}`);
     }
   }
@@ -220,13 +220,13 @@ export function buildArchitectureSections(tree: ModuleNode): Record<string, stri
 
   // --- overview 섹션 ---
   const entryPointLabel =
-    entryPoints.length > 0 ? entryPoints.map((p) => `\`${p}\``).join(", ") : "없음";
+    entryPoints.length > 0 ? entryPoints.map((p) => `\`${p}\``).join(", ") : "none";
   const overview = [
-    "## 개요",
+    "## Overview",
     "",
-    `- 총 파일 수: ${files.length}`,
-    `- 총 디렉터리 수: ${dirs.length}`,
-    `- 진입점: ${entryPointLabel}`,
+    `- Total files: ${files.length}`,
+    `- Total directories: ${dirs.length}`,
+    `- Entry points: ${entryPointLabel}`,
   ].join("\n");
 
   // --- modules 섹션 ---
@@ -236,10 +236,10 @@ export function buildArchitectureSections(tree: ModuleNode): Record<string, stri
   const moduleLines = allModuleLines.slice(0, MAX_MODULE_LINES);
   const omittedLines = allModuleLines.length - moduleLines.length;
   const modules = [
-    "## 모듈 구조",
+    "## Module structure",
     "",
-    ...(moduleLines.length > 0 ? moduleLines : ["_모듈이 없습니다._"]),
-    ...(omittedLines > 0 ? ["", `_... 외 ${omittedLines}개 항목 생략_`] : []),
+    ...(moduleLines.length > 0 ? moduleLines : ["_No modules._"]),
+    ...(omittedLines > 0 ? ["", `_... ${omittedLines} more entries omitted_`] : []),
   ].join("\n");
 
   // --- decisions 섹션 ---
@@ -247,14 +247,14 @@ export function buildArchitectureSections(tree: ModuleNode): Record<string, stri
   const decisionLines =
     entryPoints.length > 0
       ? entryPoints.map((p) => `- \`${p}\``)
-      : ["- 없음"];
+      : ["- none"];
   const decisions = [
-    "## 설계 결정",
+    "## Design decisions",
     "",
-    "검토 대상 진입점:",
+    "Entry points to review:",
     ...decisionLines,
     "",
-    "_각 진입점과 모듈 경계에 대한 설계 결정과 근거를 여기에 기록합니다._",
+    "_Record the design decisions and rationale for each entry point and module boundary here._",
   ].join("\n");
 
   return { overview, modules, decisions };
@@ -279,6 +279,31 @@ import { upsertGeneratedBlock } from "./sentinel-blocks";
 import { processIfChanged } from "./vault-write";
 import { ensureWikiFolders } from "./wiki-structure";
 import { toolI18n } from "../tool-result-i18n";
+import { outputLanguageInstruction } from "../output-language";
+import type { Locale } from "../types";
+
+/** 아키텍트가 사용자에게 돌려주는 문구. 섹션 골격은 프롬프트 전용이라 영어로 둔다. */
+export const ARCHITECT_I18N = {
+  en: {
+    wholeVault: "entire vault",
+    outsideVault: (path: string) =>
+      `Paths outside the vault can't be scanned (read-only, outside permitted scope): ${path}`,
+  },
+  ko: {
+    wholeVault: "볼트 전체",
+    outsideVault: (path: string) =>
+      `볼트 밖 경로는 스캔할 수 없습니다(읽기 전용·권한 범위 밖): ${path}`,
+  },
+  ja: {
+    wholeVault: "ボールト全体",
+    outsideVault: (path: string) =>
+      `ボールト外のパスはスキャンできません(読み取り専用・権限範囲外): ${path}`,
+  },
+} as const;
+
+function architectText(locale: Locale | undefined) {
+  return ARCHITECT_I18N[locale ?? "en"] ?? ARCHITECT_I18N.en;
+}
 
 /** 아키텍처 노트 파일명(Wiki_Folder 루트에 작성). */
 const ARCHITECTURE_NOTE_NAME = "Architecture.md";
@@ -298,9 +323,10 @@ const ARCHITECT_MAX_TOKENS = 1500;
 
 /** 섹션(Block_Key)별 LLM 작성 지침. ARCHITECTURE_SECTION_KEYS 와 키가 일치한다. */
 const SECTION_GUIDANCE: Record<string, string> = {
-  overview: "코드베이스의 목적과 전체 구조를 2~4문장으로 요약하십시오.",
-  modules: "주요 모듈/디렉터리의 역할과 책임을 간결한 목록으로 설명하십시오.",
-  decisions: "구조에서 드러나는 설계 결정과 그 근거를 추정하여 정리하고, 추정은 추정임을 밝히십시오.",
+  overview: "Summarize the codebase's purpose and overall structure in 2-4 sentences.",
+  modules: "Describe the role and responsibility of each main module/directory as a concise list.",
+  decisions:
+    "Infer the design decisions the structure reveals and their rationale, and mark inferences as inferences.",
 };
 
 /**
@@ -312,7 +338,8 @@ const SECTION_GUIDANCE: Record<string, string> = {
  * @returns 성공 시 정규화된 볼트 상대 경로(루트는 ""), 실패 시 거부 메시지.
  */
 function resolveScanPath(
-  scanPath?: string,
+  scanPath: string | undefined,
+  locale: Locale | undefined,
 ): { ok: true; path: string } | { ok: false; message: string } {
   if (scanPath === undefined || scanPath === null) {
     return { ok: true, path: "" };
@@ -328,7 +355,7 @@ function resolveScanPath(
   if (escapesVault) {
     return {
       ok: false,
-      message: `볼트 밖 경로는 스캔할 수 없습니다(읽기 전용·권한 범위 밖): ${scanPath}`,
+      message: architectText(locale).outsideVault(String(scanPath)),
     };
   }
   return { ok: true, path: normalizePath(raw) };
@@ -339,18 +366,20 @@ function buildArchitectSectionPrompt(
   sectionKey: string,
   skeleton: string,
   scanLabel: string,
+  locale: Locale | undefined,
 ): string {
   return [
-    `# 아키텍처 노트 작성 — ${sectionKey} 섹션`,
+    `# Write architecture note — ${sectionKey} section`,
     "",
-    `다음은 코드베이스(${scanLabel}) 스캔으로 추출한 구조 정보입니다.`,
+    `Below is the structure extracted by scanning the codebase (${scanLabel}).`,
     "",
     skeleton,
     "",
-    "## 작성 지침",
-    `- ${SECTION_GUIDANCE[sectionKey] ?? "이 섹션 내용을 마크다운으로 작성하십시오."}`,
-    "- 제공된 구조 정보만 근거로 작성하고, 근거 없는 단정은 피하십시오.",
-    "- 마크다운 본문만 출력하십시오(프론트매터·코드펜스 불필요).",
+    "## Instructions",
+    `- ${SECTION_GUIDANCE[sectionKey] ?? "Write this section's content in Markdown."}`,
+    "- Base the text only on the structure provided and avoid unsupported claims.",
+    "- Output only the Markdown body (no frontmatter or code fences).",
+    `- ${outputLanguageInstruction(locale)}`,
   ].join("\n");
 }
 
@@ -371,12 +400,12 @@ function buildArchitectSectionPrompt(
  */
 export async function runArchitect(ctx: SecondBrainContext, scanPath?: string): Promise<string> {
   // 1) 스캔 경로 검증 (Req 10.5)
-  const resolved = resolveScanPath(scanPath);
+  const resolved = resolveScanPath(scanPath, ctx.locale);
   if (!resolved.ok) {
     return resolved.message;
   }
   const scanRoot = resolved.path;
-  const scanLabel = scanRoot === "" ? "볼트 전체" : scanRoot;
+  const scanLabel = scanRoot === "" ? architectText(ctx.locale).wholeVault : scanRoot;
 
   // 아키텍처 노트 경로(Wiki_Folder 루트). 스캔 시 자기 출력은 제외한다.
   const wikiFolder = normalizePath(ctx.wikiFolder);
@@ -401,7 +430,7 @@ export async function runArchitect(ctx: SecondBrainContext, scanPath?: string): 
   const summaries: Record<string, string> = {};
   for (const key of ARCHITECTURE_SECTION_KEYS) {
     const skeleton = sections[key] ?? "";
-    const prompt = buildArchitectSectionPrompt(key, skeleton, scanLabel);
+    const prompt = buildArchitectSectionPrompt(key, skeleton, scanLabel, ctx.locale);
     const response = await ctx.aiClient.converseLight(
       prompt,
       SECOND_BRAIN_SYSTEM_PROMPT,
@@ -435,7 +464,7 @@ export async function runArchitect(ctx: SecondBrainContext, scanPath?: string): 
     confidence: "medium",
     source: "architect",
   };
-  const noteContent = buildAiFirstNote({ meta, body });
+  const noteContent = buildAiFirstNote({ meta, body, locale: ctx.locale });
 
   // Wiki_Folder 구조를 보장한 뒤 노트를 생성한다(부모 폴더 보장).
   await ensureWikiFolders(ctx.app, ctx.wikiFolder);

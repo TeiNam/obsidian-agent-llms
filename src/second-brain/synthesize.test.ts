@@ -231,3 +231,10 @@ describe("runSynthesize — 실행 단위 테스트 (Req 7.2, 7.4, 7.6)", () => 
     expect(message).toContain("+ 새 종합");
   });
 });
+
+describe("buildSynthesisPrompt — 표시 언어", () => {
+  it("출력 언어 지시를 붙이고, locale 이 없으면 영어다", () => {
+    expect(buildSynthesisPrompt("t", [], "ko")).toContain("Write all prose in Korean");
+    expect(buildSynthesisPrompt("t", [])).toContain("Write all prose in English");
+  });
+});

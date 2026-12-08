@@ -30,8 +30,18 @@ import { GAP_REPORT_FILE } from "./knowledge-gaps";
 /** Wiki_Folder 하위에 두는 기본 카테고리 폴더 목록. 이 목록에 없는 카테고리는 "기타"로 분류된다. */
 export const WIKI_CATEGORIES = ["entities", "concepts", "projects"] as const;
 
-/** 알 수 없거나 미분류 노트를 모으는 그룹 이름 (Req 4.6). */
-const UNCATEGORIZED = "기타";
+/** 알 수 없거나 미분류 노트를 모으는 그룹의 내부 키 (Req 4.6). 화면 이름은 WIKI_STRUCTURE_I18N 이 정한다. */
+const UNCATEGORIZED = "other";
+
+/**
+ * index.md 카탈로그 문구. 카탈로그 블록은 통째로 다시 쓰고 되읽지 않으므로,
+ * 옛 `## 기타` 블록도 다음 갱신 때 사용자 언어 제목으로 바뀐다.
+ */
+export const WIKI_STRUCTURE_I18N = {
+  en: { uncategorized: "Other" },
+  ko: { uncategorized: "기타" },
+  ja: { uncategorized: "その他" },
+} as const;
 
 /** Index_Catalog의 한 항목 — 노트의 경로·제목·카테고리. */
 export interface CatalogEntry {
@@ -141,7 +151,11 @@ export function buildIndexCatalog(entries: CatalogEntry[], locale?: Locale): str
     // 그룹 내 항목을 제목 오름차순(동일 시 경로)으로 정렬 (Req 4.2)
     const sorted = [...bucket].sort(compareEntries);
     const lines = sorted.map((e) => `- ${formatNoteLink(pathWithoutExtension(e.path), e.title)}`);
-    sections.push(`## ${category}\n${lines.join("\n")}`);
+    const label =
+      category === UNCATEGORIZED
+        ? (WIKI_STRUCTURE_I18N[locale ?? "en"] ?? WIKI_STRUCTURE_I18N.en).uncategorized
+        : category;
+    sections.push(`## ${label}\n${lines.join("\n")}`);
   }
 
   return `${heading}\n\n${sections.join("\n\n")}\n`;

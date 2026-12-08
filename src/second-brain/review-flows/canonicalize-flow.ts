@@ -89,7 +89,7 @@ export async function openCanonicalize(host: ReviewFlowHost): Promise<void> {
           getGeneratedBlock(content, CANONICAL_BLOCK_KEY) ?? "",
           cluster.canonical.path
         );
-        return upsertGeneratedBlock(content, CANONICAL_BLOCK_KEY, buildCanonicalBlock(cluster));
+        return upsertGeneratedBlock(content, CANONICAL_BLOCK_KEY, buildCanonicalBlock(cluster, host.settings.language));
       });
       // 실제로 바뀐 노트만 센다.
       if (blockChanged || addedAliases > 0) {

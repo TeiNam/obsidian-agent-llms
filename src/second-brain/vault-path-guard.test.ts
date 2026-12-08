@@ -54,6 +54,13 @@ describe("ensureWithinFolder: 폴더 범위 검증", () => {
     expect(ensureWithinFolder(`${WIKI}/Concepts/Note.md`, WIKI).ok).toBe(true);
   });
 
+  it("거부 사유는 locale 을 따른다", () => {
+    const en = ensureWithinFolder("Other/Note.md", WIKI);
+    const ko = ensureWithinFolder("Other/Note.md", WIKI, "ko");
+    expect(!en.ok && en.reason).toContain("is not allowed");
+    expect(!ko.ok && ko.reason).toContain("허용되지 않습니다");
+  });
+
   it("접두사가 같은 다른 폴더는 거부한다", () => {
     // "Second Brain2" 는 "Second Brain" 하위가 아니다
     expect(ensureWithinFolder("Second Brain2/Note.md", WIKI).ok).toBe(false);

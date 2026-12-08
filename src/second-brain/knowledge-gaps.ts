@@ -31,13 +31,83 @@ export const GAP_REPORT_LIMIT = 20;
 /** 공백 후보의 종류. */
 export type GapKind = "orphan" | "stub" | "one-way" | "missing";
 
+/** 공백 근거 수치. 종류마다 채우는 필드가 다르다. */
+export interface GapFacts {
+  backlinks?: number;
+  chars?: number;
+  target?: string;
+  sources?: number;
+  total?: number;
+}
+
+/** 공백 리포트 문구. 리포트 블록은 통째로 교체되고 되읽지 않으므로 옛 한국어 리포트와 충돌하지 않는다. */
+export const KNOWLEDGE_GAPS_I18N = {
+  en: {
+    headings: {
+      missing: "Referenced but missing notes",
+      stub: "Referenced notes with too little content",
+      orphan: "Notes not connected to anything",
+      "one-way": "Notes linked in one direction only",
+    },
+    detail: {
+      orphan: () => "No incoming or outgoing links (unreachable by graph traversal).",
+      stub: (f: GapFacts) => `${f.backlinks} backlinks, but the body is only ${f.chars} characters.`,
+      oneWay: (f: GapFacts) => `Links to ${f.target}, but nothing links back.`,
+      missing: (f: GapFacts) =>
+        `Referenced ${f.total} times from ${f.sources} notes, but doesn't exist yet.`,
+    },
+  },
+  ko: {
+    headings: {
+      missing: "참조되지만 없는 노트",
+      stub: "참조는 받는데 내용이 부족한 노트",
+      orphan: "어디에도 연결되지 않은 노트",
+      "one-way": "한 방향으로만 연결된 노트",
+    },
+    detail: {
+      orphan: () => "들어오는 링크도 나가는 링크도 없습니다(그래프 순회로 도달 불가).",
+      stub: (f: GapFacts) => `백링크 ${f.backlinks}개인데 본문이 ${f.chars}자뿐입니다.`,
+      oneWay: (f: GapFacts) => `${f.target}를 링크하지만 되돌아오는 참조가 없습니다.`,
+      missing: (f: GapFacts) => `${f.sources}개 노트에서 총 ${f.total}번 참조하지만 아직 없습니다.`,
+    },
+  },
+  ja: {
+    headings: {
+      missing: "参照されているが存在しないノート",
+      stub: "参照されているが内容が不足しているノート",
+      orphan: "どこにもつながっていないノート",
+      "one-way": "一方向にしかリンクされていないノート",
+    },
+    detail: {
+      orphan: () => "入ってくるリンクも出ていくリンクもありません(グラフ探索で到達不可)。",
+      stub: (f: GapFacts) => `バックリンクが ${f.backlinks} 件あるのに、本文は ${f.chars} 文字しかありません。`,
+      oneWay: (f: GapFacts) => `${f.target} にリンクしていますが、戻ってくる参照がありません。`,
+      missing: (f: GapFacts) =>
+        `${f.sources} 件のノートから計 ${f.total} 回参照されていますが、まだ存在しません。`,
+    },
+  },
+} as const;
+
+function gapText(locale: Locale | undefined) {
+  return KNOWLEDGE_GAPS_I18N[locale ?? "en"] ?? KNOWLEDGE_GAPS_I18N.en;
+}
+
+/** 공백 후보의 사람이 읽는 근거 문구. */
+export function describeGap(gap: GapCandidate, locale?: Locale): string {
+  const d = gapText(locale).detail;
+  if (gap.kind === "orphan") return d.orphan();
+  if (gap.kind === "stub") return d.stub(gap.facts);
+  if (gap.kind === "one-way") return d.oneWay(gap.facts);
+  return d.missing(gap.facts);
+}
+
 /** 공백 후보 1건. */
 export interface GapCandidate {
   kind: GapKind;
   /** 대상 노트 경로(missing은 아직 존재하지 않는 링크 대상 이름) */
   path: string;
-  /** 사용자에게 보일 근거. "왜 이게 공백인가"를 숫자로 설명한다. */
-  detail: string;
+  /** "왜 이게 공백인가"를 설명하는 수치. 문구는 describeGap 이 locale 로 만든다. */
+  facts: GapFacts;
   /** 정렬 가중치. 클수록 먼저 보여준다. */
   weight: number;
 }
@@ -79,7 +149,7 @@ export function findOrphanNotes(
       gaps.push({
         kind: "orphan",
         path: entry.path,
-        detail: "들어오는 링크도 나가는 링크도 없습니다(그래프 순회로 도달 불가).",
+        facts: {},
         // 본문이 길수록 연결 안 된 손실이 크다. 1000자당 1점.
         weight: 1 + Math.min(bodyLength(entry) / 1000, 5),
       });
@@ -110,7 +180,7 @@ export function findStubNotes(
     gaps.push({
       kind: "stub",
       path: entry.path,
-      detail: `백링크 ${back}개인데 본문이 ${len}자뿐입니다.`,
+      facts: { backlinks: back, chars: len },
       // 참조가 많을수록 시급하다.
       weight: 2 + back,
     });
@@ -147,7 +217,7 @@ export function findOneWayLinks(
       gaps.push({
         kind: "one-way",
         path: entry.path,
-        detail: `${target}를 링크하지만 되돌아오는 참조가 없습니다.`,
+        facts: { target },
         weight: 1,
       });
     }
@@ -184,7 +254,7 @@ export function findUnresolvedLinkTargets(
     gaps.push({
       kind: "missing",
       path: target,
-      detail: `${sources}개 노트에서 총 ${total}번 참조하지만 아직 없습니다.`,
+      facts: { sources, total },
       // 여러 출처에서 찾는 대상을 앞세운다.
       weight: 3 + total,
     });
@@ -208,14 +278,6 @@ export function rankGaps(candidates: GapCandidate[]): GapCandidate[] {
     .slice(0, GAP_REPORT_LIMIT);
 }
 
-/** 종류별 사람이 읽는 제목. */
-const KIND_HEADINGS: Record<GapKind, string> = {
-  missing: "참조되지만 없는 노트",
-  stub: "참조는 받는데 내용이 부족한 노트",
-  orphan: "어디에도 연결되지 않은 노트",
-  "one-way": "한 방향으로만 연결된 노트",
-};
-
 /** 리포트 렌더 순서(중요도 순). */
 const KIND_ORDER: GapKind[] = ["missing", "stub", "orphan", "one-way"];
 
@@ -235,12 +297,12 @@ export function buildGapReport(candidates: GapCandidate[], locale?: Locale): str
     const group = candidates.filter((c) => c.kind === kind);
     if (group.length === 0) continue;
 
-    lines.push(`### ${KIND_HEADINGS[kind]}`);
+    lines.push(`### ${gapText(locale).headings[kind]}`);
     lines.push("");
     for (const gap of group) {
       // 링크는 확장자 없는 경로를 쓴다. 경로에 `#`·`|`가 있으면 위키링크로 쓸 수 없어
       // formatNoteLink가 마크다운 링크로 물러난다.
-      lines.push(`- ${formatNoteLink(pathWithoutExtension(gap.path))} — ${gap.detail}`);
+      lines.push(`- ${formatNoteLink(pathWithoutExtension(gap.path))} — ${describeGap(gap, locale)}`);
     }
     lines.push("");
   }

@@ -360,3 +360,17 @@ describe("runEmerge — 실행 단위 테스트 (Req 9.6)", () => {
     expectNoVaultWrites(t);
   });
 });
+
+describe("run* — 출력 언어 지시", () => {
+  const hit = { path: "a.md", title: "A", excerpt: "x" };
+
+  it("locale 이 없으면 영어, ko 면 한국어로 쓰라고 지시한다", async () => {
+    const en = makeContext({ searchImpl: () => makeResult([hit]) });
+    await runChallenge(en.ctx, "claim");
+    expect(en.converseLight.mock.calls[0][0]).toContain("Write all prose in English.");
+
+    const ko = makeContext({ searchImpl: () => makeResult([hit]) });
+    await runChallenge({ ...ko.ctx, locale: "ko" } as SecondBrainContext, "claim");
+    expect(ko.converseLight.mock.calls[0][0]).toContain("Write all prose in Korean.");
+  });
+});

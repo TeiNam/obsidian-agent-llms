@@ -13,6 +13,8 @@ import { parseJsonArray, toStringArray, toTrimmedString } from "./llm-json";
 import { formatNoteLink, parseNoteLinks, pathWithoutExtension } from "./wiki-link";
 import { toolI18n } from "../tool-result-i18n";
 import type { Locale } from "../types";
+import { outputLanguageInstruction } from "../output-language";
+import { LEDGER_HEADER_ROWS, decisionsI18n, ledgerHeaderCells, statusFromLabel } from "./decisions-i18n";
 
 /** 결정의 현재 상태. */
 export type DecisionStatus = "open" | "done" | "superseded";
@@ -39,8 +41,10 @@ export interface DecisionEntry {
 /** LLM이 돌려준 상태 문자열을 union으로 좁힌다. 모르는 값은 open으로 둔다. */
 function normalizeStatus(value: unknown): DecisionStatus {
   const v = toTrimmedString(value).toLowerCase();
-  if (v === "done" || v === "완료") return "done";
-  if (v === "superseded" || v === "대체됨") return "superseded";
+  if (v === "done" || v === "superseded") return v;
+  // 원장 라벨(모든 언어)로 온 상태도 받는다.
+  const fromLabel = statusFromLabel(v);
+  if (fromLabel !== null) return fromLabel;
   // 모르는 값을 done으로 접으면 열린 약속이 조용히 사라진다. open이 안전한 기본값이다.
   return "open";
 }
@@ -226,12 +230,6 @@ export const DECISION_BLOCK_KEY = "decisions";
 /** 원장 노트 파일명. */
 export const DECISION_LEDGER_FILE = "Decisions.md";
 
-const STATUS_LABEL: Record<DecisionStatus, string> = {
-  open: "열림",
-  done: "완료",
-  superseded: "대체됨",
-};
-
 /**
  * 원장을 마크다운 표로 렌더한다.
  *
@@ -246,14 +244,16 @@ export function formatLedger(
   if (entries.length === 0 && unparsed.length === 0) return toolI18n(locale).ledgerEmpty;
 
   const order: DecisionStatus[] = ["open", "done", "superseded"];
+  const t = decisionsI18n(locale);
+  const headerRow = `| ${ledgerHeaderCells(locale).join(" | ")} |`;
   const lines: string[] = [];
 
   for (const status of order) {
     const group = entries.filter((e) => e.status === status);
     if (group.length === 0) continue;
 
-    lines.push(`### ${STATUS_LABEL[status]} (${group.length})`, "");
-    lines.push("| 결정 | 이유 | 담당 | 기한 | 대체 | 근거 |");
+    lines.push(`### ${t.status[status]} (${group.length})`, "");
+    lines.push(headerRow);
     lines.push("| --- | --- | --- | --- | --- | --- |");
     for (const e of group) {
       const sources = e.sources
@@ -274,9 +274,9 @@ export function formatLedger(
   // 해석하지 못한 행은 원문 그대로 뒤에 붙인다. 사용자가 손으로 쓴 것을 도구가 지우지
   // 않는다 — 형식이 어긋난 행이 하나 있다고 그 행을 삭제하는 것은 최악의 실패다.
   if (unparsed.length > 0) {
-    lines.push("### 해석하지 못한 행", "");
-    lines.push("아래 행은 형식이 달라 자동 병합 대상이 아닙니다. 직접 정리하거나 그대로 두세요.", "");
-    lines.push("| 결정 | 이유 | 담당 | 기한 | 대체 | 근거 |");
+    lines.push(`### ${t.unparsedHeading}`, "");
+    lines.push(t.unparsedNote, "");
+    lines.push(headerRow);
     lines.push("| --- | --- | --- | --- | --- | --- |");
     for (const line of unparsed) lines.push(line.trim());
     lines.push("");
@@ -306,36 +306,32 @@ function cell(value: string): string {
  */
 export function buildDecisionPrompt(
   topic: string,
-  notes: ReadonlyArray<{ path: string; excerpt: string }>
+  notes: ReadonlyArray<{ path: string; excerpt: string }>,
+  locale?: Locale
 ): string {
   const context = notes.map((n) => `## ${n.path}\n${n.excerpt}`).join("\n\n");
 
   return [
-    `다음 노트들에서 "${topic}"에 관해 실제로 내려진 결정을 추출하세요.`,
+    `Extract the decisions that were actually made about "${topic}" from the notes below.`,
     "",
-    "규칙:",
-    "- 결정으로 볼 수 있는 것만 뽑으세요. 아이디어·후보·논의 중인 사항은 결정이 아닙니다.",
-    "- `sources`에는 근거가 된 노트 경로를 아래 문맥에 나온 그대로 적으세요. 경로를 지어내면 안 됩니다.",
-    "- `rationale`은 노트에 적힌 이유만 쓰세요. 추론한 이유를 적지 마세요.",
-    "- `owner`, `due`, `decidedOn`은 노트에 명시된 경우에만 채우고, 그 외에는 빈 문자열로 두세요.",
-    "- `status`는 open/done/superseded 중 하나입니다. 판단할 근거가 없으면 open으로 두세요.",
-    "- 어떤 결정이 다른 결정을 뒤집었다면 뒤집힌 쪽의 `supersededBy`에 새 결정 문구를 적으세요.",
+    "Rules:",
+    "- Extract only what counts as a decision. Ideas, candidates, and items still under discussion are not decisions.",
+    "- In `sources`, write the note paths that support the decision exactly as they appear in the context below. Never invent paths.",
+    "- In `rationale`, write only the reasons stated in the notes. Do not write inferred reasons.",
+    "- Fill `owner`, `due`, and `decidedOn` only when the notes state them explicitly; otherwise leave them as empty strings.",
+    "- `status` is one of open/done/superseded. If there is no evidence to decide, use open.",
+    "- If a decision overturned another decision, put the new decision's wording in the overturned one's `supersededBy`.",
     "",
-    "JSON 배열만 출력하세요. 결정이 없으면 `[]`를 출력하세요.",
-    "각 원소:",
+    "Output only a JSON array. If there are no decisions, output `[]`.",
+    "Each element:",
     '{"decision":"","rationale":"","sources":[""],"decidedOn":"","owner":"","due":"","status":"open","supersededBy":""}',
+    "",
+    outputLanguageInstruction(locale),
     "",
     "---",
     context,
   ].join("\n");
 }
-
-/** STATUS_LABEL의 역방향 조회. 섹션 헤딩에서 상태를 되읽는 데 쓴다. */
-const LABEL_TO_STATUS: Record<string, DecisionStatus> = {
-  열림: "open",
-  완료: "done",
-  대체됨: "superseded",
-};
 
 /** 표 칸 값을 되읽는다. cell()의 역변환 — 이스케이프 해제 + 빈 칸 표시 복원. */
 function uncell(value: string): string {
@@ -403,7 +399,8 @@ export function parseLedgerDetailed(markdown: string): LedgerParseResult {
   for (const line of markdown.split("\n")) {
     const heading = /^(#{1,6})\s+(\S+)/.exec(line.trim());
     if (heading) {
-      status = heading[1].length === 3 ? LABEL_TO_STATUS[heading[2]] ?? null : null;
+      // 모든 언어의 라벨을 받는다 — 이전 버전이 한국어로 쓴 원장도 읽어야 한다.
+      status = heading[1].length === 3 ? statusFromLabel(heading[2]) : null;
       continue;
     }
 
@@ -482,9 +479,6 @@ export function parseLedgerDetailed(markdown: string): LedgerParseResult {
   return { entries: out, unparsed };
 }
 
-/** formatLedger가 쓰는 헤더 행의 칸 이름. 전부 일치할 때만 헤더로 본다. */
-const LEDGER_HEADER_CELLS = ["결정", "이유", "담당", "기한", "대체", "근거"];
-
 /** 표의 헤더 행이거나 구분선인지. formatLedger가 다시 만들므로 보존 대상이 아니다. */
 function isTableFurniture(trimmedLine: string): boolean {
   const cells = splitTableCells(trimmedLine);
@@ -492,8 +486,8 @@ function isTableFurniture(trimmedLine: string): boolean {
   // 헤더 판정은 **전체 칸 이름과 칸 수가 모두 일치**할 때만 참이다. 앞 두 칸만 보면
   // 결정 문구가 "결정"이고 이유가 "이유"인 정상 행이 헤더로 오인되어, 다음 승인에서
   // 표를 다시 쓸 때 그 결정이 조용히 삭제된다.
-  return (
-    cells.length === LEDGER_HEADER_CELLS.length &&
-    cells.every((cell, i) => cell === LEDGER_HEADER_CELLS[i])
+  // 언어마다 헤더가 다르므로 어느 언어의 헤더와든 전부 일치하면 헤더다.
+  return LEDGER_HEADER_ROWS.some(
+    (header) => cells.length === header.length && cells.every((cell, i) => cell === header[i])
   );
 }

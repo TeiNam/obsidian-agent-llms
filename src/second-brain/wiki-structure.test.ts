@@ -60,6 +60,21 @@ function deterministicShuffle<T>(arr: readonly T[], seed: number): T[] {
   return out;
 }
 
+describe("buildIndexCatalog — 미분류 그룹 이름", () => {
+  const entries: CatalogEntry[] = [{ path: "W/x.md", title: "x", category: "" }];
+
+  it("locale 이 없으면 Other, ko 면 기타로 쓴다", () => {
+    expect(buildIndexCatalog(entries)).toContain("## Other\n");
+    expect(buildIndexCatalog(entries, "ko")).toContain("## 기타\n");
+  });
+
+  it("옛 카테고리 값 '기타'도 미분류로 묶는다", () => {
+    expect(buildIndexCatalog([{ path: "W/y.md", title: "y", category: "기타" }], "ko")).toContain(
+      "## 기타\n",
+    );
+  });
+});
+
 describe("buildIndexCatalog — 출력 안정성", () => {
   // Feature: second-brain-layer, Property 10: 카탈로그 빌드는 입력 순서에 무관하게 안정적이다
   // Validates: Requirements 4.2, 4.3, 4.6

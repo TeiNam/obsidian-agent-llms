@@ -25,6 +25,8 @@ import type { VaultIndexEntry } from "../types";
 // 실행 컨텍스트(app/indexer/aiClient/settings/wikiFolder/persist)는 scheduler.ts가 단일 출처다.
 import type { SecondBrainContext } from "./scheduler";
 import { toolI18n } from "../tool-result-i18n";
+import { outputLanguageInstruction } from "../output-language";
+import type { Locale } from "../types";
 
 // ============================================
 // 내부 헬퍼
@@ -40,14 +42,13 @@ const MILLIS_PER_DAY = 24 * 60 * 60 * 1000;
  */
 function renderHits(hits: SearchHit[]): string {
   if (hits.length === 0) {
-    // 번역하지 않는다 — 이 문자열은 프롬프트에만 들어가고 화면에 뜨지 않는다.
-    // 사용자에게 보이는 "근거 없음" 안내는 challengeNoHits / connectNoHits가 담당한다.
-    return "_관련 노트를 찾지 못했습니다._";
+    // 프롬프트 전용 문구라 영어로 둔다. 사용자에게 보이는 안내는 challengeNoHits / connectNoHits가 담당한다.
+    return "_No related notes found._";
   }
   return hits
     .map((hit, i) => {
       // 발췌는 노트 본문 일부이므로 그대로 보존한다(가공하지 않음).
-      return [`### ${i + 1}. ${hit.title}`, `경로: ${hit.path}`, "", hit.excerpt].join("\n");
+      return [`### ${i + 1}. ${hit.title}`, `Path: ${hit.path}`, "", hit.excerpt].join("\n");
     })
     .join("\n\n");
 }
@@ -75,17 +76,17 @@ function normalizeDays(days: number): number {
  */
 export function buildChallengeContext(claim: string, hits: SearchHit[]): string {
   return [
-    "## 현재 주장",
+    "## Current claim",
     "",
     claim,
     "",
-    "## 볼트에서 찾은 관련 노트",
+    "## Related notes found in the vault",
     "",
     renderHits(hits),
     "",
-    "## 요청",
+    "## Request",
     "",
-    "위 노트들을 근거로 현재 주장의 허점·반례·전제를 비판적으로 검토하고 반론을 제시하십시오.",
+    "Using the notes above as evidence, critically examine the claim's weaknesses, counterexamples and assumptions, and present counterarguments.",
   ].join("\n");
 }
 
@@ -102,17 +103,17 @@ export function buildConnectContext(
   hitsB: SearchHit[],
 ): string {
   return [
-    `## 주제 A: ${topicA}`,
+    `## Topic A: ${topicA}`,
     "",
     renderHits(hitsA),
     "",
-    `## 주제 B: ${topicB}`,
+    `## Topic B: ${topicB}`,
     "",
     renderHits(hitsB),
     "",
-    "## 요청",
+    "## Request",
     "",
-    "두 주제의 노트들을 교차하여 공통점·긴장·연결 가능한 아이디어를 도출하십시오.",
+    "Cross-reference the notes on both topics and draw out shared ground, tensions and ideas that could connect them.",
   ].join("\n");
 }
 
@@ -173,6 +174,11 @@ const EMERGE_MAX_TOKENS = 2000;
  */
 const EMERGE_MAX_NOTES = 60;
 
+/** 결과가 사용자에게 보이므로 프롬프트 끝에 출력 언어 지시를 붙인다. */
+function withOutputLanguage(prompt: string, locale: Locale | undefined): string {
+  return `${prompt}\n\n${outputLanguageInstruction(locale)}`;
+}
+
 /**
  * 최근 노트 집합을 emerge LLM 프롬프트로 구성한다(순수, 내부 헬퍼).
  * 인덱스 항목을 가벼운 SearchHit로 투영하여 renderHits로 일관되게 렌더한다.
@@ -185,13 +191,13 @@ function buildEmergeContext(days: number, recent: VaultIndexEntry[]): string {
     excerpt: entry.excerpt,
   }));
   return [
-    `## 최근 ${days}일 이내 수정된 노트`,
+    `## Notes modified in the last ${days} days`,
     "",
     renderHits(hits),
     "",
-    "## 요청",
+    "## Request",
     "",
-    "위 최근 노트들을 가로질러 아직 이름 붙지 않은(미명명) 떠오르는 패턴·주제·연결을 발견하여 제시하십시오.",
+    "Look across the recent notes above and surface emerging patterns, themes and connections that have not been named yet.",
   ].join("\n");
 }
 
@@ -219,7 +225,7 @@ export async function runChallenge(ctx: SecondBrainContext, claim: string): Prom
   }
 
   const hits = toSearchHits(result);
-  const prompt = buildChallengeContext(trimmedClaim, hits);
+  const prompt = withOutputLanguage(buildChallengeContext(trimmedClaim, hits), ctx.locale);
 
   // 단발 LLM 호출(백엔드 무관) — 노트를 쓰지 않고 응답 텍스트만 반환한다.
   const response = await ctx.aiClient.converseLight(
@@ -262,7 +268,10 @@ export async function runConnect(
 
   const hitsA = toSearchHits(resultA);
   const hitsB = toSearchHits(resultB);
-  const prompt = buildConnectContext(trimmedA, trimmedB, hitsA, hitsB);
+  const prompt = withOutputLanguage(
+    buildConnectContext(trimmedA, trimmedB, hitsA, hitsB),
+    ctx.locale,
+  );
 
   const response = await ctx.aiClient.converseLight(
     prompt,
@@ -305,7 +314,7 @@ export async function runEmerge(
   const capped = recent.slice(0, EMERGE_MAX_NOTES);
   const omitted = recent.length - capped.length;
 
-  const prompt = buildEmergeContext(normalizedDays, capped);
+  const prompt = withOutputLanguage(buildEmergeContext(normalizedDays, capped), ctx.locale);
   const response = await ctx.aiClient.converseLight(
     prompt,
     SECOND_BRAIN_SYSTEM_PROMPT,

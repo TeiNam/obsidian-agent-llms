@@ -398,6 +398,16 @@ describe("mergeRelatedLinksBlock — 이전 승인분 보존", () => {
     { sourcePath: "o.md", targetPath: "B.md", targetTitle: "베타", similarity: 0.85 },
   ];
 
+  it("옛 한국어 제목 블록의 링크도 보존하고 새 제목으로 바꾼다", () => {
+    const legacy = "## 관련 노트\n\n- [[A|알파]]";
+    const merged = mergeRelatedLinksBlock(legacy, second);
+
+    expect(merged.startsWith("## Related notes")).toBe(true);
+    expect(merged).toContain("[[A|알파]]");
+    expect(merged).toContain("[[B|베타]]");
+    expect(mergeRelatedLinksBlock(legacy, second, "관련 노트").startsWith("## 관련 노트")).toBe(true);
+  });
+
   it("두 번에 걸쳐 승인해도 첫 링크가 남는다", () => {
     const run1 = mergeRelatedLinksBlock(null, first);
     const run2 = mergeRelatedLinksBlock(run1, second);

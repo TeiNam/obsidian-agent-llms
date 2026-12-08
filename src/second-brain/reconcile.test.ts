@@ -20,6 +20,7 @@ import type { SecondBrainContext } from "./scheduler";
 import type { GraphRagResult, GraphRagSearchItem, VaultIndexer } from "../vault-indexer";
 import type { IAiClient } from "../types";
 import { TOOL_I18N } from "../tool-result-i18n";
+import { RECONCILE_I18N } from "./reconcile-i18n";
 
 // --- 테스트 더블 구성 헬퍼 ----------------------------------------------------
 
@@ -128,7 +129,7 @@ describe("runReconcile — 비파괴 (Req 8.2)", () => {
     // LLM 호출 경로에 진입했음을 확인(검색 결과가 있어 프롬프트를 구성)
     expect(converseLight).toHaveBeenCalledTimes(1);
     // 모순 리포트를 반환하되, 노트는 일절 변경하지 않는다
-    expect(report).toContain("모순 리포트");
+    expect(report).toContain(RECONCILE_I18N.en.reportTitle(1));
     expectNoVaultWrites(vault);
   });
 
@@ -151,7 +152,7 @@ describe("runReconcile — 비파괴 (Req 8.2)", () => {
     const message = await runReconcile(ctx, "없는 주제");
 
     expect(converseLight).not.toHaveBeenCalled();
-    expect(message).toContain("점검할 모순이 없습니다");
+    expect(message).toBe(RECONCILE_I18N.en.noNotes("없는 주제"));
     expectNoVaultWrites(vault);
   });
 });
@@ -165,7 +166,7 @@ describe("runReconcile — 모순 0건 안내 (Req 8.5)", () => {
 
     const message = await runReconcile(ctx, "주제 X");
 
-    expect(message).toBe("발견된 모순이 없습니다. 어떤 노트도 변경하지 않았습니다.");
+    expect(message).toBe(RECONCILE_I18N.en.noneFound);
   });
 
   it("LLM 응답이 파싱 불가면 '모순 없음'이 아니라 해석 실패를 보고한다", async () => {
@@ -195,7 +196,7 @@ describe("runReconcile — 모순 0건 안내 (Req 8.5)", () => {
 
     const message = await runReconcile(ctx, "주제 X");
 
-    expect(message).toBe("발견된 모순이 없습니다. 어떤 노트도 변경하지 않았습니다.");
+    expect(message).toBe(RECONCILE_I18N.en.noneFound);
   });
 
   it("빈 topic이면 안내 문구를 반환하고 검색하지 않는다", async () => {
@@ -204,7 +205,7 @@ describe("runReconcile — 모순 0건 안내 (Req 8.5)", () => {
 
     const message = await runReconcile(ctx, "   ");
 
-    expect(message).toContain("주제");
+    expect(message).toBe(RECONCILE_I18N.en.topicRequired);
     expect((indexer.search as ReturnType<typeof vi.fn>)).not.toHaveBeenCalled();
   });
 });
@@ -351,7 +352,7 @@ describe("runReconcileDetailed — 구조화된 결과", () => {
 
     const outcome = await runReconcileDetailed(ctx, "주제 X");
     expect(outcome.contradictions).toEqual([]);
-    expect(outcome.report).toContain("발견된 모순이 없습니다");
+    expect(outcome.report).toContain(RECONCILE_I18N.en.noneFound);
   });
 
   it("응답 해석에 실패하면 빈 목록이고 '모순 없음'으로 오보고하지 않는다", async () => {
@@ -407,8 +408,8 @@ describe("runReconcileDetailed — 후보가 전부 무효인 경우", () => {
     const outcome = await runReconcileDetailed(ctx, "주제 X");
 
     expect(outcome.contradictions).toEqual([]);
-    expect(outcome.report).toContain("1건");
-    expect(outcome.report).not.toContain("발견된 모순이 없습니다");
+    expect(outcome.report).toContain(RECONCILE_I18N.en.allDropped(1));
+    expect(outcome.report).not.toContain(RECONCILE_I18N.en.noneFound);
     expectNoVaultWrites(vault);
   });
 
@@ -417,7 +418,7 @@ describe("runReconcileDetailed — 후보가 전부 무효인 경우", () => {
 
     const outcome = await runReconcileDetailed(ctx, "주제 X");
 
-    expect(outcome.report).toContain("발견된 모순이 없습니다");
+    expect(outcome.report).toContain(RECONCILE_I18N.en.noneFound);
   });
 });
 
@@ -447,5 +448,20 @@ describe("runReconcileDetailed — staleWarning", () => {
     const { ctx } = makeContext({ items: [makeItem({ path: "A.md" })] }, "[]");
 
     expect((await runReconcileDetailed(ctx, "주제 X")).staleWarning).toBe("");
+  });
+});
+
+describe("runReconcile — 표시 언어", () => {
+  it("ja 리포트는 일본어 라벨로 쓰고 프롬프트에 출력 언어를 지시한다", async () => {
+    const llmText = JSON.stringify([{ notePaths: ["A.md"], statements: ["x", "y"], suggestion: "z" }]);
+    const { ctx, converseLight } = makeContext({ items: [makeItem({ path: "A.md" })] }, llmText);
+
+    const report = await runReconcile({ ...ctx, locale: "ja" }, "主題");
+
+    expect(report).toContain(RECONCILE_I18N.ja.reportTitle(1));
+    expect(report).toContain(RECONCILE_I18N.ja.suggestion("z"));
+    expect(report).not.toContain("모순");
+    const prompt = (converseLight.mock.calls[0] as unknown as [string])[0];
+    expect(prompt).toContain("Write all prose in Japanese");
   });
 });

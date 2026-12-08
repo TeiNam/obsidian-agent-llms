@@ -12,6 +12,8 @@
 
 import { parseJsonArray, toStringArray, toTrimmedString } from "./llm-json";
 import { escapesVault } from "./vault-path-guard";
+import { outputLanguageInstruction } from "../output-language";
+import type { Locale } from "../types";
 
 /** 노트 1건에 대한 검토 제안. */
 export interface TriagePlan {
@@ -85,12 +87,12 @@ export function sanitizeTitle(title: string): string {
   //
   // 첫 점 앞부분으로 판정한다 — 윈도우는 확장자와 무관하게 장치 이름을 예약하므로
   // `CON.txt`도 만들 수 없고, 여기서 통과시키면 최종 경로가 `CON.txt.md`가 되어 실패한다.
-  // 접미사는 **stem에** 붙인다. 전체 뒤에 붙이면 `CON.txt 노트`가 되는데 첫 점 앞은
-  // 여전히 `CON`이라 윈도우가 거부한다.
+  // 접미사는 **stem에** 붙인다. 전체 뒤에 붙이면 `CON.txt_`가 되는데 첫 점 앞은
+  // 여전히 `CON`이라 윈도우가 거부한다. 접미사는 언어와 무관한 `_`로 둔다 — 파일명이 사용자 언어를 따질 이유가 없다.
   const dot = cleaned.indexOf(".");
   const stem = dot < 0 ? cleaned : cleaned.slice(0, dot);
   const rest = dot < 0 ? "" : cleaned.slice(dot);
-  const safe = WINDOWS_RESERVED.has(stem.toLowerCase()) ? `${stem} 노트${rest}` : cleaned;
+  const safe = WINDOWS_RESERVED.has(stem.toLowerCase()) ? `${stem}_${rest}` : cleaned;
 
   return truncateToBytes(safe, MAX_TITLE_BYTES);
 }
@@ -267,27 +269,29 @@ function isTaken(target: string, taken: ReadonlySet<string>, self: string): bool
 export function buildTriagePrompt(
   notes: ReadonlyArray<{ path: string; excerpt: string }>,
   folders: readonly string[],
-  commonTags: readonly string[]
+  commonTags: readonly string[],
+  locale?: Locale
 ): string {
   const context = notes.map((n) => `## ${n.path}\n${n.excerpt}`).join("\n\n");
 
   return [
-    "다음은 정리되지 않은 새 노트들입니다. 각 노트에 대해 정리 제안을 하세요.",
+    "Below are new notes that have not been organized yet. Suggest how to organize each one.",
     "",
-    "규칙:",
-    "- `path`는 아래 문맥에 나온 경로를 그대로 적으세요. 경로를 지어내면 안 됩니다.",
-    "- `suggestedFolder`는 **아래 폴더 목록에 있는 것만** 쓰세요. 새 폴더를 만들지 마세요.",
-    "- `tags`는 아래 자주 쓰는 태그를 우선 재사용하세요. 새 태그는 정말 필요할 때만 만드세요.",
-    "- 현재 제목이 이미 내용을 잘 나타내면 `suggestedTitle`을 빈 문자열로 두세요.",
-    "- 이동이 필요 없으면 `suggestedFolder`를 빈 문자열로 두세요.",
-    "- 한 노트에 별개 주제가 섞여 있을 때만 `splitHint`에 어떻게 나눌지 적으세요.",
-    "- `reason`은 한 문장으로 짧게 쓰세요.",
+    "Rules:",
+    "- Copy `path` exactly as it appears in the context below. Never invent a path.",
+    "- Use **only folders from the list below** for `suggestedFolder`. Do not create new folders.",
+    "- Prefer reusing the common tags below for `tags`. Create a new tag only when truly needed.",
+    "- If the current title already describes the content well, leave `suggestedTitle` as an empty string.",
+    "- If the note does not need to move, leave `suggestedFolder` as an empty string.",
+    "- Fill `splitHint` with how to split the note only when it mixes unrelated topics.",
+    "- Keep `reason` to one short sentence.",
+    `- ${outputLanguageInstruction(locale)} This applies to \`suggestedTitle\`, \`splitHint\` and \`reason\`.`,
     "",
-    `사용 가능한 폴더: ${folders.length > 0 ? folders.join(", ") : "(없음 — 이동 제안 금지)"}`,
-    `자주 쓰는 태그: ${commonTags.length > 0 ? commonTags.join(", ") : "(없음)"}`,
+    `Available folders: ${folders.length > 0 ? folders.join(", ") : "(none — do not suggest moves)"}`,
+    `Common tags: ${commonTags.length > 0 ? commonTags.join(", ") : "(none)"}`,
     "",
-    "JSON 배열만 출력하세요. 제안할 것이 없으면 `[]`를 출력하세요.",
-    "각 원소:",
+    "Output only a JSON array. If there is nothing to suggest, output `[]`.",
+    "Each element:",
     '{"path":"","suggestedTitle":"","suggestedFolder":"","tags":[""],"splitHint":"","reason":""}',
     "",
     "---",

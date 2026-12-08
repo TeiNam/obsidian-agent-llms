@@ -75,7 +75,7 @@ describe("scanModuleTree - Property 13", () => {
 
 import { vi } from "vitest";
 import { TFile } from "obsidian";
-import { runArchitect, ARCHITECTURE_SECTION_KEYS } from "./architect";
+import { runArchitect, ARCHITECTURE_SECTION_KEYS, ARCHITECT_I18N } from "./architect";
 import { upsertGeneratedBlock, getGeneratedBlock } from "./sentinel-blocks";
 import type { SecondBrainContext } from "./scheduler";
 import { TOOL_I18N } from "../tool-result-i18n";
@@ -98,13 +98,13 @@ function makeScanFile(path: string): any {
 
 /**
  * 섹션별로 구분되는 canned 텍스트를 반환하는 aiClient 스텁.
- * runArchitect는 프롬프트 헤더 `# 아키텍처 노트 작성 — <key> 섹션`로 섹션을 식별할 수 있으므로,
+ * runArchitect는 프롬프트 헤더 `# Write architecture note — <key> section`로 섹션을 식별할 수 있으므로,
  * 프롬프트에서 섹션 키를 파싱하여 `NEW::<key>` 형태의 새 본문을 돌려준다.
  * 반환 형식은 IAiClient.converseLight 규약과 동일한 `{ text }`.
  */
 function makeCannedAiClient(): any {
   const converseLight = vi.fn(async (prompt: string) => {
-    const match = /아키텍처 노트 작성 — (\S+) 섹션/.exec(prompt);
+    const match = /Write architecture note — (\S+) section/.exec(prompt);
     const key = match ? match[1] : "unknown";
     return { text: `NEW::${key}` };
   });
@@ -204,5 +204,21 @@ describe("runArchitect — 재실행 보존 (Req 10.4)", () => {
     expect(ctx.aiClient.converseLight).toHaveBeenCalledTimes(ARCHITECTURE_SECTION_KEYS.length);
     // 기존 노트를 한 번 읽어 사용자 메모를 보존한 채 병합한다.
     expect(vault.read).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("runArchitect — 언어", () => {
+  it("볼트 밖 경로 거부 문구는 locale 을 따르고 기본은 영어다", async () => {
+    const { ctx } = setupExistingArchitecture("");
+    expect(await runArchitect(ctx, "../x")).toBe(ARCHITECT_I18N.en.outsideVault("../x"));
+    const ko = { ...ctx, locale: "ko" } as SecondBrainContext;
+    expect(await runArchitect(ko, "../x")).toBe(ARCHITECT_I18N.ko.outsideVault("../x"));
+  });
+
+  it("섹션 프롬프트 끝에 사용자 언어 지시를 붙인다", async () => {
+    const { ctx } = setupExistingArchitecture("");
+    await runArchitect({ ...ctx, locale: "ko" } as SecondBrainContext);
+    const [prompt] = (ctx.aiClient.converseLight as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(prompt).toContain("Write all prose in Korean.");
   });
 });

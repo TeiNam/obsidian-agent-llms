@@ -53,6 +53,10 @@ describe("normalizeDecision", () => {
   });
 
   it("한국어 상태 값도 받는다", () => {
+    expect(normalizeDecision({ decision: "d", sources: ["a.md"], status: "Done" })?.status).toBe("done");
+    expect(normalizeDecision({ decision: "d", sources: ["a.md"], status: "置換済み" })?.status).toBe(
+      "superseded"
+    );
     expect(normalizeDecision({ decision: "d", sources: ["a.md"], status: "완료" })?.status).toBe(
       "done"
     );
@@ -204,8 +208,8 @@ describe("buildDecisionPrompt", () => {
     // 추측해서 채우면 원장이 근거 없는 값으로 오염되고 사용자가 확인할 방법이 없다.
     const prompt = buildDecisionPrompt("배포", [{ path: "a.md", excerpt: "내용" }]);
 
-    expect(prompt).toContain("명시된 경우에만");
-    expect(prompt).toContain("지어내면 안 됩니다");
+    expect(prompt).toContain("only when the notes state them explicitly");
+    expect(prompt).toContain("Never invent paths");
     expect(prompt).toContain("[]");
   });
 
@@ -216,8 +220,13 @@ describe("buildDecisionPrompt", () => {
     expect(prompt).toContain("결정 내용");
   });
 
+  it("결정 문구를 표시 언어로 쓰라고 지시한다", () => {
+    expect(buildDecisionPrompt("t", [], "ja")).toContain("Write all prose in Japanese");
+    expect(buildDecisionPrompt("t", [])).toContain("Write all prose in English");
+  });
+
   it("아이디어와 결정을 구분하라고 지시한다", () => {
-    expect(buildDecisionPrompt("t", [])).toContain("아이디어·후보·논의 중인 사항은 결정이 아닙니다");
+    expect(buildDecisionPrompt("t", [])).toContain("items still under discussion are not decisions");
   });
 });
 

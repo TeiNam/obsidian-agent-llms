@@ -10,7 +10,7 @@ import {
   parseLedger,
   type DecisionEntry,
 } from "./decisions";
-import { collectGaps, type GapCandidate } from "./knowledge-gaps";
+import { collectGaps, describeGap, type GapCandidate } from "./knowledge-gaps";
 import {
   normalizeAccessLog,
   selectReviewQueue,
@@ -84,6 +84,12 @@ export const DASHBOARD_I18N = {
       age: "Days elapsed",
       links: "Links",
     },
+    sections: {
+      rationale: "Rationale",
+      sources: "Sources",
+      synthesis: "Synthesis note",
+      changed: "Changed sources",
+    },
   },
   ko: {
     generated: "Agent LLMs Bases 대시보드를 위해 자동 생성된 파일입니다.",
@@ -111,6 +117,12 @@ export const DASHBOARD_I18N = {
       score: "점수",
       age: "경과일",
       links: "링크 수",
+    },
+    sections: {
+      rationale: "이유",
+      sources: "출처",
+      synthesis: "종합 노트",
+      changed: "변경된 출처",
     },
   },
   ja: {
@@ -141,6 +153,12 @@ export const DASHBOARD_I18N = {
       score: "スコア",
       age: "経過日数",
       links: "リンク数",
+    },
+    sections: {
+      rationale: "理由",
+      sources: "出典",
+      synthesis: "統合ノート",
+      changed: "変更された出典",
     },
   },
 } as const;
@@ -185,7 +203,8 @@ function itemContent(item: DashboardItem, locale?: Locale): string {
   ].join("\n");
 }
 
-function decisionItem(entry: DecisionEntry): DashboardItem {
+function decisionItem(entry: DecisionEntry, locale?: Locale): DashboardItem {
+  const s = labels(locale).sections;
   return {
     id: `decision-${contentHash(decisionKey(entry.decision))}`,
     type: "decision",
@@ -198,29 +217,35 @@ function decisionItem(entry: DecisionEntry): DashboardItem {
       sources: entry.sources.map(link),
     },
     body: [
-      entry.rationale ? `## 이유\n\n${entry.rationale}` : "",
-      `## 출처\n\n${entry.sources.map((path) => `- ${link(path)}`).join("\n")}`,
+      entry.rationale ? `## ${s.rationale}\n\n${entry.rationale}` : "",
+      `## ${s.sources}\n\n${entry.sources.map((path) => `- ${link(path)}`).join("\n")}`,
     ].filter(Boolean).join("\n\n"),
   };
 }
 
-function questionItem(gap: GapCandidate): DashboardItem {
+function questionItem(gap: GapCandidate, locale?: Locale): DashboardItem {
+  const detail = describeGap(gap, locale);
   return {
     id: `question-${contentHash(`${gap.kind}:${gap.path}`)}`,
     type: "question",
     title: gap.path,
     properties: {
       status: "open",
-      detail: gap.detail,
+      detail,
       weight: gap.weight,
       sources: [link(gap.path)],
     },
-    body: `${link(gap.path)}\n\n${gap.detail}`,
+    body: `${link(gap.path)}\n\n${detail}`,
   };
 }
 
-function staleItem(path: string, provenance: SynthesisProvenance): DashboardItem {
+function staleItem(
+  path: string,
+  provenance: SynthesisProvenance,
+  locale?: Locale,
+): DashboardItem {
   const changed = provenance.changedPaths ?? [];
+  const s = labels(locale).sections;
   return {
     id: `stale-${contentHash(path)}`,
     type: "stale",
@@ -231,8 +256,8 @@ function staleItem(path: string, provenance: SynthesisProvenance): DashboardItem
       changed_sources: changed.map(link),
     },
     body: [
-      `## 종합 노트\n\n${link(path)}`,
-      `## 변경된 출처\n\n${changed.map((source) => `- ${link(source)}`).join("\n")}`,
+      `## ${s.synthesis}\n\n${link(path)}`,
+      `## ${s.changed}\n\n${changed.map((source) => `- ${link(source)}`).join("\n")}`,
     ].join("\n\n"),
   };
 }
@@ -369,7 +394,7 @@ async function collectDashboardItems(
   if (ledger instanceof TFile) {
     const content = await ctx.app.vault.cachedRead(ledger);
     const block = getGeneratedBlock(content, DECISION_BLOCK_KEY) ?? "";
-    items.push(...parseLedger(block).map(decisionItem));
+    items.push(...parseLedger(block).map((entry) => decisionItem(entry, ctx.locale)));
   }
 
   const unresolved =
@@ -379,7 +404,7 @@ async function collectDashboardItems(
   items.push(
     ...collectGaps(entries, unresolved, ctx.wikiFolder)
       .filter((gap) => gap.kind === "missing")
-      .map(questionItem),
+      .map((gap) => questionItem(gap, ctx.locale)),
   );
 
   const prefix = `${normalizePath(ctx.wikiFolder)}/`;
@@ -394,7 +419,7 @@ async function collectDashboardItems(
       getGeneratedBlock(content, SYNTHESIS_PROVENANCE_BLOCK_KEY),
     );
     if ((provenance?.changedPaths?.length ?? 0) > 0) {
-      items.push(staleItem(file.path, provenance!));
+      items.push(staleItem(file.path, provenance!, ctx.locale));
     }
   }
 

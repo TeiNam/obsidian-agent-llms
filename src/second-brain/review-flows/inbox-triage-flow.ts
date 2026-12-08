@@ -17,6 +17,25 @@ import { syncIndexAfterApply } from "./index-sync";
  */
 const TRIAGE_EXCERPT_CHARS = 500;
 
+/** 정리 제안이 JSON 배열만 내도록 묶는 시스템 프롬프트. */
+const TRIAGE_SYSTEM_PROMPT = "You are a tool that suggests how to organize notes. Output only a JSON array.";
+
+/** Inbox 검토 흐름이 띄우는 문구. */
+export const INBOX_TRIAGE_FLOW_I18N = {
+  en: {
+    allDropped: (count: number) =>
+      `All ${count} suggestions were invalid and discarded (paths or folders not in the context). Try running it again.`,
+  },
+  ko: {
+    allDropped: (count: number) =>
+      `제안 ${count}건이 모두 유효하지 않아 버렸습니다(문맥에 없는 경로·폴더). 다시 실행해 보세요.`,
+  },
+  ja: {
+    allDropped: (count: number) =>
+      `${count} 件の提案はすべて無効なため破棄しました(コンテキストにないパス・フォルダ)。もう一度実行してください。`,
+  },
+} as const;
+
 /**
  * 지정 폴더의 노트에 제목·이동·태그 제안을 받아 승인 화면을 띄운다.
  *
@@ -101,11 +120,11 @@ export async function openInboxTriage(host: ReviewFlowHost, folder: string): Pro
       })
     );
 
-    const prompt = buildTriagePrompt(excerpts, folders, commonTags);
+    const prompt = buildTriagePrompt(excerpts, folders, commonTags, host.settings.language);
 
     const response = await host.aiClient.converseLight(
       prompt,
-      "당신은 노트 정리를 제안하는 도구입니다. JSON 배열만 출력합니다.",
+      TRIAGE_SYSTEM_PROMPT,
       2500
     );
 
@@ -124,7 +143,9 @@ export async function openInboxTriage(host: ReviewFlowHost, folder: string): Pro
       // 경우를 구분한다. 전자를 "정리할 것 없음"으로 보고하면 오작동을 놓친다.
       new Notice(
         parsed.dropped > 0
-          ? `제안 ${parsed.dropped}건이 모두 유효하지 않아 버렸습니다(문맥에 없는 경로·폴더). 다시 실행해 보세요.`
+          ? (INBOX_TRIAGE_FLOW_I18N[host.settings.language] ?? INBOX_TRIAGE_FLOW_I18N.en).allDropped(
+              parsed.dropped
+            )
           : t.triageNone,
         8000
       );

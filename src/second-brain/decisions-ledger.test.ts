@@ -31,7 +31,7 @@ describe("formatLedger", () => {
     ]);
 
     // 열린 약속을 먼저 보는 것이 원장을 여는 주된 이유다.
-    expect(md.indexOf("열림")).toBeLessThan(md.indexOf("완료"));
+    expect(md.indexOf("### Open")).toBeLessThan(md.indexOf("### Done"));
   });
 
   it("표 구조를 깨는 문자를 이스케이프한다", () => {
@@ -59,7 +59,7 @@ describe("formatLedger", () => {
     ]);
 
     // 결정 칸에 화살표로 붙이지 않는다 — 문구에 " → "가 있으면 되읽기가 깨진다.
-    expect(md).toContain("| 결정 | 이유 | 담당 | 기한 | 대체 | 근거 |");
+    expect(md).toContain("| Decision | Rationale | Owner | Due | Superseded by | Sources |");
     expect(md).not.toContain("A → B");
     expect(md).toContain("| A |");
     expect(md).toContain("| B |");
@@ -430,7 +430,7 @@ describe("parseLedgerDetailed — 보존", () => {
 
     expect(out).toContain("정상");
     expect(out).toContain("손으로 쓴 결정");
-    expect(out).toContain("해석하지 못한 행");
+    expect(out).toContain("### Unparsed rows");
   });
 
   it("왕복해도 보존 행이 사라지지 않는다", () => {
@@ -660,5 +660,76 @@ describe("parseLedgerDetailed — 헤더 오인", () => {
     const out = parseLedgerDetailed(md);
     expect(out.entries).toEqual([]);
     expect(out.unparsed).toEqual([]);
+  });
+});
+
+// ============================================
+// 표시 언어 — 이전 버전의 한국어 원장 되읽기와 en/ja 왕복
+// ============================================
+
+describe("원장 표시 언어", () => {
+  it("이전 버전이 한국어로 쓴 원장을 그대로 읽는다", () => {
+    const md = [
+      "### 열림 (1)",
+      "",
+      "| 결정 | 이유 | 담당 | 기한 | 대체 | 근거 |",
+      "| --- | --- | --- | --- | --- | --- |",
+      "| A를 쓴다 | 빠르다 | 김 | 2026-01-31 | — | [[Notes/a]] |",
+      "",
+      "### 대체됨 (1)",
+      "",
+      "| 결정 | 이유 | 담당 | 기한 | 대체 | 근거 |",
+      "| --- | --- | --- | --- | --- | --- |",
+      "| 구 방식 | — | — | — | 신 방식 | [[Notes/b]] |",
+      "",
+      "### 해석하지 못한 행",
+      "",
+      "아래 행은 형식이 달라 자동 병합 대상이 아닙니다. 직접 정리하거나 그대로 두세요.",
+      "",
+      "| 결정 | 이유 | 담당 | 기한 | 대체 | 근거 |",
+      "| --- | --- | --- | --- | --- | --- |",
+      "| 손으로 쓴 결정 | 이유 | 김 | — | — | 회의에서 들음 |",
+    ].join("\n");
+
+    const out = parseLedgerDetailed(md);
+    expect(out.entries.map((e) => [e.decision, e.status])).toEqual([
+      ["A를 쓴다", "open"],
+      ["구 방식", "superseded"],
+    ]);
+    expect(out.entries[0]).toMatchObject({ owner: "김", due: "2026-01-31", sources: ["Notes/a.md"] });
+    // 헤더 행은 보존 대상이 아니다 — 손으로 쓴 행만 남는다.
+    expect(out.unparsed).toEqual(["| 손으로 쓴 결정 | 이유 | 김 | — | — | 회의에서 들음 |"]);
+
+    // 영어로 다시 써도 항목과 보존 행이 그대로 남는다.
+    const rewritten = parseLedgerDetailed(formatLedger(out.entries, out.unparsed, "en"));
+    expect(rewritten.entries).toEqual(out.entries);
+    expect(rewritten.unparsed).toEqual(out.unparsed);
+  });
+
+  for (const locale of ["en", "ja", "ko"] as const) {
+    it(`${locale} 원장을 왕복한다`, () => {
+      const entries = [
+        decision({ decision: "열린 결정", status: "open", owner: "김", due: "2026-02-01" }),
+        decision({ decision: "끝난 결정", status: "done" }),
+        decision({ decision: "옛 결정", status: "superseded", supersededBy: "새 결정" }),
+      ];
+      const raw = "| 손으로 쓴 결정 | 이유 | 김 | — | — | 회의에서 들음 |";
+
+      const md = formatLedger(entries, [raw], locale);
+      const back = parseLedgerDetailed(md);
+
+      expect(back.entries.map((e) => [e.decision, e.status, e.supersededBy])).toEqual(
+        entries.map((e) => [e.decision, e.status, e.supersededBy])
+      );
+      expect(back.unparsed).toEqual([raw]);
+      // 같은 언어로 다시 쓰면 바이트까지 같다 — 승인마다 원장이 흔들리지 않는다.
+      expect(formatLedger(back.entries, back.unparsed, locale)).toBe(md);
+    });
+  }
+
+  it("ja 라벨과 헤더로 쓴다", () => {
+    const md = formatLedger([decision({ status: "done" })], [], "ja");
+    expect(md).toContain("### 完了 (1)");
+    expect(md).toContain("| 決定 | 理由 | 担当 | 期限 | 置換先 | 根拠 |");
   });
 });

@@ -303,7 +303,14 @@ describe("buildCanonicalBlock", () => {
 
   it("직접 판단하라고 안내한다(자동 병합하지 않는다)", () => {
     // 오병합은 되돌리기 가장 어려운 손실이므로 제안까지만 한다.
-    expect(buildCanonicalBlock(cluster)).toContain("직접 합치거나");
+    expect(buildCanonicalBlock(cluster, "ko")).toContain("직접 합치거나");
+    expect(buildCanonicalBlock(cluster)).toContain("merge by hand");
+  });
+
+  it("locale 이 없으면 영어, ko 면 한국어 제목을 쓴다", () => {
+    expect(buildCanonicalBlock(cluster)).toContain("## Duplicate candidates");
+    expect(buildCanonicalBlock(cluster, "ko")).toContain("## 중복 후보");
+    expect(buildCanonicalBlock(cluster, "ko")).toContain("유사도 95.0%");
   });
 });
 

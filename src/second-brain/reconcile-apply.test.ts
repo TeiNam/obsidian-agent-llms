@@ -12,6 +12,7 @@ import { applyReconciliations, mergeReconcileBlock, type Contradiction } from ".
 import { buildAiFirstNote, parseAiFirstNote } from "./ai-first-format";
 import type { SecondBrainContext } from "./scheduler";
 import { TOOL_I18N } from "../tool-result-i18n";
+import { RECONCILE_I18N } from "./reconcile-i18n";
 
 // --- applyReconciliations: 승인 후 반영 (Req 8.4) ------------------------------
 // 승인된 Contradiction의 대상 노트만 갱신하고(learned_at + 정정안 본문), 승인되지 않은
@@ -161,7 +162,7 @@ describe("applyReconciliations — 승인 후 반영 (Req 8.4)", () => {
     expect(vault.process).not.toHaveBeenCalled();
     expect(vault.modify).not.toHaveBeenCalled();
     expect(vault.create).not.toHaveBeenCalled();
-    expect(summary).toContain("건너뜀");
+    expect(summary).toContain(RECONCILE_I18N.en.skipped(1));
   });
 
   it("비 AI-first 노트는 프론트매터 learned_at만 최소 갱신하고 본문(User_Region)을 보존한다", async () => {
@@ -438,7 +439,7 @@ describe("applyReconciliations — 노트 단위 병합", () => {
 
     expect(read()).toContain("하나뿐");
     expect(read()).not.toContain("1. 하나뿐");
-    expect(summary).toContain("갱신: 1건");
+    expect(summary).toContain(RECONCILE_I18N.en.updated(1));
   });
 
   it("대상 경로가 없으면 안내만 한다", async () => {

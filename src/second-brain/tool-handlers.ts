@@ -111,9 +111,9 @@ export class SecondBrainToolHandlers {
     // Wiki_Folder 범위 검증 (Req 6.3).
     // normalizePath는 ".." 를 해석하지 않으므로 문자열 prefix 검사만으로는 탈출을 막을 수
     // 없다. ensureWithinFolder가 세그먼트 단위로 ".."·절대경로를 먼저 거부한다.
-    const guard = ensureWithinFolder(notePath, wikiFolder);
+    const guard = ensureWithinFolder(notePath, wikiFolder, this.getLocale?.());
     if (!guard.ok) {
-      return formatToolError(guard.reason);
+      return this.toolError(guard.reason);
     }
 
     // 경로 충돌 확인 — 기존 노트를 덮어쓰지 않는다 (Req 6.6)
@@ -137,7 +137,7 @@ export class SecondBrainToolHandlers {
       source: metaInput.source,
       tags: Array.isArray(metaInput.tags) ? metaInput.tags : undefined,
     };
-    const noteContent = buildAiFirstNote({ meta, body });
+    const noteContent = buildAiFirstNote({ meta, body, locale: this.getLocale?.() });
 
     // 위키 폴더 구조를 보장한 뒤 노트를 생성한다 (Req 4.1 폴더 보장 재사용).
     await ensureWikiFolders(this.app, sb.wikiFolder);

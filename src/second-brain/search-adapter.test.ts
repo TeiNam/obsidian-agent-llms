@@ -8,6 +8,8 @@ import {
   toSearchHits,
   hasNoHits,
   SECOND_BRAIN_SYSTEM_PROMPT,
+  staleIndexWarning,
+  SEARCH_ADAPTER_I18N,
 } from "./search-adapter";
 import type { GraphRagResult, GraphRagSearchItem } from "../vault-indexer";
 
@@ -167,5 +169,18 @@ describe("toSearchHits — 적중 청크 우선", () => {
     });
 
     expect(hits[0].excerpt).toBe("도입부");
+  });
+});
+
+describe("staleIndexWarning — 언어", () => {
+  const stale = { items: [], staleEmbeddings: true } as unknown as GraphRagResult;
+
+  it("locale 이 없으면 영어, ko 면 한국어 경고를 붙인다", () => {
+    expect(staleIndexWarning(stale)).toBe(SEARCH_ADAPTER_I18N.en.staleIndex);
+    expect(staleIndexWarning(stale, "ko")).toContain("임베딩 모델이 변경되어");
+  });
+
+  it("인덱스가 멀쩡하면 빈 문자열이다", () => {
+    expect(staleIndexWarning({ items: [] } as unknown as GraphRagResult, "ko")).toBe("");
   });
 });

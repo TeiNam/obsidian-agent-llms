@@ -5,6 +5,7 @@ import { VIEW_I18N } from "../../chat-view-i18n";
 import { DecisionReviewModal } from "../../modals/decision-review-modal";
 import { noticeI18n } from "../../notice-i18n";
 import { toolI18n } from "../../tool-result-i18n";
+import { decisionsI18n } from "../decisions-i18n";
 import { buildDecisionPrompt, parseDecisionReport, parseLedgerDetailed, mergeLedger, formatLedger, DECISION_BLOCK_KEY, DECISION_LEDGER_FILE } from "../decisions";
 import { unreadableReplyMessage } from "../llm-json";
 import { upsertGeneratedBlock, getGeneratedBlock } from "../sentinel-blocks";
@@ -43,11 +44,12 @@ export async function openDecisionReview(host: ReviewFlowHost, topic: string): P
       trimmed,
       // 적중 청크를 우선 준다. excerpt는 노트 앞 500자로 고정이라 결정이 뒤쪽에 있으면
       // 검색은 성공해도 LLM에 결정 문장이 전달되지 않는다.
-      search.items.map((i) => ({ path: i.path, excerpt: i.matchedText || i.excerpt }))
+      search.items.map((i) => ({ path: i.path, excerpt: i.matchedText || i.excerpt })),
+      host.settings.language
     );
     const response = await host.aiClient.converseLight(
       prompt,
-      "당신은 노트에서 결정을 정확히 추출하는 도구입니다. JSON 배열만 출력합니다.",
+      "You are a tool that accurately extracts decisions from notes. Output only a JSON array.",
       2000
     );
 
@@ -64,7 +66,7 @@ export async function openDecisionReview(host: ReviewFlowHost, topic: string): P
     if (parsed.items.length === 0) {
       new Notice(
         parsed.dropped > 0
-          ? `결정 ${parsed.dropped}건이 모두 근거를 확인할 수 없어 버렸습니다(문맥에 없는 경로). 다시 실행해 보세요.`
+          ? decisionsI18n(host.settings.language).droppedAll(parsed.dropped)
           : t.decisionNone,
         8000
       );

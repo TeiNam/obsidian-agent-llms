@@ -27,6 +27,8 @@ import { processIfChanged } from "./vault-write";
 import { parseJsonArray, toStringArray, unreadableReplyMessage } from "./llm-json";
 import { toolI18n } from "../tool-result-i18n";
 import type { Locale } from "../types";
+import { outputLanguageInstruction } from "../output-language";
+import { reconcileI18n } from "./reconcile-i18n";
 
 /**
  * 모순 항목 — 상충하는 노트 집합, 상충 진술, 제안 정정안을 담는다 (Req 8.3).
@@ -141,34 +143,35 @@ export function formatReconcileReport(items: Contradiction[], locale?: Locale): 
     return toolI18n(locale).reconcileNone;
   }
 
+  const t = reconcileI18n(locale);
   const lines: string[] = [];
-  lines.push(`# 모순 리포트 (${items.length}건)`);
+  lines.push(t.reportTitle(items.length));
   lines.push("");
 
   items.forEach((item, index) => {
-    lines.push(`## ${index + 1}. 모순 후보`);
+    lines.push(t.candidate(index + 1));
 
     if (item.notePaths.length > 0) {
       lines.push("");
-      lines.push("**관련 노트:**");
+      lines.push(t.relatedNotes);
       item.notePaths.forEach((path) => lines.push(`- ${path}`));
     }
 
     if (item.statements.length > 0) {
       lines.push("");
-      lines.push("**상충 진술:**");
+      lines.push(t.statements);
       item.statements.forEach((statement) => lines.push(`- ${statement}`));
     }
 
     if (item.suggestion.trim() !== "") {
       lines.push("");
-      lines.push(`**제안 정정안:** ${item.suggestion}`);
+      lines.push(t.suggestion(item.suggestion));
     }
 
     lines.push("");
   });
 
-  lines.push("> 위 정정안은 사용자가 명시적으로 승인하기 전까지 어떤 노트에도 반영되지 않습니다.");
+  lines.push(t.approvalNote);
   return lines.join("\n");
 }
 
@@ -179,32 +182,33 @@ export function formatReconcileReport(items: Contradiction[], locale?: Locale): 
  * 지시한다(parseContradictionReport와 짝을 이룬다). 어떤 노트도 수정하지 말고 정정안은
  * 제안으로만 제시하라는 비파괴 지침을 함께 전달한다(Req 8.2).
  */
-function buildReconcilePrompt(topic: string, hits: SearchHit[]): string {
+function buildReconcilePrompt(topic: string, hits: SearchHit[], locale?: Locale): string {
   const lines: string[] = [];
-  lines.push(`# 모순 점검 요청: ${topic}`);
+  lines.push(`# Contradiction check: ${topic}`);
   lines.push("");
   lines.push(
-    `아래는 "${topic}"와(과) 관련된 노트 발췌입니다. 노트들 사이에서 서로 상충하는 진술(모순)을 찾으십시오.`,
+    `Below are note excerpts related to "${topic}". Find statements that conflict with each other across the notes (contradictions).`,
   );
   lines.push("");
-  lines.push("## 관련 노트");
+  lines.push("## Related notes");
   lines.push("");
 
   hits.forEach((hit, index) => {
     lines.push(`### ${index + 1}. ${hit.title}`);
-    lines.push(`- 경로: ${hit.path}`);
-    lines.push(`- 발췌: ${hit.excerpt}`);
+    lines.push(`- Path: ${hit.path}`);
+    lines.push(`- Excerpt: ${hit.excerpt}`);
     lines.push("");
   });
 
-  lines.push("## 출력 형식");
-  lines.push("- 모순 후보를 JSON 배열로만 출력하십시오. 배열 앞뒤에 다른 설명을 덧붙이지 마십시오.");
-  lines.push("- 각 항목은 다음 형식의 객체입니다:");
+  lines.push("## Output format");
+  lines.push("- Output the contradiction candidates only as a JSON array. Do not add any explanation before or after the array.");
+  lines.push("- Each item is an object of this form:");
   lines.push(
-    '  {"notePaths": ["상충 노트 경로", ...], "statements": ["상충 진술", ...], "suggestion": "제안 정정안"}',
+    '  {"notePaths": ["conflicting note path", ...], "statements": ["conflicting statement", ...], "suggestion": "suggested correction"}',
   );
-  lines.push("- 모순이 없으면 빈 배열 `[]`을 출력하십시오.");
-  lines.push("- 어떤 노트도 수정하지 마십시오. 정정안은 제안일 뿐 자동 반영되지 않습니다.");
+  lines.push("- If there are no contradictions, output an empty array `[]`.");
+  lines.push("- Do not modify any note. The correction is only a suggestion and is not applied automatically.");
+  lines.push(`- ${outputLanguageInstruction(locale)}`);
 
   return lines.join("\n");
 }
@@ -256,10 +260,11 @@ export async function runReconcileDetailed(
   ctx: SecondBrainContext,
   topic: string
 ): Promise<ReconcileOutcome> {
+  const t = reconcileI18n(ctx.locale);
   const trimmedTopic = topic.trim();
   if (trimmedTopic === "") {
     return {
-      report: "모순을 점검할 주제(topic)가 필요합니다.",
+      report: t.topicRequired,
       contradictions: [],
       staleWarning: "",
     };
@@ -269,12 +274,12 @@ export async function runReconcileDetailed(
   const result = await ctx.indexer.search(trimmedTopic);
 
   // 인덱스가 낡은 경우(임베딩 모델 변경) 결과 메시지에 경고를 덧붙인다.
-  const staleNote = staleIndexWarning(result);
+  const staleNote = staleIndexWarning(result, ctx.locale);
 
   // 2) 관련 노트 없음 → 점검할 모순 없음 안내 (노트 미변경)
   if (hasNoHits(result)) {
     return {
-      report: `"${trimmedTopic}"와(과) 관련된 노트를 찾지 못해 점검할 모순이 없습니다.${staleNote}`,
+      report: `${t.noNotes(trimmedTopic)}${staleNote}`,
       contradictions: [],
       staleWarning: staleNote.trim(),
     };
@@ -282,7 +287,7 @@ export async function runReconcileDetailed(
 
   // 3) 검색 히트 → 모순 점검 프롬프트
   const hits = toSearchHits(result);
-  const prompt = buildReconcilePrompt(trimmedTopic, hits);
+  const prompt = buildReconcilePrompt(trimmedTopic, hits, ctx.locale);
 
   // 4) 단발 LLM 호출 (백엔드 무관)
   const response = await ctx.aiClient.converseLight(
@@ -315,17 +320,13 @@ export async function runReconcileDetailed(
     // 사용자에게 전달되지 않는다.
     if (parsed.dropped > 0) {
       return {
-        report: [
-          `모순 후보 ${parsed.dropped}건이 모두 문맥에 없는 노트를 가리켜 버렸습니다.`,
-          "모순이 없다는 뜻이 아니므로, 다시 실행해 주세요.",
-          `어떤 노트도 변경하지 않았습니다.${staleNote}`,
-        ].join("\n"),
+        report: `${t.allDropped(parsed.dropped)}${staleNote}`,
         contradictions: [],
         staleWarning: staleNote.trim(),
       };
     }
     return {
-      report: `발견된 모순이 없습니다. 어떤 노트도 변경하지 않았습니다.${staleNote}`,
+      report: `${t.noneFound}${staleNote}`,
       contradictions: [],
       staleWarning: staleNote.trim(),
     };
@@ -550,11 +551,12 @@ export async function applyReconciliations(
     else skipped.push(notePath);
   }
 
+  const t = reconcileI18n(ctx.locale);
   const parts: string[] = [];
-  parts.push(`승인된 모순 정정을 반영했습니다 (learned_at=${now}).`);
-  parts.push(`갱신: ${updated.length}건${updated.length > 0 ? ` (${updated.join(", ")})` : ""}`);
+  parts.push(t.applied(now));
+  parts.push(`${t.updated(updated.length)}${updated.length > 0 ? ` (${updated.join(", ")})` : ""}`);
   if (skipped.length > 0) {
-    parts.push(`건너뜀: ${skipped.length}건 (${skipped.join(", ")})`);
+    parts.push(`${t.skipped(skipped.length)} (${skipped.join(", ")})`);
   }
   return parts.join("\n");
 }

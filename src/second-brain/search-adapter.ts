@@ -11,6 +11,23 @@
 //   않는다(스킬 본문과 동일한 브랜딩 무관 제약, Req 5.4).
 
 import type { GraphRagResult } from "../vault-indexer";
+import type { Locale } from "../types";
+
+/** 검색 어댑터가 사용자에게 보이는 문구. */
+export const SEARCH_ADAPTER_I18N = {
+  en: {
+    staleIndex:
+      "\n\n⚠️ The embedding model changed, so the search index is outdated. Re-index the vault and run again for more accurate results.",
+  },
+  ko: {
+    staleIndex:
+      "\n\n⚠️ 임베딩 모델이 변경되어 검색 인덱스가 낡았습니다. 볼트를 다시 인덱싱한 뒤 재실행하면 더 정확한 결과를 얻을 수 있습니다.",
+  },
+  ja: {
+    staleIndex:
+      "\n\n⚠️ 埋め込みモデルが変更されたため、検索インデックスが古くなっています。ボールトを再インデックスしてから再実行すると、より正確な結果が得られます。",
+  },
+} as const;
 
 /** synthesize/reconcile/thinking이 공유하는 가벼운 검색 히트 (점수·hop 등은 제외). */
 export interface SearchHit {
@@ -65,10 +82,8 @@ export function hasNoHits(result: GraphRagResult): boolean {
  * 상태를 사용자에게 알리지 않으면 낡은 근거로 만든 결과가 볼트에 기록된다.
  * 결과가 없으면 빈 문자열을 반환해 호출부가 무조건 이어붙일 수 있게 한다.
  */
-export function staleIndexWarning(result: GraphRagResult): string {
-  return result?.staleEmbeddings
-    ? "\n\n⚠️ 임베딩 모델이 변경되어 검색 인덱스가 낡았습니다. 볼트를 다시 인덱싱한 뒤 재실행하면 더 정확한 결과를 얻을 수 있습니다."
-    : "";
+export function staleIndexWarning(result: GraphRagResult, locale?: Locale): string {
+  return result?.staleEmbeddings ? SEARCH_ADAPTER_I18N[locale ?? "en"].staleIndex : "";
 }
 
 /**
@@ -76,9 +91,9 @@ export function staleIndexWarning(result: GraphRagResult): string {
  * 백엔드 무관: 특정 백엔드 표시 이름을 하드코딩/보간하지 않는다(Req 5.4 제약 동일).
  */
 export const SECOND_BRAIN_SYSTEM_PROMPT = [
-  "당신은 사용자의 개인 지식 베이스(Second Brain)를 돕는 보조자입니다.",
-  "제공된 노트 발췌만을 근거로 사고하고, 근거가 없는 내용은 단정하지 마십시오.",
-  "노트를 참조할 때는 위키링크([[노트 제목]]) 형식을 사용하십시오.",
-  "응답은 명확하고 간결한 마크다운으로 작성하며, 불확실성은 솔직하게 표시하십시오.",
-  "사용자의 명시적 승인 없이 노트를 덮어쓰는 행위를 제안하지 마십시오.",
+  "You are an assistant for the user's personal knowledge base (Second Brain).",
+  "Reason only from the note excerpts provided, and do not assert anything they do not support.",
+  "When you refer to a note, use the wikilink format ([[Note title]]).",
+  "Write clear, concise Markdown and state uncertainty honestly.",
+  "Do not suggest overwriting notes without the user's explicit approval.",
 ].join("\n");

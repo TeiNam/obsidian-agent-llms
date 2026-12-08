@@ -30,9 +30,12 @@ import { ensureWikiFolders } from "./wiki-structure";
 import { ensureWithinFolder } from "./vault-path-guard";
 import { sanitizeTitleForFilename } from "../conversation-harvest";
 import { toolI18n } from "../tool-result-i18n";
+import { outputLanguageInstruction } from "../output-language";
+import type { Locale } from "../types";
 import {
   buildSynthesisDiff,
   buildSynthesisProvenance,
+  provenanceI18n,
   upsertSynthesisProvenance,
 } from "./synthesis-provenance";
 
@@ -54,35 +57,36 @@ const SYNTHESIS_MAX_TOKENS = 2000;
  * @param topic 종합 대상 주제/태그
  * @param hits 검색으로 모은 관련 노트 히트 목록
  */
-export function buildSynthesisPrompt(topic: string, hits: SearchHit[]): string {
+export function buildSynthesisPrompt(topic: string, hits: SearchHit[], locale?: Locale): string {
   const lines: string[] = [];
-  lines.push(`# 종합 요청: ${topic}`);
+  lines.push(`# Synthesis request: ${topic}`);
   lines.push("");
   lines.push(
-    `아래는 "${topic}"와(과) 관련된 노트 발췌입니다. 이 발췌들에서 공통 패턴·핵심 통찰·상호 관계를 ` +
-      "종합하여 하나의 일관된 노트 본문으로 정리하십시오.",
+    `Below are note excerpts related to "${topic}". Synthesize the common patterns, key insights, and ` +
+      "relationships in these excerpts into a single coherent note body.",
   );
   lines.push("");
-  lines.push("## 관련 노트");
+  lines.push("## Related notes");
   lines.push("");
 
   if (hits.length === 0) {
     // 실행 래퍼는 0건을 별도 분기로 처리하지만(Req 7.6), 순수 함수 단독 호출에도 안전하게 동작한다.
-    lines.push("_관련 노트가 없습니다._");
+    lines.push("_No related notes._");
   } else {
     hits.forEach((hit, index) => {
       // 각 히트의 제목을 반드시 포함한다(Property 14).
       lines.push(`### ${index + 1}. ${hit.title}`);
-      lines.push(`- 경로: ${hit.path}`);
-      lines.push(`- 발췌: ${hit.excerpt}`);
+      lines.push(`- Path: ${hit.path}`);
+      lines.push(`- Excerpt: ${hit.excerpt}`);
       lines.push("");
     });
   }
 
-  lines.push("## 작성 지침");
-  lines.push("- 제공된 노트 발췌만을 근거로 종합하고, 근거 없는 내용은 단정하지 마십시오.");
-  lines.push("- 다른 노트를 참조할 때는 위키링크([[노트 제목]]) 형식을 사용하십시오.");
-  lines.push("- 결과는 마크다운 본문만 출력하십시오(프론트매터는 작성하지 마십시오).");
+  lines.push("## Writing guidelines");
+  lines.push("- Synthesize only from the provided note excerpts, and do not assert anything without support.");
+  lines.push("- When referring to other notes, use the wikilink format ([[Note title]]).");
+  lines.push("- Output only the markdown body (do not write frontmatter).");
+  lines.push(`- ${outputLanguageInstruction(locale)}`);
 
   return lines.join("\n");
 }
@@ -122,7 +126,7 @@ export async function runSynthesize(ctx: SecondBrainContext, topic: string): Pro
   const notePath = synthesisNotePath(wikiFolder, trimmedTopic);
 
   // 경로 검증을 LLM 호출보다 먼저 끝낸다.
-  const guard = ensureWithinFolder(notePath, wikiFolder);
+  const guard = ensureWithinFolder(notePath, wikiFolder, ctx.locale);
   if (!guard.ok) {
     return guard.reason;
   }
@@ -131,7 +135,7 @@ export async function runSynthesize(ctx: SecondBrainContext, topic: string): Pro
   const result = await ctx.indexer.search(trimmedTopic);
 
   // 인덱스가 낡은 경우(임베딩 모델 변경) 결과 메시지에 경고를 덧붙인다.
-  const staleNote = staleIndexWarning(result);
+  const staleNote = staleIndexWarning(result, ctx.locale);
 
   // 2) 검색 결과 없음 → 노트 생성 없이 안내 (Req 7.6)
   // 기존 종합 노트 자체를 출처로 다시 먹이지 않는다. 그러면 매 실행마다 자기 출력이
@@ -146,7 +150,7 @@ export async function runSynthesize(ctx: SecondBrainContext, topic: string): Pro
 
   // 3) 검색 히트 → 종합 프롬프트 (Req 7.3)
   const hits = toSearchHits(sourceResult);
-  const prompt = buildSynthesisPrompt(trimmedTopic, hits);
+  const prompt = buildSynthesisPrompt(trimmedTopic, hits, ctx.locale);
 
   // 4) 단발 LLM 호출 (백엔드 무관, Req 7.5)
   const response = await ctx.aiClient.converseLight(
@@ -172,8 +176,7 @@ export async function runSynthesize(ctx: SecondBrainContext, topic: string): Pro
       )
     );
     const diff = buildSynthesisDiff(previousBody, synthesisBody);
-    const diffLabel =
-      ctx.locale === "ko" ? "재생성 diff" : ctx.locale === "ja" ? "再生成 diff" : "Regeneration diff";
+    const diffLabel = provenanceI18n(ctx.locale).diffLabel;
     return `${toolI18n(ctx.locale).synthesizeUpdated(notePath, staleNote)}${
       diff ? `\n\n${diffLabel}:\n\`\`\`diff\n${diff}\n\`\`\`` : ""
     }`;
@@ -191,7 +194,7 @@ export async function runSynthesize(ctx: SecondBrainContext, topic: string): Pro
     provenance,
     ctx.locale,
   );
-  const noteContent = buildAiFirstNote({ meta, body });
+  const noteContent = buildAiFirstNote({ meta, body, locale: ctx.locale });
   // Wiki_Folder가 없으면 create가 실패한다(LLM 호출 비용만 소진). 다른 쓰기 경로와
   // 동일하게 부모 폴더를 먼저 보장한다.
   await ensureWikiFolders(ctx.app, ctx.wikiFolder);
