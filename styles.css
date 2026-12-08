@@ -1399,6 +1399,49 @@ body.theme-light .ba-message-content pre {
   word-break: break-word;
 }
 
+/* 바뀔 내용 미리보기: 요약 한 줄 + 지울 줄(-)·새 줄(+) diff */
+.ba-tool-confirm-preview {
+  margin: 0 0 14px 0;
+}
+
+.ba-tool-confirm-preview-summary {
+  font-size: 13px;
+  color: var(--text-normal);
+  margin: 0 0 6px 0;
+  word-break: break-word;
+}
+
+.ba-tool-confirm-diff {
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  padding: 6px 0;
+  font-family: var(--font-monospace);
+  font-size: 12px;
+  line-height: 1.4;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.ba-tool-confirm-diff-line {
+  padding: 0 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ba-tool-confirm-diff-line.mod-added {
+  background: rgba(var(--color-green-rgb), 0.15);
+}
+
+.ba-tool-confirm-diff-line.mod-removed {
+  background: rgba(var(--color-red-rgb), 0.15);
+}
+
+.ba-tool-confirm-diff-line.mod-more {
+  color: var(--text-faint);
+  font-style: italic;
+}
+
 .ba-tool-confirm-check-row {
   display: flex;
   align-items: center;

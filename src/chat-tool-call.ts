@@ -10,6 +10,7 @@ import type { ViewLang } from "./chat-view-i18n";
 import { isToolError } from "./tool-failure-tracker";
 import { needsToolConfirmation } from "./tool-confirm-utils";
 import { ToolConfirmModal } from "./modals/tool-confirm-modal";
+import { buildToolChangePreview } from "./tool-change-preview";
 
 export interface ToolCallContext {
   app: App;
@@ -42,6 +43,8 @@ export async function executeAndRenderTool(
 
   // 확인 옵션이 켜져 있으면 파일 변경·MCP 도구 실행 전에 승인받는다.
   if (needsToolConfirmation(toolBlock.name, plugin.settings.confirmToolExecution)) {
+    // 바뀔 내용을 먼저 계산한다. 계산하지 못하면 null 이라 모달은 예전처럼 파라미터만 보여준다.
+    const preview = await buildToolChangePreview(toolBlock.name, toolBlock.input, { app, executor: plugin.toolExecutor, t });
     const approved = await new Promise<boolean>((resolve) => {
       new ToolConfirmModal(
         app,
@@ -49,7 +52,8 @@ export async function executeAndRenderTool(
         toolBlock.input,
         t,
         plugin,
-        resolve
+        resolve,
+        preview
       ).open();
     });
 

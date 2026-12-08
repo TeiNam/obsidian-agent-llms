@@ -3,6 +3,7 @@ import { ToolConfirmModal } from "./modals/tool-confirm-modal";
 import { VIEW_I18N } from "./chat-view-i18n";
 import { DESTRUCTIVE_TOOLS, needsToolConfirmation } from "./tool-confirm-utils";
 import { ToolExecutor, TOOLS } from "./obsidian-tools";
+import type { ToolChangePreview } from "./tool-change-preview";
 
 /**
  * ToolConfirmModal 연동 테스트
@@ -191,20 +192,56 @@ function allElements(el: any): any[] {
   return [el, ...el.children.flatMap(allElements)];
 }
 
-function openConfirmModal() {
+function openConfirmModal(preview: ToolChangePreview | null = null) {
   const t = VIEW_I18N.en;
   const plugin = { settings: { confirmToolExecution: true }, saveSettings: vi.fn(async () => {}) };
   const answers: boolean[] = [];
   const modal = new ToolConfirmModal({} as any, "delete_file", { path: "a.md" }, t, plugin as any, (approved) => {
     answers.push(approved);
-  });
+  }, preview);
   (modal as any).contentEl = fakeElement();
   modal.onOpen();
   const elements = allElements((modal as any).contentEl);
   const checkbox = elements.find((el) => el.tag === "input");
   const button = (text: string) => elements.find((el) => el.tag === "button" && el.text === text);
-  return { t, plugin, answers, checkbox, button };
+  return { t, plugin, answers, checkbox, button, elements };
 }
+
+describe("ToolConfirmModal: 바뀔 내용 미리보기", () => {
+  const paramsOf = (elements: any[]) => elements.find((el) => el.cls === "ba-tool-confirm-params");
+  const linesWith = (elements: any[], cls: string) =>
+    elements.filter((el) => String(el.cls ?? "").includes(cls)).map((el) => el.text);
+
+  it("요약과 diff 줄을 보여주고, 파라미터 JSON 은 그 아래에 그대로 남긴다", () => {
+    const { t, elements } = openConfirmModal({
+      summary: "Edit a.md",
+      lines: ["- 옛 줄", "+ 새 줄", "… 3 more line(s)"],
+    });
+    const summaryIndex = elements.findIndex((el) => el.text === "Edit a.md");
+
+    expect(elements.some((el) => el.text === t.toolPreviewLabel)).toBe(true);
+    expect(summaryIndex).toBeGreaterThan(-1);
+    expect(linesWith(elements, "mod-removed")).toEqual(["- 옛 줄"]);
+    expect(linesWith(elements, "mod-added")).toEqual(["+ 새 줄"]);
+    expect(linesWith(elements, "mod-more")).toEqual(["… 3 more line(s)"]);
+    expect(paramsOf(elements).text).toBe(JSON.stringify({ path: "a.md" }, null, 2));
+    expect(elements.indexOf(paramsOf(elements))).toBeGreaterThan(summaryIndex);
+  });
+
+  it("줄이 없는 미리보기는 요약만 보여준다", () => {
+    const { elements } = openConfirmModal({ summary: "Move a.md to the trash", lines: [] });
+
+    expect(elements.some((el) => el.text === "Move a.md to the trash")).toBe(true);
+    expect(linesWith(elements, "ba-tool-confirm-diff")).toEqual([]);
+  });
+
+  it("미리보기가 없으면 예전처럼 파라미터 JSON 만 보여준다", () => {
+    const { t, elements } = openConfirmModal();
+
+    expect(elements.some((el) => el.text === t.toolPreviewLabel)).toBe(false);
+    expect(paramsOf(elements).text).toBe(JSON.stringify({ path: "a.md" }, null, 2));
+  });
+});
 
 describe("ToolConfirmModal: 다음부터 묻지 않기", () => {
   it("체크하고 거부하면 확인 설정을 끄지 않는다", () => {

@@ -4,6 +4,7 @@ import { Modal, setIcon } from "obsidian";
 import type { App } from "obsidian";
 import type GeminiAssistantPlugin from "../main";
 import type { ViewLang } from "../chat-view-i18n";
+import type { ToolChangePreview } from "../tool-change-preview";
 
 /**
  * 파괴적 도구 실행 전 사용자에게 확인을 요청하는 모달
@@ -15,6 +16,7 @@ export class ToolConfirmModal extends Modal {
   private resolvePromise: (approved: boolean) => void;
   private plugin: GeminiAssistantPlugin;
   private resolved = false;
+  private preview: ToolChangePreview | null;
 
   constructor(
     app: App,
@@ -22,7 +24,8 @@ export class ToolConfirmModal extends Modal {
     toolInput: Record<string, unknown>,
     t: ViewLang,
     plugin: GeminiAssistantPlugin,
-    resolvePromise: (approved: boolean) => void
+    resolvePromise: (approved: boolean) => void,
+    preview: ToolChangePreview | null = null
   ) {
     super(app);
     this.toolName = toolName;
@@ -30,6 +33,7 @@ export class ToolConfirmModal extends Modal {
     this.t = t;
     this.plugin = plugin;
     this.resolvePromise = resolvePromise;
+    this.preview = preview;
   }
 
   onOpen(): void {
@@ -48,6 +52,9 @@ export class ToolConfirmModal extends Modal {
       text: this.t.toolConfirmMessage(this.toolName),
       cls: "ba-tool-confirm-message",
     });
+
+    // 바뀔 내용 미리보기. 계산하지 못했으면 예전처럼 아래 파라미터만 보인다.
+    if (this.preview) this.renderPreview(contentEl, this.preview);
 
     // 파라미터 표시
     contentEl.createEl("p", {
@@ -97,6 +104,17 @@ export class ToolConfirmModal extends Modal {
     });
   }
 
+  private renderPreview(parent: HTMLElement, preview: ToolChangePreview): void {
+    const previewEl = parent.createDiv({ cls: "ba-tool-confirm-preview" });
+    previewEl.createEl("p", { text: this.t.toolPreviewLabel, cls: "ba-tool-confirm-params-label" });
+    previewEl.createEl("p", { text: preview.summary, cls: "ba-tool-confirm-preview-summary" });
+    if (preview.lines.length === 0) return;
+    const diffEl = previewEl.createDiv({ cls: "ba-tool-confirm-diff" });
+    for (const line of preview.lines) {
+      diffEl.createDiv({ text: line, cls: `ba-tool-confirm-diff-line ${diffLineClass(line)}` });
+    }
+  }
+
   // "다음부터 묻지 않고 실행" 체크 후 실행하면 확인을 끄고 저장한다
   private handleDontAsk(checked: boolean): void {
     if (checked) {
@@ -112,4 +130,11 @@ export class ToolConfirmModal extends Modal {
     }
     this.contentEl.empty();
   }
+}
+
+/** 색만으로 구분하지 않도록 줄 앞의 "+ "/"- " 도 그대로 보여주고, 색은 클래스로 더한다. */
+function diffLineClass(line: string): string {
+  if (line.startsWith("+ ")) return "mod-added";
+  if (line.startsWith("- ")) return "mod-removed";
+  return "mod-more";
 }

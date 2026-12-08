@@ -322,7 +322,7 @@ export const TOOLS: ToolDefinition[] = [
  * 빈 find 가드를 우회하고 노트를 글자 단위로 쪼갠다. 빠진 content는 `"\n" + undefined`로
  * 본문에 "undefined"를 남긴다. 문자열이 아닌 인자는 도구별 검증(normalizeSearchFilter 등)에 맡긴다.
  */
-function invalidStringArgs(toolName: string, input: Record<string, unknown>): string[] {
+export function invalidStringArgs(toolName: string, input: Record<string, unknown>): string[] {
   const schema = TOOLS.find((tool) => tool.name === toolName)?.input_schema as
     | { properties?: Record<string, { type?: string }>; required?: string[] }
     | undefined;
@@ -488,8 +488,8 @@ export class ToolExecutor {
     }
   }
 
-  /** 도구 하나가 바꿀 수 있는 루트 경로. AI 변경 원장의 스냅샷 범위를 최소화한다. */
-  private changePathsForTool(
+  /** 도구 하나가 바꿀 수 있는 루트 경로. AI 변경 원장의 스냅샷 범위와 확인 모달 미리보기의 대상 경로다. */
+  changePathsForTool(
     toolName: string,
     input: Record<string, unknown>
   ): string[] {
