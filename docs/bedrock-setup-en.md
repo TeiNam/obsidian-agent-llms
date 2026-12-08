@@ -111,7 +111,9 @@ You can use the same key on multiple devices, or issue a separate key per device
 
 ### The Vault Index Is Shared Across Devices
 
-When you sync your vault, `.agent-llms-index.json` moves with it. It contains embedding vectors and can reach tens of MB.
+When you sync your vault, `.agent-llms-index.json` and its backup `.agent-llms-index.json.bak` move with it. They contain embedding vectors and can each reach tens of MB.
+
+The plugin writes the backup first and the index second, so one complete copy survives an interrupted save. If it cannot read either file (for example, the sync is still downloading it), it stops saving instead of overwriting the file with an empty index, and shows a notice. Running **Index vault** reads the file again and rebuilds it only if it still fails.
 
 **If the embedding model is the same,** search works immediately on a new device without re-indexing. The plugin decides using an embedding signature of the form `{provider}:{model ID}` (e.g., `bedrock:amazon.titan-embed-text-v2:0`).
 

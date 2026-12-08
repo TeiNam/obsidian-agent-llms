@@ -109,6 +109,8 @@ export const NOTICE_I18N = {
 
     // ---- Notice: 인덱싱 ----
     indexBusy: "Indexing is already running.",
+    indexLoadFailed:
+      "Could not read the index file, so it will not be saved over. Run \"Index vault\" to read it again, or rebuild it if it still fails.",
     indexCleaned: (removed: number) => `Index cleanup complete: ${removed} removed, no changed files`,
     indexUpToDate: "All files are up to date.",
     indexIncremental: (total: number, skipped: number) =>
@@ -277,6 +279,8 @@ export const NOTICE_I18N = {
 
     // ---- Notice: 인덱싱 ----
     indexBusy: "인덱싱이 이미 진행 중입니다.",
+    indexLoadFailed:
+      "색인 파일을 읽지 못해, 덮어쓰지 않도록 저장을 멈췄습니다. \"볼트 인덱싱\"을 실행하면 다시 읽어 보고, 그래도 안 되면 새로 만듭니다.",
     indexCleaned: (removed: number) => `인덱스 정리 완료: ${removed}개 삭제됨, 변경 파일 없음`,
     indexUpToDate: "모든 파일이 최신 상태입니다.",
     indexIncremental: (total: number, skipped: number) =>
@@ -442,6 +446,8 @@ export const NOTICE_I18N = {
 
     // ---- Notice: 인덱싱 ----
     indexBusy: "インデックス処理はすでに実行中です。",
+    indexLoadFailed:
+      "インデックスファイルを読み込めなかったため、上書きしないよう保存を止めました。「ボルトをインデックス」を実行すると再度読み込み、それでも失敗した場合は作り直します。",
     indexCleaned: (removed: number) => `インデックス整理完了: ${removed}件削除、変更ファイルなし`,
     indexUpToDate: "すべてのファイルが最新です。",
     indexIncremental: (total: number, skipped: number) =>

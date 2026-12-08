@@ -272,6 +272,49 @@ describe("VaultIndexer 손상 데이터 비파괴 보존 (단위 테스트)", ()
   });
 });
 
+describe("VaultIndexer 로드 결과와 변경 수", () => {
+  // 호출자는 반환값으로 "읽기 실패"를 알아야 실패한 색인을 빈 색인으로 덮어쓰지 않는다.
+  it("deserialize 는 데이터를 적용했는지 돌려준다", () => {
+    const indexer = makeIndexer();
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(indexer.deserialize("{깨진 JSON")).toBe(false);
+      expect(indexer.deserialize(JSON.stringify({ schemaVersion: 2 }))).toBe(false);
+    } finally {
+      errorSpy.mockRestore();
+    }
+    expect(indexer.deserialize(validPayloadWithOneEntry())).toBe(true);
+  });
+
+  // 저장할 변경이 있는지 판단한다. 읽기만 했으면 수가 그대로여야 큰 파일을 다시 쓰지 않는다.
+  it("변경 수는 항목이 바뀔 때만 오른다", async () => {
+    const indexer = makeIndexer();
+    indexer.setEmbeddingSignature("gemini:a");
+    indexer.deserialize(
+      JSON.stringify({ ...JSON.parse(validPayloadWithOneEntry()), embeddingSignature: "gemini:a" })
+    );
+    const loaded = indexer.changeCount;
+
+    indexer.serialize();
+    indexer.getEntries();
+    await indexer.search("알파");
+    indexer.removeFile("notes/없는-노트.md");
+    expect(indexer.changeCount).toBe(loaded);
+
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      indexer.setEmbeddingSignature("gemini:b");
+    } finally {
+      errorSpy.mockRestore();
+    }
+    const invalidated = indexer.changeCount;
+    expect(invalidated).toBeGreaterThan(loaded);
+
+    indexer.removeFile("notes/alpha.md");
+    expect(indexer.changeCount).toBeGreaterThan(invalidated);
+  });
+});
+
 describe("VaultIndexer 마이그레이션 엔트리 검색 무예외 (단위 테스트)", () => {
   // Req 8.7, 8.8: 마이그레이션으로 chunks/graph 필드가 빈 값인 엔트리에 대해서도
   // 검색이 예외 없이 정상적으로 완료되어야 한다.

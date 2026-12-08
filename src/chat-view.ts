@@ -1641,7 +1641,7 @@ export class ChatView extends ItemView {
 
         this.scrollToBottom();
 
-        const result = await this.plugin.indexer.indexVault((current: number, total: number) => {
+        const result = await this.plugin.runVaultIndex((current: number, total: number) => {
           const pct = Math.round((current / total) * 100);
           progressBarInner.style.width = `${pct}%`;
           labelText.setText(this.t.indexing(pct));
@@ -1697,8 +1697,6 @@ export class ChatView extends ItemView {
             this.scrollToBottom();
           });
         }
-
-        await this.plugin.saveIndex();
       }
 
   // ============================================

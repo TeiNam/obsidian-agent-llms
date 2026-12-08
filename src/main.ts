@@ -20,7 +20,7 @@ import { ToolExecutor } from "./obsidian-tools";
 import { ChatView, VIEW_TYPE } from "./chat-view";
 import { GeminiSettingTab } from "./settings-tab";
 import type { McpManager } from "./mcp-client";
-import { DEFAULT_SETTINGS, filterStaleCredentials, normalizeSecondBrainSettings, type GeminiAssistantSettings, type IAiClient, type ChatMessage, type ChatSession } from "./types";
+import { DEFAULT_SETTINGS, filterStaleCredentials, normalizeSecondBrainSettings, type GeminiAssistantSettings, type IAiClient, type ChatMessage, type ChatSession, type IndexResult } from "./types";
 import { BRANDING, updateBranding, getBranding } from "./branding";
 import {
   createSerialWriter,
@@ -28,6 +28,7 @@ import {
   saveSessionsWithBackup,
   type FileAdapter,
 } from "./session-recovery";
+import { loadIndexFile, saveIndexFile, type IndexLoadResult } from "./index-persistence";
 import {
   decryptSettings,
   stripSensitiveFields,
@@ -170,6 +171,11 @@ const SCHEDULER_TICK_MS = 30 * 60 * 1000;
 const ACCESS_LOG_SAVE_DEBOUNCE_MS = 5000;
 
 const INDEX_FILE = BRANDING.files.index;
+const INDEX_BACKUP_FILE = BRANDING.files.indexBackup;
+/** 볼트 색인 중 이만큼 처리할 때마다 중간 저장한다. 끊겨도 그때까지 낸 임베딩 비용이 남는다. */
+const INDEX_CHECKPOINT_FILES = 100;
+/** 색인을 읽지 못했다는 알림은 저장이 멈췄다는 뜻이라 오래 띄운다. */
+const INDEX_LOAD_FAILED_NOTICE_MS = 15000;
 const CHAT_HISTORY_FILE = BRANDING.files.chatHistory;
 const CHAT_SESSIONS_FILE = BRANDING.files.sessions;
 const CHAT_SESSIONS_BACKUP_FILE = BRANDING.files.sessionsBackup;
@@ -253,6 +259,12 @@ export default class GeminiAssistantPlugin extends Plugin {
     this.app.vault.adapter.write(CHAT_HISTORY_FILE, data)
   );
   private chatHistoryWritePending: Promise<void> = Promise.resolve();
+  // 색인 파일을 읽기 전이거나 읽지 못했으면 저장하지 않는다. 남은 파일을 빈 색인으로 덮어쓰지 않게 한다.
+  private isIndexSaveBlocked = true;
+  // 마지막으로 읽거나 저장한 시점의 색인 변경 수. 같으면 다시 쓰지 않는다.
+  private savedIndexChanges = 0;
+  // 색인 쓰기는 한 번에 하나씩 한다. 겹치면 백업·원본 순서가 섞인다.
+  private writeIndexSerially = createSerialWriter<void>(() => this.writeIndexIfChanged());
   // 마지막으로 관측한 계정 스코프(백엔드·인증·리전). 변경 시 모델 캐시를 비운다.
   private lastAccountScope = "";
   // 마이그레이션 복사 건수 누적 (두 단계 분리에 따라 집계용)
@@ -373,6 +385,15 @@ export default class GeminiAssistantPlugin extends Plugin {
       })();
     });
 
+    // 색인은 앱을 떠날 때와 종료 직전에 저장한다. onunload 는 옵시디언이 기다리지 않고,
+    // 모바일은 백그라운드에서 타이머가 멈춘 채 종료 이벤트 없이 꺼질 수 있다.
+    // 편집할 때마다 쓰지는 않는다 — 수십 MB 파일이라 동기화 트래픽이 커진다.
+    this.registerEvent(this.app.workspace.on("quit", (tasks) => tasks.add(() => this.saveIndex())));
+    const doc = activeDocument;
+    this.registerDomEvent(doc, "visibilitychange", () => {
+      if (doc.visibilityState === "hidden") void this.saveIndex();
+    });
+
     // 주기 tick — 시작 시 한 번만 검사하면 옵시디언을 며칠 열어두는 사용 패턴에서
     // 자동 스케줄러가 거의 돌지 않는다. maybeRun이 활성 여부·주기·실패 냉각을 모두
     // 검사하므로 tick은 대부분 즉시 반환한다.
@@ -422,22 +443,15 @@ export default class GeminiAssistantPlugin extends Plugin {
         // 상태바에 인덱싱 진행률 표시
         const t = noticeI18n(this.settings.language);
         this.statusBarItem.setText(t.statusIndexing(0));
-        await this.indexer.indexVault((current, total) => {
+        await this.runVaultIndex((current, total) => {
           const percent = Math.round((current / total) * 100);
           this.statusBarItem.setText(t.statusIndexing(percent));
         });
-        await refreshAllSynthesisProvenance(
-          this.app,
-          this.indexer,
-          this.settings.secondBrain.wikiFolder,
-          this.settings.language,
-        );
         // 완료 표시 후 3초 뒤 텍스트 제거
         this.statusBarItem.setText(t.statusIndexDone);
         window.setTimeout(() => {
           this.statusBarItem.setText("");
         }, 3000);
-        await this.saveIndex();
       },
     });
 
@@ -2275,26 +2289,72 @@ export default class GeminiAssistantPlugin extends Plugin {
 
   // 인덱스 로드/저장
   async loadIndex(): Promise<void> {
-    try {
-      // 숨김 파일(.으로 시작)은 Vault API 캐시에 포함되지 않으므로 adapter를 직접 사용
-      const exists = await this.app.vault.adapter.exists(INDEX_FILE);
-      if (exists) {
-        const data = await this.app.vault.adapter.read(INDEX_FILE);
-        this.indexer.deserialize(data);
-      }
-    } catch {
-      // 인덱스 파일 없으면 무시
+    if ((await this.readIndexFile()) === "failed") {
+      new Notice(noticeI18n(this.settings.language).indexLoadFailed, INDEX_LOAD_FAILED_NOTICE_MS);
     }
   }
 
+  /** 색인 파일(없으면 백업)을 읽는다. 읽지 못하면 저장을 막는다. */
+  private async readIndexFile(): Promise<IndexLoadResult> {
+    let result: IndexLoadResult;
+    try {
+      // 숨김 파일(.으로 시작)은 Vault API 캐시에 포함되지 않으므로 adapter를 직접 사용
+      result = await loadIndexFile(this.app.vault.adapter, INDEX_FILE, INDEX_BACKUP_FILE, (data) =>
+        this.indexer.deserialize(data)
+      );
+    } catch (error) {
+      console.error("인덱스 로드 실패:", error);
+      result = "failed";
+    }
+    this.isIndexSaveBlocked = result === "failed";
+    this.savedIndexChanges = this.indexer.changeCount;
+    return result;
+  }
+
+  /** 바뀐 색인을 저장한다. 바뀐 것이 없거나 색인 파일을 읽지 못한 상태면 쓰지 않는다. */
   async saveIndex(): Promise<void> {
     try {
-      const data = this.indexer.serialize();
-      // 숨김 파일(.으로 시작)은 Vault API 캐시에 포함되지 않으므로 adapter를 직접 사용
-      await this.app.vault.adapter.write(INDEX_FILE, data);
+      await this.writeIndexSerially();
     } catch (error) {
       console.error("인덱스 저장 실패:", error);
     }
+  }
+
+  private async writeIndexIfChanged(): Promise<void> {
+    if (this.isIndexSaveBlocked) return;
+    const changes = this.indexer.changeCount;
+    if (changes === this.savedIndexChanges) return;
+    await saveIndexFile(this.app.vault.adapter, INDEX_FILE, INDEX_BACKUP_FILE, this.indexer.serialize());
+    this.savedIndexChanges = changes;
+  }
+
+  /**
+   * 볼트를 색인하고 저장한다. 명령과 채팅 뷰 버튼이 함께 쓴다.
+   *
+   * 색인 파일을 읽지 못한 상태면 먼저 다시 읽어 본다(그사이 동기화가 끝났을 수 있다).
+   * 그래도 못 읽으면 사용자가 새로 만들기를 고른 것이므로 저장을 다시 허용한다.
+   */
+  async runVaultIndex(onProgress?: (current: number, total: number) => void): Promise<IndexResult> {
+    if (this.isIndexSaveBlocked) {
+      await this.readIndexFile();
+      this.isIndexSaveBlocked = false;
+    }
+    let nextCheckpoint = INDEX_CHECKPOINT_FILES;
+    const result = await this.indexer.indexVault((current, total) => {
+      onProgress?.(current, total);
+      if (current < nextCheckpoint) return;
+      nextCheckpoint = current + INDEX_CHECKPOINT_FILES;
+      void this.saveIndex();
+    });
+    // 종합 노트 출처 갱신은 색인을 바꾸지 않는다. 먼저 저장해 갱신이 실패해도 색인 결과는 남긴다.
+    await this.saveIndex();
+    await refreshAllSynthesisProvenance(
+      this.app,
+      this.indexer,
+      this.settings.secondBrain.wikiFolder,
+      this.settings.language,
+    );
+    return result;
   }
 
   // 대화 히스토리 로드/저장 (현재 세션 — 하위 호환)

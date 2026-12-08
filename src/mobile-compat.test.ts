@@ -43,6 +43,8 @@ function runtime(mobile = true, initial: Record<string, unknown> = {}, native: R
     }),
     on: (_name: string, listener: () => void) => { secretListeners.push(listener); return {}; },
   };
+  // 앱을 떠나면 visibilityState 가 hidden 이 된다(모바일 백그라운드, 데스크톱 최소화).
+  const doc = { visibilityState: "visible" };
   // 볼트·기기별 로컬 저장소 (app.loadLocalStorage / saveLocalStorage)
   const localStorage = new Map<string, unknown>();
   const file = Object.assign(new obsidian.TFile(), { path: "note.md", basename: "note", extension: "md" });
@@ -79,6 +81,7 @@ function runtime(mobile = true, initial: Record<string, unknown> = {}, native: R
     addRibbonIcon = () => element();
     addStatusBarItem = () => element();
     registerEvent = vi.fn();
+    registerDomEvent = vi.fn();
     registerInterval = vi.fn();
   }
   class ItemView { app = app; }
@@ -103,9 +106,10 @@ function runtime(mobile = true, initial: Record<string, unknown> = {}, native: R
     // Buffer는 PC(Electron)에만 있는 전역이다.
     ...(mobile ? {} : { Buffer }),
     window: { crypto: globalThis.crypto, setTimeout, clearTimeout, setInterval: vi.fn(() => 1) },
+    activeDocument: doc,
   });
   const plugin = new module.exports.default();
-  return { plugin, app, nativeLoads, secretStorage, MarkdownView, data: () => data };
+  return { plugin, app, nativeLoads, secretStorage, MarkdownView, doc, data: () => data };
 }
 
 describe("모바일 배포 번들", () => {
@@ -328,6 +332,58 @@ describe("모바일 배포 번들", () => {
     expect(app.vault.modify).not.toHaveBeenCalled();
     expect(await app.vault.read()).toBe(original);
     expect(frontmatter).toEqual({ tags: ["이전", "새태그", "테스트"], aliases: ["보존"] });
+  });
+
+  describe("색인 파일 저장", () => {
+    const INDEX = ".agent-llms-index.json";
+    const indexWrites = (app: ReturnType<typeof runtime>["app"]) =>
+      app.vault.adapter.write.mock.calls.map(([path]: any[]) => path).filter((path: string) => path.startsWith(INDEX));
+
+    it("색인 파일을 읽지 못하면 덮어쓰지 않고, 볼트 인덱싱을 다시 하면 새로 저장한다", async () => {
+      // 예전에는 읽기 실패를 무시하고 빈 색인으로 시작해, 종료할 때 그 빈 색인으로 파일을 덮어썼다.
+      const { plugin, app } = runtime();
+      await plugin.onload();
+      app.vault.adapter.exists.mockResolvedValue(true);
+      app.vault.adapter.read.mockResolvedValue("{\"entries\": [");
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      await plugin.loadIndex();
+
+      await plugin.saveIndex();
+      expect(indexWrites(app)).toEqual([]);
+
+      plugin.indexer.client.getEmbedding = vi.fn(async () => [0.1, 0.2, 0.3]);
+      await plugin.runVaultIndex();
+      expect(indexWrites(app)).toEqual([`${INDEX}.bak`, INDEX]);
+      vi.restoreAllMocks();
+    });
+
+    it("바뀐 색인만, 앱을 떠날 때와 종료하기 전에 저장한다", async () => {
+      const { plugin, app, doc } = runtime();
+      await plugin.onload();
+      await plugin.loadIndex();
+      const onVisibility = plugin.registerDomEvent.mock.calls.find(([, type]: any[]) => type === "visibilitychange")[2];
+      const onQuit = app.workspace.on.mock.calls.find(([name]: any[]) => name === "quit")[1];
+      const quitTasks: Promise<unknown>[] = [];
+      const tasks = { add: (start: () => Promise<unknown>) => quitTasks.push(start()) };
+
+      // 바뀐 것이 없으면 수십 MB 파일을 다시 쓰지 않는다.
+      doc.visibilityState = "hidden";
+      onVisibility();
+      onQuit(tasks);
+      await Promise.all(quitTasks);
+      expect(indexWrites(app)).toEqual([]);
+
+      plugin.indexer.client.getEmbedding = vi.fn(async () => [0.1, 0.2, 0.3]);
+      await plugin.indexer.indexFile(app.vault.getMarkdownFiles()[0]);
+      onVisibility();
+      await plugin.saveIndex();
+      expect(indexWrites(app)).toEqual([`${INDEX}.bak`, INDEX]);
+
+      await plugin.indexer.indexFile(Object.assign(app.vault.getMarkdownFiles()[0], { stat: { mtime: 1 } }));
+      onQuit(tasks);
+      await Promise.all(quitTasks);
+      expect(indexWrites(app)).toEqual([`${INDEX}.bak`, INDEX, `${INDEX}.bak`, INDEX]);
+    });
   });
 
   it.each([true, false])("모바일=%s: Enter와 IME 조합 중 전송 동작을 구분한다", async (mobile) => {

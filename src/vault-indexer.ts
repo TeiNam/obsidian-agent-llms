@@ -370,11 +370,40 @@ function htmlToText(content: string): string {
  */
 const SEED_MIN_COUNT = 10;
 
+/**
+ * 항목을 넣거나 지울 때마다 수를 세는 Map.
+ * 색인을 저장할지 판단한다 — 바뀐 것이 없으면 수십 MB 파일을 다시 쓰지 않는다.
+ */
+class ChangeCountingMap<K, V> extends Map<K, V> {
+  changes = 0;
+
+  override set(key: K, value: V): this {
+    this.changes++;
+    return super.set(key, value);
+  }
+
+  override delete(key: K): boolean {
+    const deleted = super.delete(key);
+    if (deleted) this.changes++;
+    return deleted;
+  }
+
+  override clear(): void {
+    this.changes++;
+    super.clear();
+  }
+
+  /** 항목 객체를 제자리에서 고쳤을 때 부른다. */
+  markChanged(): void {
+    this.changes++;
+  }
+}
+
 // 볼트 인덱싱 및 검색
 export class VaultIndexer {
   private app: App;
   client: IAiClient;
-  private index: Map<string, VaultIndexEntry> = new Map();
+  private index = new ChangeCountingMap<string, VaultIndexEntry>();
   private indexing = false;
   private useEmbeddings = true;
   // 인덱싱 중 발생한 파일 변경을 큐잉하기 위한 대기열
@@ -1287,6 +1316,7 @@ export class VaultIndexer {
       // 0으로 덮으면 최근 노트 선별(emerge) 등이 이 노트를 영구 과거로 취급한다.
       entry.needsReindex = true;
     }
+    this.index.markChanged();
     // 임베딩이 0개가 되었으므로 검색은 키워드 폴백으로 흐른다.
     this.useEmbeddings = false;
     console.error(reason);
@@ -1353,15 +1383,17 @@ export class VaultIndexer {
    *
    * 파싱 실패 시 비파괴를 보장하기 위해 먼저 파싱을 수행하고, 파싱이 성공한 뒤에만
    * 기존 인덱스를 비우고 새 항목으로 채운다.
+   *
+   * @returns 데이터를 적용했으면 true. false 면 호출자는 이 파일을 덮어쓰면 안 된다
    */
-  deserialize(data: string): void {
+  deserialize(data: string): boolean {
     let parsed: unknown;
     try {
       parsed = JSON.parse(data);
     } catch (error) {
       // 파싱 실패: 오류 로그만 남기고 기존 인덱스를 그대로 보존한다 (Req 8.5, 8.6)
       console.error("인덱스 로드 실패: JSON 파싱 오류", error);
-      return;
+      return false;
     }
 
     // 파싱 성공 이후에만 기존 인덱스를 교체한다 (Req 8.6)
@@ -1375,7 +1407,7 @@ export class VaultIndexer {
     } else {
       // 예기치 못한 형태: 비파괴 보존 (Req 8.6)
       console.error("인덱스 로드 실패: 알 수 없는 직렬화 형식");
-      return;
+      return false;
     }
 
     this.index.clear();
@@ -1390,6 +1422,7 @@ export class VaultIndexer {
     }
 
     this.useEmbeddings = this.hasEmbeddings();
+    return true;
   }
 
   /**
@@ -1417,6 +1450,11 @@ export class VaultIndexer {
 
   get size(): number {
     return this.index.size;
+  }
+
+  /** 항목이 바뀐 횟수. 저장한 시점의 값과 같으면 저장할 것이 없다. */
+  get changeCount(): number {
+    return this.index.changes;
   }
 
   get isIndexing(): boolean {
