@@ -13,8 +13,8 @@ function note(path: string): TFile {
   return Object.assign(new TFile(), { path, extension: "md" });
 }
 
-/** 볼트 이벤트를 직접 일으킬 수 있는 가짜 플러그인. */
-function setup(isSecondBrainEnabled = false) {
+/** 볼트 이벤트를 직접 일으킬 수 있는 가짜 플러그인. isIndexLoaded 가 false 면 색인 파일을 읽기 전 상태다. */
+function setup(isSecondBrainEnabled = false, isIndexLoaded = true) {
   const handlers = new Map<string, Handler>();
   const on = (name: string, handler: Handler) => {
     handlers.set(name, handler);
@@ -32,6 +32,7 @@ function setup(isSecondBrainEnabled = false) {
   };
   const tracker = new VaultChangeTracker(host as unknown as VaultChangeHost);
   tracker.register();
+  if (isIndexLoaded) tracker.startIndexing();
   const fire = (name: string, ...args: unknown[]): void => handlers.get(name)?.(...args);
   return { host, indexer, files, fire, tracker };
 }
@@ -42,6 +43,27 @@ describe("VaultChangeTracker", () => {
   });
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("색인 파일을 읽기 전에 온 변경으로는 색인하지 않는다", async () => {
+    // 시작할 때 옵시디언은 모든 파일에 create 를 보낸다. 아직 읽지 않은 색인과 비교하면
+    // 모든 노트가 새 노트로 보여 다시 임베딩된다. 읽기 전 변경은 시작 후 따라잡기가 맡는다.
+    const { host, indexer, files, fire, tracker } = setup(false, false);
+    const file = note("a.md");
+    files.set(file.path, file);
+
+    fire("create", file);
+    fire("delete", note("gone.md"));
+    await vi.advanceTimersByTimeAsync(2000);
+    await host.indexQueue.onIdle();
+    expect(indexer.indexFile).not.toHaveBeenCalled();
+    expect(indexer.removeFile).not.toHaveBeenCalled();
+
+    tracker.startIndexing();
+    fire("modify", file);
+    await vi.advanceTimersByTimeAsync(2000);
+    await host.indexQueue.onIdle();
+    expect(indexer.indexFile).toHaveBeenCalledTimes(1);
   });
 
   it("연달아 고친 노트는 마지막 수정 2초 뒤에 한 번만 색인한다", async () => {

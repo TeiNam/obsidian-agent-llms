@@ -458,6 +458,21 @@ class ChangeCountingMap<K, V> extends Map<K, V> {
 }
 
 // 볼트 인덱싱 및 검색
+export interface IndexVaultOptions {
+  /** 시작·완료 알림을 띄우지 않는다. 호출자가 결과를 따로 알린다(시작 후 따라잡기). */
+  isQuiet?: boolean;
+}
+
+/** 볼트 색인 계획. planIndexVault 가 만들고, 색인은 아직 바뀌지 않은 상태다. */
+export interface IndexPlan {
+  /** 새로 만들었거나 바뀌었거나 임베딩이 끝나지 않은 노트 */
+  toIndex: TFile[];
+  /** 색인이 최신인 노트 수 */
+  upToDate: number;
+  /** 색인에는 있는데 볼트에서 사라진 경로 */
+  missing: string[];
+}
+
 export class VaultIndexer {
   private app: App;
   client: IAiClient;
@@ -541,9 +556,13 @@ export class VaultIndexer {
 
   // 전체 볼트 인덱싱
   // 인크리멘털 볼트 인덱싱 (변경/신규 파일만 처리, 삭제된 파일 정리)
-    async indexVault(onProgress?: (current: number, total: number) => void): Promise<IndexResult> {
+    async indexVault(
+      onProgress?: (current: number, total: number) => void,
+      options: IndexVaultOptions = {}
+    ): Promise<IndexResult> {
+      const isQuiet = options.isQuiet ?? false;
       if (this.indexing) {
-        new Notice(noticeI18n(this.locale).indexBusy);
+        if (!isQuiet) new Notice(noticeI18n(this.locale).indexBusy);
         return { processed: 0, skipped: 0, errors: [] };
       }
 
@@ -552,16 +571,17 @@ export class VaultIndexer {
       // 플래그가 켜진 채로 남으면 이후 모든 증분 인덱싱(indexFile)이 대기열로만 흘러가
       // 세션 전체의 인덱스 갱신이 멈춘다.
       try {
-        return await this.runIndexVault(onProgress);
+        return await this.runIndexVault(onProgress, isQuiet);
       } finally {
         this.indexing = false;
       }
     }
 
-    /** indexVault 본문. 플래그 관리는 호출자(indexVault)가 담당한다. */
-    private async runIndexVault(
-      onProgress?: (current: number, total: number) => void
-    ): Promise<IndexResult> {
+    /**
+     * 저장된 색인과 볼트를 비교해 다시 색인할 노트와 사라진 노트를 고른다. 색인은 바꾸지 않는다.
+     * 볼트 색인과 시작 후 따라잡기가 같은 기준을 쓰도록 한곳에 둔다.
+     */
+    planIndexVault(): IndexPlan {
       const vault = this.app.vault as typeof this.app.vault & {
         getFiles?: () => TFile[];
       };
@@ -572,30 +592,29 @@ export class VaultIndexer {
             isIndexableTextExtension(fileExtension(file)) &&
             !this.isExcludedPath(file.path)
         );
-
-      // 삭제된 파일 인덱스에서 제거
       const currentPaths = new Set(files.map((f) => f.path));
-      const removedPaths: string[] = [];
-      for (const indexedPath of this.index.keys()) {
-        if (!currentPaths.has(indexedPath)) {
-          removedPaths.push(indexedPath);
-        }
-      }
+      const missing = Array.from(this.index.keys()).filter((path) => !currentPaths.has(path));
+      // needsReindex 엔트리는 mtime과 무관하게 항상 갱신 대상이다(임베딩 미완료/무효).
+      const toIndex = files.filter((file) => {
+        const existing = this.index.get(file.path);
+        return !existing || existing.needsReindex || existing.lastModified < file.stat.mtime;
+      });
+      return { toIndex, upToDate: files.length - toIndex.length, missing };
+    }
+
+    /** indexVault 본문. 플래그 관리는 호출자(indexVault)가 담당한다. */
+    private async runIndexVault(
+      onProgress: ((current: number, total: number) => void) | undefined,
+      isQuiet: boolean
+    ): Promise<IndexResult> {
+      const { toIndex: filesToIndex, upToDate, missing: removedPaths } = this.planIndexVault();
+      // 시작·완료 알림만 끈다. 임베딩을 못 쓰게 된 것은 조용히 넘기지 않는다.
+      const notify = (message: string) => {
+        if (!isQuiet) new Notice(message);
+      };
+      // 삭제된 파일 인덱스에서 제거
       for (const p of removedPaths) {
         this.index.delete(p);
-      }
-
-      // 변경/신규 파일만 필터링
-      const filesToIndex: TFile[] = [];
-      const skippedUpToDate: TFile[] = [];
-      for (const file of files) {
-        const existing = this.index.get(file.path);
-        // needsReindex 엔트리는 mtime과 무관하게 항상 갱신 대상이다(임베딩 미완료/무효).
-        if (existing && !existing.needsReindex && existing.lastModified >= file.stat.mtime) {
-          skippedUpToDate.push(file);
-        } else {
-          filesToIndex.push(file);
-        }
       }
 
       const totalFiles = filesToIndex.length;
@@ -608,11 +627,11 @@ export class VaultIndexer {
       const t = noticeI18n(this.locale);
 
       if (totalFiles === 0) {
-        new Notice(removedPaths.length > 0 ? t.indexCleaned(removedPaths.length) : t.indexUpToDate);
-        return { processed: 0, skipped: skippedUpToDate.length, errors: [] };
+        notify(removedPaths.length > 0 ? t.indexCleaned(removedPaths.length) : t.indexUpToDate);
+        return { processed: 0, skipped: upToDate, errors: [] };
       }
 
-      new Notice(t.indexIncremental(totalFiles, skippedUpToDate.length));
+      notify(t.indexIncremental(totalFiles, upToDate));
 
       // 첫 파일로 임베딩 가능 여부 테스트 (인덱스가 비어있을 때만)
       if (!this.hasEmbeddings() || this.index.size === 0) {
@@ -674,14 +693,14 @@ export class VaultIndexer {
       await this.processPendingFiles();
 
       let msg = `인덱싱 완료: ${processed}개 처리`;
-      if (skippedUpToDate.length > 0) msg += `, ${skippedUpToDate.length}개 최신`;
+      if (upToDate > 0) msg += `, ${upToDate}개 최신`;
       if (skippedEmpty > 0) msg += `, ${skippedEmpty}개 빈 파일`;
       if (removedPaths.length > 0) msg += `, ${removedPaths.length}개 삭제 정리`;
       if (failures.length > 0) msg += `, ${failures.length}개 실패`;
       if (incompleteCount > 0) msg += `, ${incompleteCount}개 임베딩 미완료(다음 인덱싱에서 재시도)`;
-      new Notice(msg);
+      notify(msg);
 
-      return { processed, skipped: skippedUpToDate.length + skippedEmpty, errors: failures };
+      return { processed, skipped: upToDate + skippedEmpty, errors: failures };
     }
 
     /**

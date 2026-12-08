@@ -28,8 +28,20 @@ export class VaultChangeTracker {
   private readonly indexDebounceTimers = new Map<string, number>();
   // 접근 이력 저장 디바운스 타이머. 노트를 열 때마다 디스크에 쓰지 않기 위함이다.
   private accessLogSaveTimer: number | null = null;
+  // 색인 파일을 읽었는지. 읽기 전에는 볼트 변경을 색인에 반영하지 않는다.
+  private isIndexReady = false;
 
   constructor(private readonly host: VaultChangeHost) {}
+
+  /**
+   * 색인 파일을 읽은 뒤 부른다. 그 전의 변경은 시작 후 따라잡기(IndexStore.catchUp)가 맡는다.
+   *
+   * 시작할 때 옵시디언은 모든 파일에 create 를 보낸다. 읽기 전 색인과 비교하면 모든 노트가
+   * 새 노트로 보여 다시 임베딩되고, 뒤이어 읽은 색인이 그 결과를 덮는다.
+   */
+  startIndexing(): void {
+    this.isIndexReady = true;
+  }
 
   /** 볼트·작업공간 이벤트를 구독한다. 구독은 플러그인이 내려갈 때 옵시디언이 푼다. */
   register(): void {
@@ -40,7 +52,7 @@ export class VaultChangeTracker {
     // 여기서 걸러내지 않는다. 걸러내면 인덱싱 중 편집이 영구 유실된다.
     this.host.registerEvent(
       app.vault.on("modify", (file) => {
-        if (file instanceof TFile && isIndexableTextExtension(file.extension)) {
+        if (this.isIndexReady && file instanceof TFile && isIndexableTextExtension(file.extension)) {
           this.scheduleIndex(file);
         }
       })
@@ -50,7 +62,7 @@ export class VaultChangeTracker {
     // (create_note/웹클리퍼)가 전체 재인덱싱까지 검색되지 않는다.
     this.host.registerEvent(
       app.vault.on("create", (file) => {
-        if (file instanceof TFile && isIndexableTextExtension(file.extension)) {
+        if (this.isIndexReady && file instanceof TFile && isIndexableTextExtension(file.extension)) {
           this.scheduleIndex(file);
         }
       })
@@ -68,13 +80,14 @@ export class VaultChangeTracker {
           window.clearTimeout(pending);
           this.indexDebounceTimers.delete(oldPath);
         }
+        this.forgetNoteAccess(oldPath);
+        if (!this.isIndexReady) return;
         if (isIndexableTextExtension(file.extension)) {
           this.host.indexer.moveEntry(oldPath, file.path);
           this.scheduleIndex(file);
         } else {
           this.host.indexer.removeFile(oldPath);
         }
-        this.forgetNoteAccess(oldPath);
         void this.refreshSynthesisSource(oldPath);
       })
     );
@@ -90,11 +103,11 @@ export class VaultChangeTracker {
 
     this.host.registerEvent(
       app.vault.on("delete", (file) => {
-        if (file instanceof TFile) {
-          this.host.indexer.removeFile(file.path);
-          this.forgetNoteAccess(file.path);
-          void this.refreshSynthesisSource(file.path);
-        }
+        if (!(file instanceof TFile)) return;
+        this.forgetNoteAccess(file.path);
+        if (!this.isIndexReady) return;
+        this.host.indexer.removeFile(file.path);
+        void this.refreshSynthesisSource(file.path);
       })
     );
   }

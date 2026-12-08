@@ -8,12 +8,14 @@ import { IMPORTANT_NOTICE_MS, noticeI18n } from "./notice-i18n";
 import { refreshAllSynthesisProvenance } from "./second-brain/synthesis-provenance";
 import { createSerialWriter } from "./session-recovery";
 import type { GeminiAssistantSettings, IndexResult } from "./types";
-import type { VaultIndexer } from "./vault-indexer";
+import type { IndexVaultOptions, VaultIndexer } from "./vault-indexer";
 
 const INDEX_FILE = BRANDING.files.index;
 const INDEX_BACKUP_FILE = BRANDING.files.indexBackup;
 /** 볼트 색인 중 이만큼 처리할 때마다 중간 저장한다. 끊겨도 그때까지 낸 임베딩 비용이 남는다. */
 const INDEX_CHECKPOINT_FILES = 100;
+/** 시작 후 따라잡기가 묻지 않고 처리하는 변경(바뀐 노트 + 사라진 노트) 수의 한도 */
+export const STARTUP_CATCH_UP_MAX_CHANGES = 100;
 
 type IndexStoreSettings = Pick<GeminiAssistantSettings, "language" | "secondBrain">;
 
@@ -59,7 +61,10 @@ export class IndexStore {
    * 색인 파일을 읽지 못한 상태면 먼저 다시 읽어 본다(그사이 동기화가 끝났을 수 있다).
    * 그래도 못 읽으면 사용자가 새로 만들기를 고른 것이므로 저장을 다시 허용한다.
    */
-  async indexVault(onProgress?: (current: number, total: number) => void): Promise<IndexResult> {
+  async indexVault(
+    onProgress?: (current: number, total: number) => void,
+    options?: IndexVaultOptions
+  ): Promise<IndexResult> {
     if (this.isSaveBlocked) {
       await this.read();
       this.isSaveBlocked = false;
@@ -70,12 +75,36 @@ export class IndexStore {
       if (current < nextCheckpoint) return;
       nextCheckpoint = current + INDEX_CHECKPOINT_FILES;
       void this.save();
-    });
+    }, options);
     // 종합 노트 출처 갱신은 색인을 바꾸지 않는다. 먼저 저장해 갱신이 실패해도 색인 결과는 남긴다.
     await this.save();
     const settings = this.getSettings();
     await refreshAllSynthesisProvenance(this.app, this.indexer, settings.secondBrain.wikiFolder, settings.language);
     return result;
+  }
+
+  /**
+   * 앱이 꺼져 있는 동안 바뀐 노트를 색인하고 사라진 노트를 지운다. 시작할 때 색인 파일을 읽은 뒤 부른다.
+   *
+   * 묻지 않고 비용을 쓰는 일이라 좁게 한다. 빈 색인(처음 쓰는 볼트)이나 임베딩 모델이 바뀐 색인은
+   * 볼트 전체를 다시 임베딩해야 하므로 사용자가 직접 시작한다.
+   */
+  async catchUp(): Promise<void> {
+    if (this.isSaveBlocked || this.indexer.size === 0 || this.indexer.hasStaleEmbeddings) return;
+    const { toIndex, missing } = this.indexer.planIndexVault();
+    const changes = toIndex.length + missing.length;
+    if (changes === 0) return;
+    const t = noticeI18n(this.getSettings().language);
+    // 다른 기기의 동기화가 한꺼번에 들어왔거나 파일 목록이 아직 덜 올라온 경우다. 사라진 항목을 지우면
+    // 노트가 다시 보일 때 모두 다시 임베딩해야 하므로, 지우는 것도 비용이다.
+    if (changes > STARTUP_CATCH_UP_MAX_CHANGES) {
+      new Notice(t.indexStartupTooMany(changes), IMPORTANT_NOTICE_MS);
+      return;
+    }
+    const result = await this.indexVault(undefined, { isQuiet: true });
+    if (result.processed > 0 || result.errors.length > 0) {
+      new Notice(t.indexStartupDone(result.processed, result.errors.length));
+    }
   }
 
   /** 색인 파일(없으면 백업)을 읽는다. 읽지 못하면 저장을 막는다. */

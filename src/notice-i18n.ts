@@ -126,6 +126,10 @@ export const NOTICE_I18N = {
     indexIncremental: (total: number, skipped: number) =>
       `Incremental indexing: ${total} file(s) (${skipped} skipped)`,
     indexEmbeddingUnavailable: "⚠️ Embedding model unavailable → indexing in keyword search mode",
+    indexStartupDone: (indexed: number, failed: number) =>
+      `Indexed ${indexed} notes that changed while Obsidian was closed${failed > 0 ? `, ${failed} failed` : ""}.`,
+    indexStartupTooMany: (changes: number) =>
+      `${changes} notes changed or disappeared since the last index. To avoid unexpected embedding costs they were not indexed automatically. Run "Index vault" when you are ready.`,
 
     // ---- AI 백엔드 오류 ----
     // 채팅 뷰가 `error(e)`로 감싸 화면에 그대로 띄우므로 사용자에게 보이는 문구다.
@@ -303,6 +307,10 @@ export const NOTICE_I18N = {
     indexIncremental: (total: number, skipped: number) =>
       `인크리멘털 인덱싱: ${total}개 파일 (${skipped}개 스킵)`,
     indexEmbeddingUnavailable: "⚠️ 임베딩 모델 접근 불가 → 키워드 검색 모드로 인덱싱",
+    indexStartupDone: (indexed: number, failed: number) =>
+      `Obsidian 이 꺼져 있는 동안 바뀐 노트 ${indexed}개를 색인했습니다${failed > 0 ? ` (${failed}개 실패)` : ""}.`,
+    indexStartupTooMany: (changes: number) =>
+      `지난 색인 뒤 노트 ${changes}개가 바뀌거나 사라졌습니다. 예상하지 못한 임베딩 비용을 막으려고 저절로 색인하지 않았습니다. 준비되면 "볼트 인덱싱"을 실행하세요.`,
 
     // ---- AI 백엔드 오류 ----
     errNoApiKey: (backend: string) => `${backend} API 키가 설정되지 않았습니다. 설정에서 API 키를 입력하세요.`,
@@ -477,6 +485,10 @@ export const NOTICE_I18N = {
     indexIncremental: (total: number, skipped: number) =>
       `増分インデックス: ${total}件のファイル (${skipped}件スキップ)`,
     indexEmbeddingUnavailable: "⚠️ 埋め込みモデルにアクセスできません → キーワード検索モードでインデックス",
+    indexStartupDone: (indexed: number, failed: number) =>
+      `Obsidian を閉じている間に変更されたノート${indexed}件をインデックスしました${failed > 0 ? `（${failed}件失敗）` : ""}。`,
+    indexStartupTooMany: (changes: number) =>
+      `前回のインデックス以降に${changes}件のノートが変更または削除されました。予期しない埋め込みコストを避けるため自動ではインデックスしていません。準備ができたら「ボルトをインデックス」を実行してください。`,
 
     // ---- AI 백엔드 오류 ----
     errNoApiKey: (backend: string) => `${backend} APIキーが設定されていません。設定でAPIキーを入力してください。`,

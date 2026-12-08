@@ -186,37 +186,7 @@ export default class GeminiAssistantPlugin extends Plugin {
       this.app.workspace.onLayoutReady(() => refreshMcpIndicator());
     }).catch((e) => console.error("MCP 설정 로드 실패:", e));
 
-    // 볼트 데이터 마이그레이션(2단계) → 인덱스 로드 → Second Brain 스케줄러 (Req 11.1).
-    //
-    // 인덱스 파일 복사가 loadIndex보다 먼저 완료돼야 복사본을 읽을 수 있다.
-    // 두 작업을 각각 별도 onLayoutReady 콜백으로 등록하면, 인덱스 로드가 첫 await에서
-    // 중단된 사이 스케줄러가 시작되어 "빈 인덱스"로 카탈로그를 덮어쓴다. 반드시
-    // 로드 완료를 기다린 뒤 실행해야 한다.
-    //
-    // maybeRun 내부에서 enabled·schedulerEnabled·트리거 주기를 모두 검사하므로
-    // 여기서는 무조건 호출해도 옵트인 격리가 보장된다(비활성 시 아무 동작 없음).
-    this.app.workspace.onLayoutReady(() => {
-      void (async () => {
-        try {
-          await this.legacyMigration.copyVaultDataFiles(this.settings.language);
-        } catch (e) {
-          console.error("볼트 데이터 마이그레이션 실패:", e);
-        }
-        try {
-          await this.loadIndex();
-        } catch (e) {
-          console.error("인덱스 로드 실패:", e);
-        }
-        try {
-          await this.secondBrainScheduler.maybeRun(
-            this.buildSecondBrainContext(),
-            Date.now()
-          );
-        } catch (e) {
-          console.error("Second Brain 스케줄러 시작 실패:", e);
-        }
-      })();
-    });
+    this.app.workspace.onLayoutReady(() => void this.startAfterLayoutReady());
 
     // 색인은 앱을 떠날 때와 종료 직전에 저장한다. onunload 는 옵시디언이 기다리지 않고,
     // 모바일은 백그라운드에서 타이머가 멈춘 채 종료 이벤트 없이 꺼질 수 있다.
@@ -269,6 +239,46 @@ export default class GeminiAssistantPlugin extends Plugin {
     registerSecondBrainCommands(this);
 
     this.vaultChanges.register();
+  }
+
+  /**
+   * 볼트 데이터 마이그레이션(2단계) → 인덱스 로드 → 따라잡기 → Second Brain 스케줄러 (Req 11.1).
+   *
+   * 인덱스 파일 복사가 loadIndex보다 먼저 완료돼야 복사본을 읽을 수 있다.
+   * 두 작업을 각각 별도 onLayoutReady 콜백으로 등록하면, 인덱스 로드가 첫 await에서
+   * 중단된 사이 스케줄러가 시작되어 "빈 인덱스"로 카탈로그를 덮어쓴다. 반드시
+   * 로드 완료를 기다린 뒤 실행해야 한다.
+   *
+   * maybeRun 내부에서 enabled·schedulerEnabled·트리거 주기를 모두 검사하므로
+   * 여기서는 무조건 호출해도 옵트인 격리가 보장된다(비활성 시 아무 동작 없음).
+   */
+  private async startAfterLayoutReady(): Promise<void> {
+    try {
+      await this.legacyMigration.copyVaultDataFiles(this.settings.language);
+    } catch (e) {
+      console.error("볼트 데이터 마이그레이션 실패:", e);
+    }
+    try {
+      await this.loadIndex();
+    } catch (e) {
+      console.error("인덱스 로드 실패:", e);
+    }
+    // 색인 파일을 읽은 뒤에야 볼트 변경을 색인에 반영한다. 그 전의 변경(시작할 때 모든 파일에 오는
+    // create 포함)은 따라잡기가 저장된 색인과 볼트를 비교해 맡는다. 따라잡기보다 먼저 켜야 그사이 변경을 놓치지 않는다.
+    this.vaultChanges.startIndexing();
+    try {
+      await this.indexStore?.catchUp();
+    } catch (e) {
+      console.error("시작 후 색인 따라잡기 실패:", e);
+    }
+    try {
+      await this.secondBrainScheduler.maybeRun(
+        this.buildSecondBrainContext(),
+        Date.now()
+      );
+    } catch (e) {
+      console.error("Second Brain 스케줄러 시작 실패:", e);
+    }
   }
 
   onunload(): void {

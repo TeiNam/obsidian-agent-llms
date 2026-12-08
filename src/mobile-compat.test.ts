@@ -560,6 +560,8 @@ describe("모바일 배포 번들", () => {
   it("노트 이름을 바꾸면 색인 항목을 새 경로로 옮겨 벡터를 다시 쓴다", async () => {
     const { plugin, app } = runtime();
     await plugin.onload();
+    // 색인 파일을 읽은 뒤에야 볼트 변경을 색인에 반영한다.
+    await plugin.startAfterLayoutReady();
     const file = app.vault.getMarkdownFiles()[0];
     plugin.indexer.client.getEmbedding = vi.fn(async () => [0.1, 0.2, 0.3]);
     await plugin.indexer.indexFile(file);
