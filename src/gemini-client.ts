@@ -8,7 +8,7 @@ import type {
   ModelInfo,
 } from "./types";
 import { isAbortError } from "./abort-utils";
-import { buildEffortParams, attachmentMimeType, bytesToBase64 } from "./provider-utils";
+import { buildEffortParams, attachmentMimeType, bytesToBase64, compareModelVersion } from "./provider-utils";
 import { buildSystemPrompt } from "./system-prompt";
 import { noticeI18n } from "./notice-i18n";
 
@@ -104,20 +104,12 @@ export class GeminiClient {
         });
       }
 
-      // Gemini 3.x 채팅 모델(pro / flash / flash-lite)만 남긴다.
-      // 이미지 생성(nano banana, *-image), 오디오/TTS/live, 임베딩 등 비채팅 모델은 제외한다.
-      const NON_CHAT = /(image|nano|imagen|tts|audio|live|vision|embedding|aqa|learnlm)/;
+      // Gemini 3 이상 채팅 모델만 남긴다. Gemini 4 는 pro/flash 대신 carbon·neon 같은 이름을 쓰므로
+      // 이름 대신 세대로 거르고, 이미지·오디오·TTS·live·전사·번역·임베딩 등 비채팅 모델은 뺀다.
+      const NON_CHAT = /(image|nano|imagen|tts|audio|live|transcribe|translate|vision|embedding|aqa|learnlm)/;
       return models
-        .filter((m) => {
-          const id = m.modelId;
-          // 3.x 계열만 (gemini-3-...)
-          if (!/^gemini-3/.test(id)) return false;
-          // 이미지/오디오/임베딩 등 비채팅 모델 제외
-          if (NON_CHAT.test(id)) return false;
-          // pro / flash / flash-lite 계열만 (flash-lite는 flash에 포함됨)
-          return /(pro|flash)/.test(id);
-        })
-        .sort((a, b) => b.modelId.localeCompare(a.modelId));
+        .filter((m) => /^gemini-(?:[3-9]|\d{2,})/.test(m.modelId) && !NON_CHAT.test(m.modelId))
+        .sort((a, b) => compareModelVersion(b.modelId, a.modelId));
     } catch (e) {
       console.error("모델 목록 조회 실패:", e);
       return [];

@@ -58,3 +58,20 @@ export function enableToolConfirmationOnce(loaded: Record<string, unknown>): Too
 export function isUpgradeFromLegacySettings(loaded: Record<string, unknown> | null): boolean {
   return loaded !== null && typeof loaded.settingsVersion !== "number";
 }
+
+/** 종료된 임베딩 모델과 그 후속 모델. text-embedding-004 는 2026-01-14 에 종료됐다. */
+const RETIRED_EMBEDDING_MODELS: Record<string, string> = { "text-embedding-004": "gemini-embedding-2" };
+
+export interface EmbeddingModelMigration {
+  settings: Record<string, unknown>;
+  /** 모델을 바꿨다. 벡터가 달라지므로 저장하고 재색인 안내가 뜬다. */
+  hasChanged: boolean;
+}
+
+/** 종료돼 더는 임베딩을 만들지 못하는 Gemini 임베딩 모델을 후속 모델로 바꾼 새 객체를 돌려준다. */
+export function replaceRetiredEmbeddingModel(loaded: Record<string, unknown>): EmbeddingModelMigration {
+  const current = loaded.embeddingModel;
+  const replacement = typeof current === "string" ? RETIRED_EMBEDDING_MODELS[current] : undefined;
+  if (!replacement) return { settings: loaded, hasChanged: false };
+  return { settings: { ...loaded, embeddingModel: replacement }, hasChanged: true };
+}

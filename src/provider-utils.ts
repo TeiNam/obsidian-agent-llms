@@ -439,15 +439,28 @@ const OPENAI_EFFORTS_FULL: readonly EffortLevel[] = [
 const OPENAI_EFFORTS_BASIC: readonly EffortLevel[] = ["minimal", "low", "medium", "high"];
 const O_SERIES_EFFORTS: readonly EffortLevel[] = ["low", "medium", "high"];
 /**
- * Gemini thinking level 허용 값.
- * Gemini 3 이상에서 지원하며 모델 계열별로 범위가 다르다.
- *  - Pro 계열: low / high 만 지원
- *  - Flash·Flash-Lite 계열: minimal~high
+ * Gemini thinking level 허용 값(공식 thinking 문서, 2026-12-09 확인).
+ *  - Gemini 4 Neon·Hydrogen: low~xhigh / 그 밖의 Gemini 4(Carbon 등): low~high
+ *  - 3.8 Flash·3.1 Pro: low~high / 3 Pro: low·high
+ *  - 그 밖의 3.x Flash·Flash-Lite: minimal~high
  * 2.5 이하는 thinkingBudget(토큰 수) 규격이라 effort 대상에서 제외한다
  * (EFFORT_MODEL_PATTERNS.gemini 참고) — 해당 모델은 공급자 기본값을 사용한다.
  */
 const GEMINI_EFFORTS: readonly EffortLevel[] = ["minimal", "low", "medium", "high"];
+const GEMINI_LOW_TO_HIGH: readonly EffortLevel[] = ["low", "medium", "high"];
+const GEMINI_LOW_TO_XHIGH: readonly EffortLevel[] = ["low", "medium", "high", "xhigh"];
 const GEMINI_PRO_EFFORTS: readonly EffortLevel[] = ["low", "high"];
+
+/** Gemini 모델 ID의 허용 thinking level 을 판별한다. 범위 밖 값을 보내면 INVALID_ARGUMENT 다. */
+function geminiEffortsFor(id: string): readonly EffortLevel[] {
+	const version = /gemini-(\d+)(?:\.(\d+))?/.exec(id);
+	const major = Number(version?.[1] ?? 0);
+	const minor = Number(version?.[2] ?? 0);
+	if (major >= 4) return /-(neon|hydrogen)/.test(id) ? GEMINI_LOW_TO_XHIGH : GEMINI_LOW_TO_HIGH;
+	if (/-pro/.test(id)) return minor >= 1 ? GEMINI_LOW_TO_HIGH : GEMINI_PRO_EFFORTS;
+	if (minor >= 8) return GEMINI_LOW_TO_HIGH;
+	return GEMINI_EFFORTS;
+}
 
 /** OpenAI 모델 ID의 허용 effort 집합을 판별한다(Bedrock에 올라온 GPT도 동일 규칙). */
 function openAiEffortsFor(id: string): readonly EffortLevel[] {
@@ -473,8 +486,7 @@ export function effortLevels(provider: AiProvider, modelId: string): readonly Ef
 	const id = (modelId ?? "").toLowerCase();
 	switch (provider) {
 		case "gemini":
-			// Pro 계열은 low/high만 지원한다(minimal/medium 전송 시 INVALID_ARGUMENT).
-			return /-pro/.test(id) ? GEMINI_PRO_EFFORTS : GEMINI_EFFORTS;
+			return geminiEffortsFor(id);
 		case "openai":
 			return openAiEffortsFor(id);
 		case "bedrock":

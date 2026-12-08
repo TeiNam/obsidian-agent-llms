@@ -340,6 +340,24 @@ describe("provider-utils effortLevels / clampEffort", () => {
 	});
 });
 
+describe("Gemini 모델별 thinking level", () => {
+	it("Gemini 4 Neon·Hydrogen 은 low~xhigh, Carbon 은 low~high 다", () => {
+		expect(effortLevels("gemini", "gemini-4-neon")).toEqual(["low", "medium", "high", "xhigh"]);
+		expect(effortLevels("gemini", "gemini-4-hydrogen")).toEqual(["low", "medium", "high", "xhigh"]);
+		expect(effortLevels("gemini", "gemini-4-carbon")).toEqual(["low", "medium", "high"]);
+	});
+
+	it("3.8 Flash 와 3.1 Pro 는 minimal 없이 low~high 다", () => {
+		expect(effortLevels("gemini", "gemini-3.8-flash")).toEqual(["low", "medium", "high"]);
+		expect(effortLevels("gemini", "gemini-3.1-pro-preview")).toEqual(["low", "medium", "high"]);
+	});
+
+	it("그 밖의 3.x Flash·Flash-Lite 는 minimal~high 다", () => {
+		expect(effortLevels("gemini", "gemini-3.6-flash")).toEqual(["minimal", "low", "medium", "high"]);
+		expect(effortLevels("gemini", "gemini-3.5-flash-lite")).toEqual(["minimal", "low", "medium", "high"]);
+	});
+});
+
 describe("provider-utils buildEffortParams", () => {
 	it("Anthropic은 output_config로 중첩 전달한다", () => {
 		// 평면 `effort`는 Anthropic API에서 validation 오류가 발생한다

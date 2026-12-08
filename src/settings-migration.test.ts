@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { dropRemovedSettings, enableToolConfirmationOnce, isUpgradeFromLegacySettings } from "./settings-migration";
+import {
+  dropRemovedSettings,
+  enableToolConfirmationOnce,
+  isUpgradeFromLegacySettings,
+  replaceRetiredEmbeddingModel,
+} from "./settings-migration";
 import { SETTINGS_VERSION } from "./types";
 
 describe("dropRemovedSettings: 없앤 기능의 설정 키", () => {
@@ -78,5 +83,19 @@ describe("isUpgradeFromLegacySettings: 기능 정리 공지를 띄울 사용자"
 
   it("버전 표시가 있으면 이미 공지를 본 설정이다", () => {
     expect(isUpgradeFromLegacySettings({ settingsVersion: SETTINGS_VERSION })).toBe(false);
+  });
+});
+
+describe("replaceRetiredEmbeddingModel: 종료된 Gemini 임베딩 모델", () => {
+  it("text-embedding-004 는 gemini-embedding-2 로 바꾸고 바꿨다고 알린다", () => {
+    const result = replaceRetiredEmbeddingModel({ embeddingModel: "text-embedding-004", language: "ko" });
+    expect(result.settings).toEqual({ embeddingModel: "gemini-embedding-2", language: "ko" });
+    expect(result.hasChanged).toBe(true);
+  });
+
+  it("다른 모델이나 값이 없으면 그대로 둔다", () => {
+    const loaded = { embeddingModel: "gemini-embedding-001" };
+    expect(replaceRetiredEmbeddingModel(loaded)).toEqual({ settings: loaded, hasChanged: false });
+    expect(replaceRetiredEmbeddingModel({})).toEqual({ settings: {}, hasChanged: false });
   });
 });

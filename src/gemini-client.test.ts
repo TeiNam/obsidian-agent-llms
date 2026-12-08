@@ -101,3 +101,42 @@ describe("GeminiClient: 스트리밍 실패", () => {
     expect(requestUrlMock).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("GeminiClient.listModels: 채팅 모델 목록", () => {
+  const model = (id: string, methods = ["generateContent"]) => ({
+    name: `models/${id}`,
+    displayName: id,
+    supportedGenerationMethods: methods,
+  });
+
+  it("Gemini 3 이상 채팅 모델(4 세대 이름 포함)을 새 버전부터 보이고 비채팅·구버전은 뺀다", async () => {
+    requestUrlMock.mockResolvedValue({
+      status: 200,
+      json: {
+        models: [
+          model("gemini-3.5-flash-lite"),
+          model("gemini-4-neon"),
+          model("gemini-2.5-flash-lite"),
+          model("gemini-3.8-flash"),
+          model("gemini-4-hydrogen"),
+          model("gemini-3.8-flash-tts"),
+          model("gemini-4-live"),
+          model("gemini-3.5-transcribe"),
+          model("gemini-3.5-live-translate-preview"),
+          model("gemini-3.1-flash-image"),
+          model("gemini-nano-banana-3"),
+          model("gemini-embedding-2", ["embedContent"]),
+        ],
+      },
+    });
+
+    const models = await new GeminiClient(makeSettings()).listModels();
+
+    expect(models.map((m) => m.modelId)).toEqual([
+      "gemini-4-neon",
+      "gemini-4-hydrogen",
+      "gemini-3.8-flash",
+      "gemini-3.5-flash-lite",
+    ]);
+  });
+});

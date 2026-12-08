@@ -26,7 +26,7 @@ Search combines vector similarity with the link graph instead of ranking whole n
 
 The embedding model is chosen from a dropdown under Settings → Agent LLMs → **Model Settings**. On the Bedrock backend it has no default, so pick one before indexing.
 
-The embedding signature follows the format `{provider}:{model ID}`. Examples: `bedrock:amazon.titan-embed-text-v2:0`, `openai:text-embedding-3-large`, `ollama:nomic-embed-text`, `gemini:text-embedding-004`
+The embedding signature follows the format `{provider}:{model ID}`. Examples: `bedrock:amazon.titan-embed-text-v2:0`, `openai:text-embedding-3-large`, `ollama:nomic-embed-text`, `gemini:gemini-embedding-2`
 
 Settings → Agent LLMs → **Graph RAG Search**:
 

@@ -300,8 +300,8 @@ export const DEFAULT_SETTINGS: GeminiAssistantSettings = {
   language: "en",
   geminiApiKey: "",
   geminiApiKeySecret: "",
-  chatModel: "gemini-3.1-flash-lite",
-  embeddingModel: "text-embedding-004",
+  chatModel: "gemini-4-neon",
+  embeddingModel: "gemini-embedding-2",
   maxTokens: 32000,
   // effort 기본값: 품질과 지연시간의 균형점
   effort: "medium",

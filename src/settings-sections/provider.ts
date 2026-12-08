@@ -96,7 +96,7 @@ export function addModelSettings(tab: GeminiSettingTab, ctx: SectionContext): vo
       setting
         .addText((text) =>
           text
-            .setPlaceholder("text-embedding-004")
+            .setPlaceholder("gemini-embedding-2")
             .setValue(tab.plugin.settings.embeddingModel)
             .onChange(async (value) => {
               tab.plugin.settings.embeddingModel = value;

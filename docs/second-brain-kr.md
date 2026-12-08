@@ -23,7 +23,7 @@
 4. **통합 점수** — 관련성(0.0~1.0으로 정규화한 벡터 유사도)에 그래프 거리 감쇠를 **곱합니다**. 감쇠 가중치는 `0.5^hop`이라 hop이 1 늘어날 때마다 절반이 되고, 결과도 0.0~1.0 범위입니다. 이웃 노트의 관련성은 "이웃 자신의 유사도 60% + 시드 유사도 40%"의 가중 평균입니다.
 5. **최소 관련성 필터** — 감쇠를 적용하기 **전의** 관련성이 0.55 미만인 후보를 제외합니다. 감쇠 후 점수에 적용하면 hop 1 이웃의 이론적 최대값(1.0 × 0.5 = 0.5)이 임계값보다 낮아 그래프 이웃이 전부 탈락하기 때문입니다. 이 필터로 후보가 하나도 남지 않으면 키워드 검색으로 폴백합니다.
 
-임베딩 시그니처는 `{프로바이더}:{모델 ID}` 형태입니다. 예: `bedrock:amazon.titan-embed-text-v2:0`, `openai:text-embedding-3-large`, `ollama:nomic-embed-text`, `gemini:text-embedding-004`
+임베딩 시그니처는 `{프로바이더}:{모델 ID}` 형태입니다. 예: `bedrock:amazon.titan-embed-text-v2:0`, `openai:text-embedding-3-large`, `ollama:nomic-embed-text`, `gemini:gemini-embedding-2`
 
 설정 → **Graph RAG 검색**:
 
