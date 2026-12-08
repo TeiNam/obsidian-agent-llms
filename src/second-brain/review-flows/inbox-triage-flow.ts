@@ -6,6 +6,7 @@ import { stripFrontmatterFromContent } from "../../graph-rag/graph-extractor";
 import { TriageReviewModal } from "../../modals/triage-review-modal";
 import { noticeI18n } from "../../notice-i18n";
 import { buildTriagePrompt, parseTriageReport, sanitizeTag, resolveTargetPath, MAX_TRIAGE_NOTES } from "../inbox-triage";
+import { unreadableReplyMessage } from "../llm-json";
 import type { ReviewFlowHost } from "./flow-host";
 import { syncIndexAfterApply } from "./index-sync";
 
@@ -115,10 +116,7 @@ export async function openInboxTriage(host: ReviewFlowHost, folder: string): Pro
     const parsed = parseTriageReport(response.text, new Set(folders), candidatePaths);
 
     if (!parsed.ok) {
-      new Notice(
-        "Inbox 검토 응답을 해석할 수 없었습니다(형식 오류 또는 응답 잘림). 제안이 없다는 뜻이 아닙니다.",
-        10000
-      );
+      new Notice(unreadableReplyMessage(response.text, host.settings.language), 10000);
       return;
     }
     if (parsed.items.length === 0) {

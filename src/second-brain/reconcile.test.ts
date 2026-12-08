@@ -184,11 +184,18 @@ describe("runReconcile — 모순 0건 안내 (Req 8.5)", () => {
 
     const message = await runReconcile(ctx, "주제 X");
 
-    expect(message).toContain("해석할 수 없었습니다");
-    // 모순이 없다는 잘못된 결론을 내리지 않아야 한다
-    expect(message).not.toContain("발견된 모순이 없습니다");
-    // 어떤 노트도 변경하지 않았음은 유지된다
-    expect(message).toContain("변경하지 않았습니다");
+    // 모순이 없다는 결론 대신 해석 실패와 "아무것도 바꾸지 않았다"를 알린다.
+    expect(message).toBe(TOOL_I18N.en.llmReplyInvalid);
+  });
+
+  it("응답이 길이 한도에서 잘렸으면 다시 실행하라는 말 대신 범위를 줄이라고 안내한다", async () => {
+    // 잘린 응답은 같은 주제로 다시 실행해도 같은 길이에서 또 끊긴다. 이 호출의 길이 한도는
+    // 설정에 없으므로 "최대 토큰을 늘려 주세요"도 따를 수 없는 안내다.
+    const { ctx } = makeContext({ items: [makeItem()] }, '[{"noteA": "a.md", "claimA": "잘린');
+
+    const message = await runReconcile(ctx, "주제 X");
+
+    expect(message).toBe(TOOL_I18N.en.llmReplyCutOff);
   });
 
   it("LLM이 빈 배열([])을 반환하면 '모순 없음'으로 보고한다", async () => {
@@ -571,8 +578,7 @@ describe("runReconcileDetailed — 구조화된 결과", () => {
 
     const outcome = await runReconcileDetailed(ctx, "주제 X");
     expect(outcome.contradictions).toEqual([]);
-    expect(outcome.report).toContain("해석할 수 없었습니다");
-    expect(outcome.report).not.toContain("발견된 모순이 없습니다");
+    expect(outcome.report).toBe(TOOL_I18N.en.llmReplyInvalid);
   });
 });
 

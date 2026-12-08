@@ -6,6 +6,7 @@ import { DecisionReviewModal } from "../../modals/decision-review-modal";
 import { noticeI18n } from "../../notice-i18n";
 import { toolI18n } from "../../tool-result-i18n";
 import { buildDecisionPrompt, parseDecisionReport, parseLedgerDetailed, mergeLedger, formatLedger, DECISION_BLOCK_KEY, DECISION_LEDGER_FILE } from "../decisions";
+import { unreadableReplyMessage } from "../llm-json";
 import { upsertGeneratedBlock, getGeneratedBlock } from "../sentinel-blocks";
 import { ensureWikiFolders } from "../wiki-structure";
 import type { ReviewFlowHost } from "./flow-host";
@@ -57,10 +58,7 @@ export async function openDecisionReview(host: ReviewFlowHost, topic: string): P
       new Set(search.items.map((i) => i.path))
     );
     if (!parsed.ok) {
-      new Notice(
-        "결정 추출 응답을 해석할 수 없었습니다(형식 오류 또는 응답 잘림). 결정이 없다는 뜻이 아닙니다.",
-        10000
-      );
+      new Notice(unreadableReplyMessage(response.text, host.settings.language), 10000);
       return;
     }
     if (parsed.items.length === 0) {

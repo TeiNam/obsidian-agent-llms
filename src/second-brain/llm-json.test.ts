@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import fc from "fast-check";
-import { parseJsonArray, extractJsonArrayCandidates, toStringArray, toTrimmedString } from "./llm-json";
+import { parseJsonArray, extractJsonArrayCandidates, isCutOffJsonArray, toStringArray, toTrimmedString } from "./llm-json";
 
 /** 첫 후보만 보는 테스트용 helper. 균형 잡힌 배열 찾기 규칙을 후보 목록으로 검증한다. */
 function extractJsonArray(text: string): string | null {
@@ -243,5 +243,20 @@ describe("Property: extractJsonArray", () => {
       }),
       { numRuns: 500 }
     );
+  });
+});
+
+describe("isCutOffJsonArray", () => {
+  it("배열을 쓰다가 끊긴 응답이면 true", () => {
+    expect(isCutOffJsonArray('[{"note": "a.md", "reason": "끊긴 설')).toBe(true);
+    expect(isCutOffJsonArray('```json\n[{"note": "a.md"},')).toBe(true);
+  });
+
+  it("배열이 없거나 닫힌 응답이면 false", () => {
+    expect(isCutOffJsonArray("찾은 것이 없습니다.")).toBe(false);
+    expect(isCutOffJsonArray('[{"note": "a.md",}]')).toBe(false);
+    expect(isCutOffJsonArray('[{"note": "a]b"}]')).toBe(false);
+    // 닫힌 배열 뒤 산문의 따옴표는 잘린 것이 아니다.
+    expect(isCutOffJsonArray('[1] "인용')).toBe(false);
   });
 });

@@ -1120,6 +1120,7 @@ export class ToolExecutor {
       aiClient,
       settings: sb,
       wikiFolder: normalizePath(sb.wikiFolder),
+      locale: this.getLocale?.(),
       persist: async () => {},
     };
 
@@ -1157,6 +1158,7 @@ export class ToolExecutor {
       aiClient,
       settings: sb,
       wikiFolder: normalizePath(sb.wikiFolder),
+      locale: this.getLocale?.(),
       persist: async () => {},
     };
 
@@ -1175,6 +1177,7 @@ export class ToolExecutor {
       aiClient,
       settings: sb,
       wikiFolder: normalizePath(sb.wikiFolder),
+      locale: this.getLocale?.(),
       persist: async () => {},
     };
   }

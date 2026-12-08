@@ -8,6 +8,9 @@
 // 이 파싱을 기능마다 따로 구현하면 실패 의미론이 갈린다 — 특히 "빈 배열"과 "해석 실패"를
 // 구분하지 않으면 잘린 응답을 "발견된 것 없음"으로 오보고해서 사용자가 문제를 놓친다.
 
+import { toolI18n } from "../tool-result-i18n";
+import type { Locale } from "../types";
+
 /** 파싱 결과. ok=false는 "응답을 해석하지 못했다"이고, "결과가 없다"와 다르다. */
 export interface JsonArrayParseResult<T> {
   /**
@@ -144,6 +147,35 @@ export function parseJsonArray<T>(
 
   // 후보가 하나 이상이므로 best는 반드시 채워진다. 단정 대신 기본값으로 표현한다.
   return { ok: true, items: best?.items ?? [], dropped: best?.dropped ?? 0 };
+}
+
+/**
+ * 응답이 JSON 배열을 쓰다가 끊겼는지. 길이 한도에 걸린 응답은 연 괄호를 닫지 못한 채 끝난다.
+ *
+ * 해석 실패의 안내를 고르는 데 쓴다. 잘린 응답은 같은 범위로 다시 실행해도 같은 길이에서 또 끊긴다.
+ */
+export function isCutOffJsonArray(text: string): boolean {
+  const start = text.indexOf("[");
+  if (start < 0) return false;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (const ch of text.slice(start)) {
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+    } else if (ch === '"') inString = true;
+    else if (ch === "[" || ch === "{") depth++;
+    else if (ch === "]" || ch === "}") depth--;
+  }
+  return depth > 0;
+}
+
+/** 해석하지 못한 응답의 안내. 잘렸으면 범위를 줄이라고, 아니면 다시 실행하라고 한다. */
+export function unreadableReplyMessage(text: string, locale: Locale | undefined): string {
+  const tt = toolI18n(locale);
+  return isCutOffJsonArray(text) ? tt.llmReplyCutOff : tt.llmReplyInvalid;
 }
 
 /** 값이 문자열 배열이면 문자열 원소만 추려 반환하고, 아니면 빈 배열을 반환한다. */

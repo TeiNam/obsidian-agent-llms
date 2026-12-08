@@ -48,6 +48,10 @@ export const TOOL_I18N = {
     notePatched: (path: string, count: number) => `Note partially updated: ${path} (${count} replaced)`,
     noteEdited: (path: string) => `Note updated: ${path}`,
     noteUnchanged: (path: string) => `No changes made. The note already has this content: ${path}`,
+    llmReplyCutOff:
+      "The AI reply was cut off at its length limit and could not be read. Nothing was changed, and this does not mean nothing was found. Narrow the topic or the notes to check, then run it again.",
+    llmReplyInvalid:
+      "The AI reply was not in the expected format and could not be read. Nothing was changed, and this does not mean nothing was found. Run it again.",
     noteAppended: (path: string) => `Content appended: ${path}`,
     noteOpened: (path: string) => `Note opened: ${path}`,
     findEmpty: "The text to replace (find) is empty. Specify the string to look for.",
@@ -160,6 +164,10 @@ export const TOOL_I18N = {
     notePatched: (path: string, count: number) => `노트가 부분 수정되었습니다: ${path} (${count}곳)`,
     noteEdited: (path: string) => `노트가 수정되었습니다: ${path}`,
     noteUnchanged: (path: string) => `바뀐 것이 없습니다. 노트가 이미 이 내용입니다: ${path}`,
+    llmReplyCutOff:
+      "AI 응답이 길이 한도에서 잘려 해석하지 못했습니다. 아무것도 바꾸지 않았고, 찾은 것이 없다는 뜻도 아닙니다. 주제나 검토할 노트를 줄여 다시 실행하세요.",
+    llmReplyInvalid:
+      "AI 응답 형식이 올바르지 않아 해석하지 못했습니다. 아무것도 바꾸지 않았고, 찾은 것이 없다는 뜻도 아닙니다. 다시 실행하세요.",
     noteAppended: (path: string) => `내용이 추가되었습니다: ${path}`,
     noteOpened: (path: string) => `노트를 열었습니다: ${path}`,
     findEmpty: "교체할 텍스트(find)가 비어 있습니다. 찾을 문자열을 지정해 주세요.",
@@ -267,6 +275,10 @@ export const TOOL_I18N = {
     notePatched: (path: string, count: number) => `ノートを部分更新しました: ${path} (${count}箇所)`,
     noteEdited: (path: string) => `ノートを更新しました: ${path}`,
     noteUnchanged: (path: string) => `変更はありません。ノートはすでにこの内容です: ${path}`,
+    llmReplyCutOff:
+      "AIの応答が長さの上限で途切れたため、読み取れませんでした。何も変更しておらず、何も見つからなかったという意味でもありません。トピックや確認するノートを絞ってから、もう一度実行してください。",
+    llmReplyInvalid:
+      "AIの応答が想定した形式ではなかったため、読み取れませんでした。何も変更しておらず、何も見つからなかったという意味でもありません。もう一度実行してください。",
     noteAppended: (path: string) => `内容を追記しました: ${path}`,
     noteOpened: (path: string) => `ノートを開きました: ${path}`,
     findEmpty: "置換するテキスト(find)が空です。検索する文字列を指定してください。",

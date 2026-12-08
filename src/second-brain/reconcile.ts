@@ -24,7 +24,7 @@ import {
 } from "./search-adapter";
 import { upsertGeneratedBlock, getGeneratedBlock } from "./sentinel-blocks";
 import { processIfChanged } from "./vault-write";
-import { parseJsonArray, toStringArray } from "./llm-json";
+import { parseJsonArray, toStringArray, unreadableReplyMessage } from "./llm-json";
 import { toolI18n } from "../tool-result-i18n";
 import type { Locale } from "../types";
 
@@ -300,11 +300,7 @@ export async function runReconcileDetailed(
   //      응답이 토큰 제한으로 잘렸거나 JSON 형식이 아닌 경우가 여기에 해당한다.
   if (!parsed.ok) {
     return {
-      report: [
-        "모순 점검 응답을 해석할 수 없었습니다(형식 오류 또는 응답 잘림).",
-        "모순이 없다는 뜻이 아니므로, 다시 실행하거나 최대 토큰을 늘려 주세요.",
-        "어떤 노트도 변경하지 않았습니다.",
-      ].join("\n"),
+      report: unreadableReplyMessage(response.text, ctx.locale),
       contradictions: [],
       staleWarning: staleNote.trim(),
     };
