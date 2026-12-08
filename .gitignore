@@ -28,3 +28,7 @@ Thumbs.db
 .claude/
 .kiro/
 .superpowers/
+
+# 로컬 MCP 클라이언트 설정과 Playwright MCP 작업 파일
+.mcp.json
+.playwright-mcp/
