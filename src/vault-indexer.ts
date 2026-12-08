@@ -27,6 +27,7 @@ import { isIndexableTextExtension } from "./file-extension-utils";
 import { contentHash } from "./content-hash";
 import { sleep } from "./async-utils";
 import { isDashboardItemPath } from "./dashboard-artifacts";
+import { isGeneratedListFile } from "./second-brain/wiki-structure";
 
 // === Graph_RAG_Search 결과 타입 (task 8.4) ===
 // 기존 search()의 반환 타입 Array<{path,title,excerpt,score}>을 대체하는 신규 API 시그니처.
@@ -418,6 +419,8 @@ export class VaultIndexer {
   // 그래프 순회 탐색 깊이(hop). 기본 1 (Req 5.1, 9.1). 0이면 그래프 순회 비활성(시드만 사용, Req 5.2)
   // setSearchOptions에서 normalizeTraversalDepth로 보정되어 갱신된다
   private traversalDepth = 1;
+  // 위키 폴더. 플러그인이 만든 목록·기록 파일(index.md 등)을 색인에서 빼는 데 쓴다.
+  private wikiFolder = "";
   // 옵시디언 metadataCache 어댑터 (task 11.1에서 main.ts가 실제 어댑터를 주입)
   // 미주입 시 buildEntry는 메타데이터 없이(빈 값) 본문 전체를 청킹하여 우아하게 저하한다
   private metadataSource: MetadataSource | null = null;
@@ -465,7 +468,14 @@ export class VaultIndexer {
    *
    * 지정되지 않은 옵션은 기존 값을 유지한다.
    */
-  setSearchOptions(opts: { depth?: number; chunkMaxSize?: number; chunkOverlap?: number }): void {
+  setSearchOptions(opts: { depth?: number; chunkMaxSize?: number; chunkOverlap?: number; wikiFolder?: string }): void {
+    if (opts.wikiFolder !== undefined && opts.wikiFolder !== this.wikiFolder) {
+      this.wikiFolder = opts.wikiFolder;
+      // 이미 색인된 목록 파일도 바로 뺀다. 남겨 두면 다시 색인할 때까지 근거로 인용된다.
+      for (const path of [...this.index.keys()]) {
+        if (this.isExcludedPath(path)) this.removeFile(path);
+      }
+    }
     if (opts.depth !== undefined) {
       this.traversalDepth = normalizeTraversalDepth(opts.depth);
     }
@@ -507,7 +517,7 @@ export class VaultIndexer {
         .filter(
           (file) =>
             isIndexableTextExtension(fileExtension(file)) &&
-            !isDashboardItemPath(file.path)
+            !this.isExcludedPath(file.path)
         );
 
       // 삭제된 파일 인덱스에서 제거
@@ -639,7 +649,7 @@ export class VaultIndexer {
     private async forceIndexFile(file: TFile): Promise<void> {
       if (
         !isIndexableTextExtension(fileExtension(file)) ||
-        isDashboardItemPath(file.path)
+        this.isExcludedPath(file.path)
       ) {
         this.index.delete(file.path);
         return;
@@ -847,7 +857,7 @@ export class VaultIndexer {
   async indexFile(file: TFile): Promise<void> {
     if (
       !isIndexableTextExtension(fileExtension(file)) ||
-      isDashboardItemPath(file.path)
+      this.isExcludedPath(file.path)
     ) {
       this.index.delete(file.path);
       return;
@@ -894,6 +904,14 @@ export class VaultIndexer {
     const entry = this.index.get(oldPath);
     this.removeFile(oldPath);
     if (entry) this.index.set(newPath, { ...entry, path: newPath, needsReindex: true });
+  }
+
+  /**
+   * 색인하지 않는 경로: 대시보드 항목과 플러그인이 만든 목록·기록 파일.
+   * 다른 노트를 투영·나열하기만 해서, 검색에 걸리면 실제 근거 대신 인용된다.
+   */
+  private isExcludedPath(path: string): boolean {
+    return isDashboardItemPath(path) || isGeneratedListFile(path, this.wikiFolder);
   }
 
   removeFile(path: string): void {
@@ -1428,7 +1446,7 @@ export class VaultIndexer {
 
     this.index.clear();
     for (const entry of entries) {
-      this.index.set(entry.path, entry);
+      if (!this.isExcludedPath(entry.path)) this.index.set(entry.path, entry);
     }
 
     // 임베딩 구성 변경 감지: 시그니처가 다르면 기존 벡터를 폐기해 무의미한 유사도가

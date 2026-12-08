@@ -70,6 +70,15 @@ function resolveCategory(category: string): string {
 const GENERATED_WIKI_FILES = new Set(["index.md", "log.md", GAP_REPORT_FILE]);
 
 /**
+ * 플러그인이 만든 목록·기록·공백 리포트인지. 다른 노트를 나열하기만 하므로 목록에도, 색인에도 넣지 않는다.
+ * 색인에 두면 검색에 걸려 실제 근거 대신 인용되고, 바뀔 때마다 다시 임베딩된다.
+ */
+export function isGeneratedListFile(path: string, wikiFolder: string): boolean {
+  const prefix = `${normalizePath(wikiFolder)}/`;
+  return path.startsWith(prefix) && GENERATED_WIKI_FILES.has(path.slice(prefix.length));
+}
+
+/**
  * 위키 폴더의 노트를 목록(index.md) 항목으로 모은다. 스케줄러와 update_index 도구가 같이 쓴다.
  *
  * 두 곳이 다른 규칙(색인 vs 볼트, 제목 vs 파일 이름)으로 만들면 어느 쪽이 마지막에 돌았느냐에
@@ -84,8 +93,8 @@ export function collectCatalogEntries(app: App, wikiFolder: string): CatalogEntr
   const entries: CatalogEntry[] = [];
   for (const file of app.vault.getMarkdownFiles()) {
     if (!file.path.startsWith(prefix) || isDashboardItemPath(file.path)) continue;
+    if (isGeneratedListFile(file.path, wikiFolder)) continue;
     const rel = file.path.slice(prefix.length);
-    if (GENERATED_WIKI_FILES.has(rel)) continue;
     const slashIdx = rel.indexOf("/");
     const firstSeg = slashIdx >= 0 ? rel.slice(0, slashIdx) : "";
     const category = (WIKI_CATEGORIES as readonly string[]).includes(firstSeg) ? firstSeg : "";

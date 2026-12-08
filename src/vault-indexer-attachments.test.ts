@@ -92,3 +92,58 @@ describe("첨부파일 영구 RAG", () => {
     expect(indexer.getEntries()).toEqual([]);
   });
 });
+
+describe("플러그인이 만든 목록 파일", () => {
+  // 목록·기록은 다른 노트를 나열하기만 해서, 검색에 걸리면 실제 근거 대신 인용된다.
+  const WIKI = "Second Brain";
+
+  function setup(contents: Map<string, string>) {
+    const files = [...contents].map(([path, content]) => file(path, content));
+    const app = {
+      vault: {
+        getFiles: () => files,
+        getMarkdownFiles: () => files,
+        cachedRead: async (target: TFile) => contents.get(target.path) ?? "",
+        getAbstractFileByPath: (path: string) => files.find((f) => f.path === path) ?? null,
+      },
+    } as unknown as ConstructorParameters<typeof VaultIndexer>[0];
+    const client = {
+      getEmbedding: vi.fn(async () => [0.1, 0.2, 0.3]),
+    } as unknown as ConstructorParameters<typeof VaultIndexer>[1];
+    return new VaultIndexer(app, client);
+  }
+
+  const contents = new Map([
+    [`${WIKI}/index.md`, "# 목록\n- [[A]]"],
+    [`${WIKI}/log.md`, "# 기록"],
+    [`${WIKI}/Knowledge Gaps.md`, "# 공백"],
+    [`${WIKI}/concepts/A.md`, "# A\n개념"],
+    // 위키 폴더 밖의 같은 이름은 사용자가 쓴 노트다.
+    ["index.md", "# 내 목차"],
+  ]);
+
+  it("위키 폴더의 목록·기록·공백 리포트는 색인하지 않는다", async () => {
+    const indexer = setup(contents);
+    indexer.setSearchOptions({ wikiFolder: WIKI });
+
+    await indexer.indexVault();
+
+    expect(indexer.getEntries().map((e) => e.path).sort()).toEqual([`${WIKI}/concepts/A.md`, "index.md"]);
+  });
+
+  it("이미 색인된 목록 파일은 위키 폴더를 알게 되면 바로 뺀다", async () => {
+    // 예전 버전이 색인해 둔 index.md 가 다시 색인할 때까지 인용되지 않게 한다.
+    const indexer = setup(contents);
+    await indexer.indexVault();
+    const saved = indexer.serialize();
+    const reloaded = setup(contents);
+    reloaded.setSearchOptions({ wikiFolder: WIKI });
+
+    reloaded.deserialize(saved);
+    indexer.setSearchOptions({ wikiFolder: WIKI });
+
+    for (const loaded of [reloaded, indexer]) {
+      expect(loaded.getEntries().map((e) => e.path).sort()).toEqual([`${WIKI}/concepts/A.md`, "index.md"]);
+    }
+  });
+});

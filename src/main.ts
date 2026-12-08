@@ -558,6 +558,7 @@ export default class GeminiAssistantPlugin extends Plugin {
       depth: this.settings.graphTraversalDepth,
       chunkMaxSize: this.settings.chunkMaxSize,
       chunkOverlap: this.settings.chunkOverlap,
+      wikiFolder: this.settings.secondBrain.wikiFolder,
     });
     // 임베딩 구성 시그니처를 주입한다. 인덱스 저장 시 함께 기록되고, 로드 시
     // 비교되어 임베딩 모델 변경(벡터 공간 변경)을 감지한다.
