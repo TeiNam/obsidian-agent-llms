@@ -145,7 +145,7 @@ export class WebClipperModal extends Modal {
     // URL 입력
     const inputWrapper = contentEl.createDiv({ cls: "web-clipper-input-wrapper" });
     const iconEl = inputWrapper.createDiv({ cls: "web-clipper-input-icon" });
-    setIcon(iconEl, "globe");
+    setIcon(iconEl, "newspaper");
     this.urlInput = inputWrapper.createEl("input", {
       type: "url",
       placeholder: this.t.urlPlaceholder,
