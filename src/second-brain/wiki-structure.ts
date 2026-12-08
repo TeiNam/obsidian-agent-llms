@@ -134,7 +134,7 @@ const CATALOG_BLOCK_KEY = "catalog";
 
 /**
  * 폴더가 없으면 생성하고, 이미 존재하면 그대로 둔다.
- * 기존 obsidian-tools/todo-manager의 폴더 보장 패턴(getAbstractFileByPath → createFolder)을 따른다.
+ * obsidian-tools 의 폴더 보장 패턴(getAbstractFileByPath → createFolder)을 따른다.
  */
 async function ensureFolder(app: App, folderPath: string): Promise<void> {
   const normalized = normalizePath(folderPath);

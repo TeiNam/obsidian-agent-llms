@@ -157,18 +157,6 @@ export interface GeminiAssistantSettings {  language: Locale;
   templateFolder: string;
   // 채팅 영역 폰트 크기 (px)
   chatFontSize: number;
-  // To-Do 리스트 저장 폴더 경로 (Legacy 평면 구조 해석 + 마이그레이션 원천)
-  todoFolder: string;
-  // To-Do 템플릿 파일명 (템플릿 폴더 내, .md 제외)
-  todoTemplateName: string;
-  // To-Do 아카이브 폴더 경로
-  todoArchiveFolder: string;
-  // To-Do 아카이브 기준 일수
-  todoArchiveDays: number;
-  // Daily Planner 루트 폴더 경로 (Legacy, 미사용 — 하위호환 유지)
-  plannerFolder: string;
-  // TimeBox 템플릿 파일명 (Legacy, 미사용 — 하위호환 유지)
-  timeboxTemplateName: string;
   // 파괴적 도구 실행 전 확인 모달 표시 여부
   confirmToolExecution: boolean;
   // MCP 도구 요청 타임아웃 (초)
@@ -177,10 +165,6 @@ export interface GeminiAssistantSettings {  language: Locale;
   webClipFolder: string;
   // 웹 클리퍼 전용 모델 ID
   webClipModel: string;
-  // 아카이브 비우기 기준 일수
-  archiveCleanDays: number;
-  // 아카이브 비우기 대상 폴더
-  archiveCleanFolder: string;
 
   // === AI 백엔드 통합 필드 ===
   /** AI 백엔드 선택 ("bedrock" | "gemini" | "openai" | "ollama" 4값 union) */
@@ -317,18 +301,10 @@ export const DEFAULT_SETTINGS: GeminiAssistantSettings = {
   persistChat: true,
   templateFolder: "Templates",
   chatFontSize: 14,
-  todoFolder: "ToDo",
-  todoTemplateName: "Daily To-Do",
-  todoArchiveFolder: "ToDo/Archive",
-  todoArchiveDays: 7,
-  plannerFolder: "Daily Planner",
-  timeboxTemplateName: "TimeBox Daily",
   confirmToolExecution: false,
   mcpTimeout: 10,
   webClipFolder: "WebClips",
   webClipModel: "gemini-3.1-flash-lite",
-  archiveCleanDays: 90,
-  archiveCleanFolder: "ToDo/Archive",
   // AI 백엔드 통합 기본값
   aiBackend: "bedrock",
   bedrockApiKey: "",

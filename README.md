@@ -45,8 +45,6 @@ An AI assistant sidebar plugin for Obsidian with multi-provider backend support 
 - **Reasoning Effort** — Set reasoning depth per model; omitted on models that do not support it
 - **Auto Tag Generation** — Analyze note content and suggest relevant tags
 - **Templates** — Custom templates with variable substitution
-- **To-Do Management** — Daily to-do, automatic carry-over of incomplete items, archiving
-- **Archive Cleanup** — Clean up old archived files from the settings tab
 - **P.A.R.A Organizer** — Set up the P.A.R.A folder structure (Projects, Areas, Resources, Archives); AI suggests a folder for each note at the vault root and moves only the ones you approve
 - **Web Clipper** — Fetch, translate, and summarize web pages as markdown notes
 - **MCP Server Integration (Desktop Only)** — Model Context Protocol servers (uvx, Docker)
@@ -55,7 +53,6 @@ An AI assistant sidebar plugin for Obsidian with multi-provider backend support 
 - **File Attachments** — Drag-and-drop, clipboard, file search. Text files such as `.md` and `.txt` work on all four backends; each sends up to its first 8,000 characters, and a cut is marked in the prompt and on the file chip. Images work on all four backends; PDFs on Bedrock and Gemini; Office documents on Bedrock. Unsupported combinations are refused with the list of backends that can handle the format, rather than dropped silently
 - **Chat Session History** — Save and restore past conversations
 - **Obsidian Skills** — Six built-in knowledge modules: `obsidian-markdown`, `obsidian-bases`, `json-canvas`, `korean-writing`, `business-english-writing`, `second-brain`
-- **Chat Retrospective** — Type "회고", "retrospective", or "振り返り" in chat to auto-generate a daily retrospective, chained with the retrospective sections of the last 7 days so recurring problems stay visible
 - **Chat Export** — Export conversations as markdown files
 - **Response Regeneration** — Regenerate the last AI response
 - **Conversation Search** — Search through saved chat sessions
@@ -188,13 +185,6 @@ Details: [Graph RAG & Second Brain](docs/second-brain-en.md)
 Click the globe icon (🌐) in the action toolbar above the chat input → enter a URL. The page is fetched, translated (if needed), and summarized as a markdown note.
 
 The generated frontmatter has four fields: `source` (the URL), `created` (the date), `type: web-clip`, and `tags: [web-clip]`.
-
-### To-Do & Archive
-
-- **To-Do**: Generates a daily note from a template with `{{date}}` / `{{prevDate}}` variables
-- **Carry-over**: Incomplete tasks from the previous day are carried over with hierarchy preserved
-- **Auto archive**: Old to-do files move to the archive folder
-- **Archive cleanup**: Delete old archived files from the settings tab (configurable folder and day threshold)
 
 ### P.A.R.A Organizer
 

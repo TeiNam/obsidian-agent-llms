@@ -1605,65 +1605,6 @@ body.theme-light .ba-message-content pre {
 }
 
 /* ============================================
-   아카이브 비우기 모달
-   ============================================ */
-.ba-clean-archive-modal {
-  max-width: 520px;
-}
-
-.ba-clean-archive-empty {
-  color: var(--text-muted);
-  font-size: 14px;
-  padding: 12px 0;
-}
-
-.ba-clean-archive-select-all {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--background-modifier-border);
-  margin-bottom: 4px;
-  font-weight: 500;
-  font-size: 13px;
-}
-
-.ba-clean-archive-list {
-  max-height: 300px;
-  overflow-y: auto;
-  margin-bottom: 12px;
-}
-
-.ba-clean-archive-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 0;
-  font-size: 13px;
-  border-bottom: 1px solid var(--background-modifier-border-hover);
-}
-
-.ba-clean-archive-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ba-clean-archive-date {
-  flex-shrink: 0;
-  color: var(--text-muted);
-  font-size: 12px;
-}
-
-.ba-clean-archive-btn-row {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-/* ============================================
    전체 문서 해제 버튼
    ============================================ */
 .ba-remove-all-chip {
@@ -1752,20 +1693,6 @@ body.theme-light .ba-message-content pre {
   font-size: 0.8em;
   color: var(--text-muted);
   margin-top: 2px;
-}
-
-/* 추천 플러그인 "설치됨" 배지 */
-.ba-plugin-installed {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35em;
-  color: var(--text-success);
-  font-size: var(--font-ui-small);
-}
-
-.ba-plugin-installed svg {
-  width: 1em;
-  height: 1em;
 }
 
 /* 인용 검증 경고 — 응답이 밝힌 노트 경로를 볼트에서 찾지 못한 경우 */

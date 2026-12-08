@@ -261,12 +261,3 @@ Open the chat history (session list) and click the sprout icon on a session. The
 
 **Cost:** 1 LLM call per harvest.
 
-### Retrospective Chain
-
-Retrospectives are triggered from the chat input: type "회고", "retrospective", or "振り返り" and send it. There is no toolbar button for it.
-
-When a daily retrospective is generated, the retrospective sections from the last 7 days are included as input, so recurring problems and whether they improved stay visible instead of resetting each day.
-
-Only the retrospective section of each past day is used, truncated to 1,000 characters per day — not the whole daily note. If there are no past retrospectives, behavior is unchanged.
-
-**Cost:** no additional LLM calls. It is still the single call the retrospective always made.

@@ -39,7 +39,7 @@ import {
 } from "./safe-storage";
 import { importLegacySecrets, resolveSecrets } from "./secrets";
 import { createAiClient } from "./ai-client-factory";
-import { migratePlannerSettings } from "./planner-settings";
+import { dropRemovedSettings } from "./settings-migration";
 import { planMigrations, isPluginFolderTask } from "./migration";
 import {
   activeChatModelId,
@@ -113,7 +113,7 @@ import {
   refreshSynthesisProvenanceForSource,
 } from "./second-brain/synthesis-provenance";
 import { refreshBasesDashboard } from "./second-brain/bases-dashboard";
-import { buildDateStr } from "./planner-paths";
+import { buildDateStr } from "./date-utils";
 import { ReviewQueueModal } from "./modals/review-queue-modal";
 import { KeyedTaskQueue } from "./keyed-task-queue";
 import { AiChangeLedger } from "./ai-change-ledger";
@@ -489,7 +489,7 @@ export default class GeminiAssistantPlugin extends Plugin {
     );
 
     // 신규 생성 노트도 인덱싱한다. create 이벤트가 없으면 플러그인이 만든 노트
-    // (create_note/웹클리퍼/To-Do)가 전체 재인덱싱까지 검색되지 않는다.
+    // (create_note/웹클리퍼)가 전체 재인덱싱까지 검색되지 않는다.
     this.registerEvent(
       this.app.vault.on("create", (file) => {
         if (file instanceof TFile && isIndexableTextExtension(file.extension)) {
@@ -1884,10 +1884,8 @@ export default class GeminiAssistantPlugin extends Plugin {
   async loadSettings(): Promise<void> {
     // 저장된 원본 데이터를 먼저 로드한다 (DEFAULT_SETTINGS 병합 전)
     const loaded = (await this.loadData()) as Record<string, unknown> | null;
-    // 마이그레이션: 저장 데이터에 plannerFolder 키가 없고 todoFolder가 비어있지 않으면
-    // todoFolder 값을 plannerFolder로 승계한다. (병합 전 원본에 적용해야 키 존재 여부 판별 가능)
-    const migrated = migratePlannerSettings(loaded ?? {});
-    const raw = Object.assign({}, DEFAULT_SETTINGS, migrated);
+    // 없앤 기능의 설정 키는 병합 전에 버린다(data.json 에 계속 남지 않게).
+    const raw = Object.assign({}, DEFAULT_SETTINGS, dropRemovedSettings(loaded ?? {}));
 
     // 마이그레이션: 시스템 프롬프트는 이제 내장 기본 프롬프트(BASE_SYSTEM_PROMPT)를 항상 사용하고,
     // 설정의 systemPrompt는 "추가 지침"으로만 동작한다. 기존 사용자가 과거 기본 프롬프트를

@@ -1,4 +1,4 @@
-import { App, FuzzySuggestModal, Modal, Notice, PluginSettingTab, Setting, TFolder, setIcon, setTooltip, Platform } from "obsidian";
+import { App, FuzzySuggestModal, Modal, Notice, PluginSettingTab, Setting, TFolder, setTooltip, Platform } from "obsidian";
 import type GeminiAssistantPlugin from "./main";
 import type { CustomSkill, EffortLevel, Locale } from "./types";
 import type { SecretIds } from "./secrets";
@@ -6,13 +6,9 @@ import type { SecretIds } from "./secrets";
 import { normalizeSecondBrainSettings } from "./types";
 import { SKILLS } from "./skills";
 import { BRANDING, updateBranding } from "./branding";
-import { CleanArchiveModal } from "./modals/clean-archive-modal";
 import { ParaModal } from "./modals/para-modal";
-import { VIEW_I18N } from "./chat-view-i18n";
-import { isPluginEnabled } from "./plugin-detect";
 import { validateJson, matchBrackets, formatJson, getDefaultTemplate } from "./json-editor-utils";
 import type { JsonValidationResult, BracketMatchResult } from "./json-editor-utils";
-import { normalizePlannerSetting } from "./planner-settings";
 // OpenAI/Ollama base URL 검증 (Req 2.10): onChange 시점 형식 검증에 사용
 // clampMaxTokens: maxTokens 입력 범위 보정 / embeddingSignature: 임베딩 구성 변경 감지
 import {
@@ -29,7 +25,6 @@ import { normalizeTraversalDepth } from "./graph-rag/graph-traversal";
 import { voidAsync } from "./async-utils";
 
 // To-Do 폴더 기본값 (빈/공백 입력 정규화에 사용)
-const TODO_FOLDER_DEFAULT = "ToDo";
 
 // 설정 탭 다국어 레이블
 // (테스트에서 i18n 키 완전성 검증을 위해 export — 런타임 동작 변화 없음, 추가적 export일 뿐)
@@ -146,28 +141,7 @@ export const I18N = {
     templateFolderDesc: "Vault folder path for storing templates",
     chatFontSize: "Chat font size",
     chatFontSizeDesc: "Font size for the chat area (px)",
-    codeStylerInstall: "Install Code Styler",
-    codeStylerInfo: "Install the Code Styler plugin to enhance code block rendering with language-specific styling.",
-    pluginInstalled: "Installed",
-    recommendedPlugins: "Recommended plugins",
-    todo: "To-Do",
-    todoFolder: "To-Do folder",
-    todoFolderDesc: "Vault folder path for storing To-Do notes (saved flat as YYYY-MM-DD To-Do.md)",
-    todoTasksInstall: "Install Tasks plugin",
-    todoTasksInfo: "Install the Tasks plugin to enable advanced task management with due dates, recurring tasks, and queries.",
-    todoTemplate: "To-Do template",
-    todoTemplateDesc: "Template file name in the Templates folder (without .md). Variables: {{date}}, {{prevDate}}.",
-    todoTemplatePlaceholder: "Daily To-Do",
-    todoArchiveFolder: "Archive folder",
-    todoArchiveFolderDesc: "Folder to move old to-do files into",
-    todoArchiveDays: "Archive after (days)",
-    todoArchiveDaysDesc: "Move to-do files older than this many days to the archive folder",
-    archiveClean: "Archive cleanup",
-    archiveCleanFolder: "Cleanup folder",
-    archiveCleanFolderDesc: "Folder to clean up old archived files from",
-    archiveCleanDays: "Delete after (days)",
-    archiveCleanDaysDesc: "Delete files in the archive folder older than this many days when using the Clean Archive button",
-    archiveCleanBtn: "Clean archive",
+    about: "About",
     webClip: "Web Clipper",
     webClipFolder: "Save folder",
     webClipFolderDesc: "Folder to save web page summaries",
@@ -357,28 +331,7 @@ export const I18N = {
     templateFolderDesc: "템플릿을 저장할 볼트 내 폴더 경로",
     chatFontSize: "채팅 폰트 크기",
     chatFontSizeDesc: "채팅 영역의 글자 크기 (px)",
-    codeStylerInstall: "Code Styler 설치",
-    codeStylerInfo: "Code Styler 플러그인을 설치하면 코드 블록이 언어별 스타일로 더 보기 좋게 렌더링됩니다.",
-    pluginInstalled: "설치됨",
-    recommendedPlugins: "추천 플러그인",
-    todo: "To-Do",
-    todoFolder: "To-Do 폴더",
-    todoFolderDesc: "To-Do 노트를 저장할 볼트 내 폴더 경로 (파일은 YYYY-MM-DD To-Do.md 형식으로 평면 저장)",
-    todoTasksInstall: "Tasks 플러그인 설치",
-    todoTasksInfo: "Tasks 플러그인을 설치하면 마감일, 반복 작업, 쿼리 등 고급 할 일 관리 기능을 사용할 수 있습니다.",
-    todoTemplate: "To-Do 템플릿",
-    todoTemplateDesc: "템플릿 폴더 내 파일명 (.md 제외). 사용 가능 변수: {{date}}, {{prevDate}}.",
-    todoTemplatePlaceholder: "Daily To-Do",
-    todoArchiveFolder: "아카이브 폴더",
-    todoArchiveFolderDesc: "오래된 To-Do 파일을 이동할 폴더",
-    todoArchiveDays: "아카이브 기준 (일)",
-    todoArchiveDaysDesc: "이 일수를 초과한 To-Do 파일을 아카이브 폴더로 이동합니다",
-    archiveClean: "아카이브 비우기",
-    archiveCleanFolder: "비우기 대상 폴더",
-    archiveCleanFolderDesc: "아카이브 비우기 버튼으로 삭제할 파일이 있는 폴더",
-    archiveCleanDays: "삭제 기준 (일)",
-    archiveCleanDaysDesc: "아카이브 비우기 버튼 사용 시 아카이브 폴더에서 이 일수를 초과한 파일을 삭제합니다",
-    archiveCleanBtn: "아카이브 비우기",
+    about: "정보",
     webClip: "웹 클리퍼",
     webClipFolder: "저장 폴더",
     webClipFolderDesc: "웹 페이지 요약을 저장할 폴더",
@@ -568,28 +521,7 @@ export const I18N = {
     templateFolderDesc: "テンプレートを保存するボルト内のフォルダパス",
     chatFontSize: "チャットフォントサイズ",
     chatFontSizeDesc: "チャットエリアのフォントサイズ (px)",
-    codeStylerInstall: "Code Stylerをインストール",
-    codeStylerInfo: "Code Stylerプラグインをインストールして、言語別スタイリングでコードブロックの表示を強化します。",
-    pluginInstalled: "インストール済み",
-    recommendedPlugins: "おすすめプラグイン",
-    todo: "To-Do",
-    todoFolder: "To-Doフォルダ",
-    todoFolderDesc: "To-Doノートを保存するボルト内のフォルダパス（ファイルは YYYY-MM-DD To-Do.md 形式でフラットに保存）",
-    todoTasksInstall: "Tasksプラグインをインストール",
-    todoTasksInfo: "Tasksプラグインをインストールして、期限、繰り返しタスク、クエリなどの高度なタスク管理を有効にします。",
-    todoTemplate: "To-Doテンプレート",
-    todoTemplateDesc: "テンプレートフォルダ内のテンプレートファイル名（.md不要）。変数: {{date}}, {{prevDate}}。",
-    todoTemplatePlaceholder: "Daily To-Do",
-    todoArchiveFolder: "アーカイブフォルダ",
-    todoArchiveFolderDesc: "古いTo-Doファイルを移動するフォルダ",
-    todoArchiveDays: "アーカイブ基準（日数）",
-    todoArchiveDaysDesc: "この日数を超えたTo-DoファイルをアーカイブフォルダにMoveします",
-    archiveClean: "アーカイブ整理",
-    archiveCleanFolder: "整理対象フォルダ",
-    archiveCleanFolderDesc: "アーカイブ整理ボタンで削除するファイルがあるフォルダ",
-    archiveCleanDays: "削除基準（日数）",
-    archiveCleanDaysDesc: "アーカイブ整理ボタン使用時、アーカイブフォルダ内でこの日数を超えたファイルを削除します",
-    archiveCleanBtn: "アーカイブ整理",
+    about: "情報",
     webClip: "Webクリッパー",
     webClipFolder: "保存フォルダ",
     webClipFolderDesc: "Webページ要約を保存するフォルダ",
@@ -1467,113 +1399,6 @@ export class GeminiSettingTab extends PluginSettingTab {
         );
     });
 
-    // To-Do 설정 (평면 폴더 구조)
-    addHeading(t.todo);
-
-    // To-Do 폴더 항목 (평면 구조: {todoFolder}/YYYY-MM-DD To-Do.md)
-    addSetting(t.todoFolder, t.todoFolderDesc, (setting) => {
-      setting
-        .addText((text) =>
-          text
-            .setPlaceholder(TODO_FOLDER_DEFAULT)
-            .setValue(this.plugin.settings.todoFolder)
-            .onChange(async (value) => {
-              // 빈/공백 입력 시 기본값 적용
-              const normalized = normalizePlannerSetting(value, TODO_FOLDER_DEFAULT);
-              this.plugin.settings.todoFolder = normalized;
-              await this.plugin.saveSettings(); // 즉시 저장
-              // 정규화 결과가 입력과 다르면(공백/빈 입력) 표시값을 갱신
-              if (normalized !== value) text.setValue(normalized);
-            })
-        )
-        .addButton((btn) =>
-          btn.setIcon("folder").setTooltip("Browse").onClick(() => {
-            new FolderSuggestModal(this.app, voidAsync(async (folder) => {
-              this.plugin.settings.todoFolder = normalizePlannerSetting(folder, TODO_FOLDER_DEFAULT);
-              await this.plugin.saveSettings();
-              this.update();
-            }), t.folderSelectPlaceholder).open();
-          })
-        );
-    });
-
-    addSetting(t.todoTemplate, t.todoTemplateDesc, (setting) => {
-      setting
-        .addText((text) =>
-          text
-            .setPlaceholder(t.todoTemplatePlaceholder)
-            .setValue(this.plugin.settings.todoTemplateName)
-            .onChange(async (value) => {
-              this.plugin.settings.todoTemplateName = value.trim() || "Daily To-Do";
-              await this.plugin.saveSettings();
-            })
-        );
-    });
-
-    addSetting(t.todoArchiveFolder, t.todoArchiveFolderDesc, (setting) => {
-      setting
-        .addText((text) =>
-          text
-            .setPlaceholder("ToDo/Archive")
-            .setValue(this.plugin.settings.todoArchiveFolder)
-            .onChange(async (value) => {
-              this.plugin.settings.todoArchiveFolder = value.trim() || "ToDo/Archive";
-              await this.plugin.saveSettings();
-            })
-        )
-        .addButton((btn) =>
-          btn.setIcon("folder").setTooltip("Browse").onClick(() => {
-            new FolderSuggestModal(this.app, voidAsync(async (folder) => {
-              this.plugin.settings.todoArchiveFolder = folder;
-              await this.plugin.saveSettings();
-              this.update();
-            }), t.folderSelectPlaceholder).open();
-          })
-        );
-    });
-
-    addSetting(t.todoArchiveDays, t.todoArchiveDaysDesc, (setting) => {
-      setting
-        .addText((text) =>
-          text
-            .setPlaceholder("7")
-            .setValue(String(this.plugin.settings.todoArchiveDays))
-            .onChange(async (value) => {
-              const num = parseInt(value);
-              if (!isNaN(num) && num > 0) {
-                this.plugin.settings.todoArchiveDays = num;
-                await this.plugin.saveSettings();
-              }
-            })
-        );
-    });
-
-    // 아카이브 비우기: 별도 폴더 없이 위의 "아카이브 폴더"를 기준으로 동작한다.
-    addSetting(t.archiveCleanDays, t.archiveCleanDaysDesc, (setting) => {
-      setting
-        .addText((text) =>
-          text
-            .setPlaceholder("90")
-            .setValue(String(this.plugin.settings.archiveCleanDays))
-            .onChange(async (value) => {
-              const num = parseInt(value);
-              if (!isNaN(num) && num > 0) {
-                this.plugin.settings.archiveCleanDays = num;
-                await this.plugin.saveSettings();
-              }
-            })
-        )
-        .addButton((btn) => {
-          btn.setDestructive();
-          btn
-            .setButtonText(t.archiveCleanBtn)
-            .onClick(() => {
-              const viewLang = VIEW_I18N[lang] || VIEW_I18N.en;
-              new CleanArchiveModal(this.app, this.plugin, viewLang).open();
-            });
-        });
-    });
-
     // 웹 클리퍼 설정
     addHeading(t.webClip);
 
@@ -1730,22 +1555,8 @@ export class GeminiSettingTab extends PluginSettingTab {
       });
     }
 
-    // 추천 플러그인 설치 안내 (설정 화면 맨 아래로 이동)
-    addHeading(t.recommendedPlugins);
-
-    // 이미 설치한 사용자에게 설치 버튼을 계속 보여주지 않도록 활성 여부를 확인한다.
-    addDefinition(this.addRecommendedPlugin(
-        "code-styler",
-        t.codeStylerInstall,
-        t.codeStylerInfo,
-        t.pluginInstalled
-      ));
-    addDefinition(this.addRecommendedPlugin(
-        "obsidian-tasks-plugin",
-        t.todoTasksInstall,
-        t.todoTasksInfo,
-        t.pluginInstalled
-      ));
+    // 정보: 후원·사용자 가이드
+    addHeading(t.about);
 
     // 후원 배너
     addSetting(t.sponsorLabel, undefined, (setting) => {
@@ -1782,39 +1593,6 @@ export class GeminiSettingTab extends PluginSettingTab {
       });
     }, false);
     return sections;
-  }
-
-  /**
-   * 추천 플러그인 항목을 추가한다.
-   * 이미 활성화된 플러그인은 설치 버튼 대신 "설치됨" 배지를 보여준다.
-   */
-  private addRecommendedPlugin(
-    pluginId: string,
-    installLabel: string,
-    description: string,
-    installedLabel: string
-  ): SettingRow {
-    return {
-      name: installLabel,
-      desc: description,
-      render: (setting) => {
-        if (isPluginEnabled(this.app, pluginId)) {
-          // 설치·활성 상태 — 버튼 대신 정적 배지를 표시한다.
-          const badge = setting.controlEl.createSpan({ cls: "ba-plugin-installed" });
-          // 체크 아이콘은 장식이므로 스크린리더에서 제외하고, 상태는 텍스트로 전달한다.
-          const iconEl = badge.createSpan({ attr: { "aria-hidden": "true" } });
-          setIcon(iconEl, "check");
-          badge.createSpan({ text: installedLabel });
-          return;
-        }
-
-        setting.addButton((btn) =>
-          btn.setButtonText(installLabel).onClick(() => {
-            window.open(`obsidian://show-plugin?id=${pluginId}`);
-          })
-        );
-      },
-    };
   }
 
   // base URL 입력 설정 추가 (OpenAI/Ollama 공용)

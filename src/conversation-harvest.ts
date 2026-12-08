@@ -17,6 +17,7 @@ import { normalizePath, TFile } from "obsidian";
 import type { App } from "obsidian";
 import type { ChatMessage, ChatSession, IAiClient } from "./types";
 import { ensureWithinFolder } from "./second-brain/vault-path-guard";
+import { buildDateStr } from "./date-utils";
 
 /** 수확 노트를 저장할 위키 폴더 하위 폴더명. */
 export const HARVEST_SUBFOLDER = "Conversations";
@@ -76,11 +77,8 @@ export function sanitizeTitleForFilename(title: string): string {
  * 이탈하지 않는다.
  */
 export function buildHarvestNotePath(wikiFolder: string, title: string, date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
   const safeTitle = sanitizeTitleForFilename(title);
-  return normalizePath(`${wikiFolder}/${HARVEST_SUBFOLDER}/${year}-${month}-${day} ${safeTitle}.md`);
+  return normalizePath(`${wikiFolder}/${HARVEST_SUBFOLDER}/${buildDateStr(date)} ${safeTitle}.md`);
 }
 
 /**
@@ -275,9 +273,8 @@ const HARVEST_SYSTEM_PROMPT = [
  * 원문을 인덱싱하면 잡담·시행착오가 RAG 근거가 된다.
  */
 export function buildHarvestNote(session: ChatSession, extracted: string, now: Date): string {
-  const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  const sessionDate = new Date(session.updatedAt);
-  const sessionStamp = `${sessionDate.getFullYear()}-${String(sessionDate.getMonth() + 1).padStart(2, "0")}-${String(sessionDate.getDate()).padStart(2, "0")}`;
+  const stamp = buildDateStr(now);
+  const sessionStamp = buildDateStr(new Date(session.updatedAt));
 
   return [
     "---",
