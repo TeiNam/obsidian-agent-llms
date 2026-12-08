@@ -100,6 +100,12 @@ export const I18N = {
       `Moved ${moved} ${moved === 1 ? "note" : "notes"}.` +
       (skipped > 0 ? ` Skipped ${skipped} that changed during review.` : ""),
     paraReviewFailed: (message: string) => `Could not move notes: ${message}`,
+    paraPlanUnclassified: (path: string) => `${path}: could not classify (unexpected reply format)`,
+    paraPlanBackendFailed: (count: number) =>
+      `Stopped after ${count} failed calls in a row. Check the AI backend settings.`,
+    paraPlanCancelled: (deferred: number) => `Stopped. ${deferred} notes were not classified.`,
+    paraPlanBudgetReached: (limit: number, deferred: number) =>
+      `Reached the limit of ${limit} AI calls. ${deferred} notes were not classified. Run it again to continue.`,
     autoAttach: "Auto-attach active note",
     autoAttachDesc: "Automatically include the currently open note as context",
     persistChat: "Save chat history",
@@ -289,6 +295,12 @@ export const I18N = {
       `노트 ${moved}개를 옮겼습니다.` +
       (skipped > 0 ? ` 검토하는 사이 바뀐 ${skipped}개는 건너뛰었습니다.` : ""),
     paraReviewFailed: (message: string) => `노트를 옮기지 못했습니다: ${message}`,
+    paraPlanUnclassified: (path: string) => `${path}: 분류 실패(응답 형식 불일치)`,
+    paraPlanBackendFailed: (count: number) =>
+      `호출이 ${count}회 연속 실패해 중단했습니다. AI 백엔드 설정을 확인하세요.`,
+    paraPlanCancelled: (deferred: number) => `중단으로 ${deferred}개 파일을 처리하지 않았습니다.`,
+    paraPlanBudgetReached: (limit: number, deferred: number) =>
+      `LLM 호출 상한(${limit}건)에 도달해 ${deferred}개 파일을 처리하지 않았습니다. 다시 실행하면 이어서 정리됩니다.`,
     autoAttach: "현재 노트 자동 첨부",
     autoAttachDesc: "메시지 전송 시 현재 열려있는 노트를 자동으로 컨텍스트에 포함합니다",
     persistChat: "대화 히스토리 저장",
@@ -478,6 +490,12 @@ export const I18N = {
       `${moved}件のノートを移動しました。` +
       (skipped > 0 ? `確認中に変更された${skipped}件はスキップしました。` : ""),
     paraReviewFailed: (message: string) => `ノートを移動できませんでした: ${message}`,
+    paraPlanUnclassified: (path: string) => `${path}: 分類できませんでした（応答の形式が不正）`,
+    paraPlanBackendFailed: (count: number) =>
+      `呼び出しが${count}回連続で失敗したため中止しました。AI バックエンドの設定を確認してください。`,
+    paraPlanCancelled: (deferred: number) => `中止したため、${deferred}件のノートは分類されていません。`,
+    paraPlanBudgetReached: (limit: number, deferred: number) =>
+      `AI 呼び出しの上限（${limit}件）に達したため、${deferred}件のノートは分類されていません。もう一度実行すると続きから整理します。`,
     autoAttach: "アクティブノートを自動添付",
     autoAttachDesc: "現在開いているノートをコンテキストとして自動的に含める",
     persistChat: "チャット履歴を保存",

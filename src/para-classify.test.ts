@@ -13,6 +13,7 @@ import {
   applyParaMoves,
   PARA_MAX_CLASSIFICATIONS,
 } from "./para-organizer";
+import { I18N } from "./settings-tab-i18n";
 
 // ============================================
 // P.A.R.A 분류 응답 파싱 회귀 테스트
@@ -166,7 +167,7 @@ describe("planParaMoves: 옮기지 않고 제안만 만든다", () => {
     const { app } = makeParaEnv(1, new Set(), ["Work/Clients/acme.md"]);
     const { plugin, calls } = makePlugin(() => "projects");
 
-    const plan = await planParaMoves(app as never, plugin as never);
+    const plan = await planParaMoves(app as never, plugin as never, I18N.ko);
 
     expect(calls.count).toBe(1);
     expect(plan.proposals).toEqual([{ from: "note0.md", to: "01. Projects/note0.md" }]);
@@ -176,7 +177,7 @@ describe("planParaMoves: 옮기지 않고 제안만 만든다", () => {
     const { app, renamed } = makeParaEnv(2);
     const { plugin } = makePlugin(() => "areas");
 
-    const plan = await planParaMoves(app as never, plugin as never);
+    const plan = await planParaMoves(app as never, plugin as never, I18N.ko);
 
     expect(plan.proposals).toEqual([
       { from: "note0.md", to: "02. Areas/note0.md" },
@@ -194,7 +195,7 @@ describe("planParaMoves: 옮기지 않고 제안만 만든다", () => {
       return "resources";
     });
 
-    const plan = await planParaMoves(app as never, plugin as never, undefined, controller.signal);
+    const plan = await planParaMoves(app as never, plugin as never, I18N.ko, undefined, controller.signal);
 
     expect(calls.count).toBe(2);
     expect(plan.proposals.map((p) => p.from)).toEqual(["note0.md", "note1.md"]);
@@ -249,7 +250,7 @@ describe("planParaMoves: LLM 호출 예산", () => {
     const { app } = makeParaEnv(3, collide);
     const { plugin, calls } = makePlugin(() => "resources");
 
-    const result = await planParaMoves(app as never, plugin as never);
+    const result = await planParaMoves(app as never, plugin as never, I18N.ko);
 
     // note1, note2만 호출한다. note0에 호출을 쓰면 매 실행마다 예산을 낭비한다.
     expect(calls.count).toBe(2);
@@ -262,7 +263,7 @@ describe("planParaMoves: LLM 호출 예산", () => {
     // 카테고리로 판별할 수 없는 응답 → 이동하지 않는다.
     const { plugin } = makePlugin(() => "I cannot decide.");
 
-    const result = await planParaMoves(app as never, plugin as never);
+    const result = await planParaMoves(app as never, plugin as never, I18N.ko);
 
     expect(result.proposals).toEqual([]);
     expect(result.skipped).toEqual([]);
@@ -275,7 +276,7 @@ describe("planParaMoves: LLM 호출 예산", () => {
     let n = 0;
     const { plugin } = makePlugin(() => (n++ < 12 ? "I cannot decide." : "resources"));
 
-    const result = await planParaMoves(app as never, plugin as never);
+    const result = await planParaMoves(app as never, plugin as never, I18N.ko);
 
     // 핵심: 앞의 실패가 뒤쪽 정상 파일을 굶겨서는 안 된다.
     expect(result.proposals.length).toBe(3);
@@ -294,11 +295,34 @@ describe("planParaMoves: LLM 호출 예산", () => {
       },
     };
 
-    const result = await planParaMoves(app as never, plugin as never);
+    const result = await planParaMoves(app as never, plugin as never, I18N.ko);
 
     // 상한(200)까지 태우지 않고 연속 예외 임계에서 멈춘다.
     expect(calls.count).toBeLessThan(30);
     expect(result.errors.some((e) => e.includes("연속 실패해 중단"))).toBe(true);
     expect(result.errors.some((e) => e.includes("중단으로"))).toBe(true);
+  });
+});
+
+describe("planParaMoves: 오류 문구 언어", () => {
+  // 검토 창에 그대로 보이는 문구다. 한국어로 고정하면 다른 언어 사용자는 무엇이 실패했는지 읽지 못한다.
+  it("받은 언어의 문구로 분류 실패와 중단을 알린다", async () => {
+    const { app } = makeParaEnv(30);
+    let n = 0;
+    const plugin = {
+      aiClient: {
+        converseLight: async () => {
+          if (n++ === 0) return { text: "I cannot decide." };
+          throw new Error("AccessDeniedException");
+        },
+      },
+    };
+
+    const result = await planParaMoves(app as never, plugin as never, I18N.en);
+
+    expect(result.errors).toContain(I18N.en.paraPlanUnclassified("note0.md"));
+    // 연속 실패 기준(10회)은 코드의 상수를 쓰지 않고 손으로 적는다.
+    expect(result.errors).toContain(I18N.en.paraPlanBackendFailed(10));
+    expect(result.errors.some((e) => /[가-힣]/.test(e))).toBe(false);
   });
 });

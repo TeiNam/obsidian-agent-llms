@@ -6,12 +6,12 @@
 import { Modal } from "obsidian";
 import type { App } from "obsidian";
 import type GeminiAssistantPlugin from "../main";
-import { ensureParaFolders, listRootNotes, planParaMoves, type ParaPlan } from "../para-organizer";
+import { ensureParaFolders, listRootNotes, planParaMoves, type ParaPlan, type ParaPlanText } from "../para-organizer";
 import { getErrorMessage } from "../error-utils";
 import { ParaReviewModal } from "./para-review-modal";
 
 /** 설정 탭 i18n에서 전달받는 P.A.R.A 관련 텍스트 */
-export interface ParaI18n {
+export interface ParaI18n extends ParaPlanText {
   paraModalTitle: string;
   paraModalIntro: string;
   paraModalRootCount: (count: number) => string;
@@ -79,6 +79,7 @@ export class ParaModal extends Modal {
       plan = await planParaMoves(
         this.app,
         this.plugin,
+        this.t,
         (current, total, fileName) => progressEl.setText(`${current} / ${total} — ${fileName}`),
         this.controller.signal
       );

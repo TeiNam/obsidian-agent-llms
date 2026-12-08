@@ -198,7 +198,7 @@ export default class GeminiAssistantPlugin extends Plugin {
     this.app.workspace.onLayoutReady(() => {
       void (async () => {
         try {
-          await this.legacyMigration.copyVaultDataFiles();
+          await this.legacyMigration.copyVaultDataFiles(this.settings.language);
         } catch (e) {
           console.error("볼트 데이터 마이그레이션 실패:", e);
         }

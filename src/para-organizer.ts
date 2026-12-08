@@ -171,6 +171,14 @@ const CATEGORY_FOLDER: Record<ParaCategory, string> = {
   archives: "04. Archives",
 };
 
+/** 분류 결과에 적는 오류 문구. 검토 창에 그대로 보이므로 사용자 언어로 받는다. */
+export interface ParaPlanText {
+  paraPlanUnclassified: (path: string) => string;
+  paraPlanBackendFailed: (count: number) => string;
+  paraPlanCancelled: (deferred: number) => string;
+  paraPlanBudgetReached: (limit: number, deferred: number) => string;
+}
+
 /**
  * 볼트 루트의 노트를 LLM으로 분류해 이동을 제안한다. 파일은 바꾸지 않는다.
  *
@@ -187,6 +195,7 @@ const CATEGORY_FOLDER: Record<ParaCategory, string> = {
 export async function planParaMoves(
   app: App,
   plugin: GeminiAssistantPlugin,
+  text: ParaPlanText,
   onProgress?: (current: number, total: number, fileName: string) => void,
   signal?: AbortSignal
 ): Promise<ParaPlan> {
@@ -217,7 +226,7 @@ export async function planParaMoves(
     calls++;
 
     try {
-      const proposal = await proposeMove(app, plugin, file);
+      const proposal = await proposeMove(app, plugin, file, text);
       if ("error" in proposal) plan.errors.push(proposal.error);
       else if ("skipped" in proposal) plan.skipped.push(proposal.skipped);
       else plan.proposals.push(proposal);
@@ -227,9 +236,7 @@ export async function planParaMoves(
       plan.errors.push(`${file.path}: ${getErrorMessage(e)}`);
       if (consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
         aborted = true;
-        plan.errors.push(
-          `호출이 ${MAX_CONSECUTIVE_ERRORS}회 연속 실패해 중단했습니다. AI 백엔드 설정을 확인하세요.`
-        );
+        plan.errors.push(text.paraPlanBackendFailed(MAX_CONSECUTIVE_ERRORS));
       }
       continue;
     }
@@ -240,8 +247,8 @@ export async function planParaMoves(
   if (deferred > 0) {
     plan.errors.push(
       aborted || signal?.aborted
-        ? `중단으로 ${deferred}개 파일을 처리하지 않았습니다.`
-        : `LLM 호출 상한(${PARA_MAX_CLASSIFICATIONS}건)에 도달해 ${deferred}개 파일을 처리하지 않았습니다. 다시 실행하면 이어서 정리됩니다.`
+        ? text.paraPlanCancelled(deferred)
+        : text.paraPlanBudgetReached(PARA_MAX_CLASSIFICATIONS, deferred)
     );
   }
 
@@ -256,13 +263,14 @@ export async function planParaMoves(
 async function proposeMove(
   app: App,
   plugin: GeminiAssistantPlugin,
-  file: TFile
+  file: TFile,
+  text: ParaPlanText
 ): Promise<ParaProposal | { error: string } | { skipped: string }> {
   const content = await app.vault.cachedRead(file);
   const category = await classifyNote(plugin, file.basename, content.slice(0, 1000));
   // 분류 실패(형식 불일치)는 제안하지 않는다. 과거에는 무조건 resources로 옮겨
   // 사용자 폴더 구조를 임의로 바꿨다. "이름 중복으로 건너뜀"과 구분해 오류로 보고한다.
-  if (category === null) return { error: `${file.path}: 분류 실패(응답 형식 불일치)` };
+  if (category === null) return { error: text.paraPlanUnclassified(file.path) };
 
   const to = `${CATEGORY_FOLDER[category]}/${file.name}`;
   if (app.vault.getAbstractFileByPath(to)) return { skipped: file.path };

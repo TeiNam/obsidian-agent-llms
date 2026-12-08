@@ -117,6 +117,8 @@ export const NOTICE_I18N = {
     indexBusy: "Indexing is already running.",
     indexLoadFailed:
       "Could not read the index file, so it will not be saved over. Run \"Index vault\" to read it again, or rebuild it if it still fails.",
+    legacyDataCopied: (count: number) =>
+      `Copied ${count} data files to the new plugin ID. The old files (.bedrock-assistant-*, .assistant-kiro-*) are still there, and you can delete them yourself.`,
     indexSaveFailed:
       "Could not save the index file. If you close Obsidian now, indexing done since the last save is lost. Check free disk space, and for a very large vault try an embedding model with fewer dimensions.",
     indexCleaned: (removed: number) => `Index cleanup complete: ${removed} removed, no changed files`,
@@ -292,6 +294,8 @@ export const NOTICE_I18N = {
     indexBusy: "인덱싱이 이미 진행 중입니다.",
     indexLoadFailed:
       "색인 파일을 읽지 못해, 덮어쓰지 않도록 저장을 멈췄습니다. \"볼트 인덱싱\"을 실행하면 다시 읽어 보고, 그래도 안 되면 새로 만듭니다.",
+    legacyDataCopied: (count: number) =>
+      `기존 데이터 ${count}건을 새 플러그인 ID로 복사했습니다. 구 파일(.bedrock-assistant-*, .assistant-kiro-*)은 남아 있으니 수동으로 지워도 됩니다.`,
     indexSaveFailed:
       "색인 파일을 저장하지 못했습니다. 지금 닫으면 마지막 저장 뒤의 색인 작업이 사라집니다. 저장 공간을 확인하고, 볼트가 아주 크면 차원이 작은 임베딩 모델을 써 보세요.",
     indexCleaned: (removed: number) => `인덱스 정리 완료: ${removed}개 삭제됨, 변경 파일 없음`,
@@ -464,6 +468,8 @@ export const NOTICE_I18N = {
     indexBusy: "インデックス処理はすでに実行中です。",
     indexLoadFailed:
       "インデックスファイルを読み込めなかったため、上書きしないよう保存を止めました。「ボルトをインデックス」を実行すると再度読み込み、それでも失敗した場合は作り直します。",
+    legacyDataCopied: (count: number) =>
+      `既存のデータ${count}件を新しいプラグイン ID にコピーしました。旧ファイル（.bedrock-assistant-*, .assistant-kiro-*）は残っているので、手動で削除してかまいません。`,
     indexSaveFailed:
       "インデックスファイルを保存できませんでした。このまま閉じると、最後の保存以降のインデックス作業は失われます。空き容量を確認し、ボールトが非常に大きい場合は次元数の少ない埋め込みモデルを試してください。",
     indexCleaned: (removed: number) => `インデックス整理完了: ${removed}件削除、変更ファイルなし`,

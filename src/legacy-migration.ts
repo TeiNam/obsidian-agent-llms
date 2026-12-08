@@ -10,6 +10,8 @@
 import { Notice, type App } from "obsidian";
 import { BRANDING } from "./branding";
 import { isPluginFolderTask, planMigrations, type MigrationTask } from "./migration";
+import { noticeI18n } from "./notice-i18n";
+import type { Locale } from "./types";
 import { migrateCredentialsFile } from "./safe-storage";
 
 /**
@@ -72,7 +74,7 @@ export class LegacyDataMigration {
    * 2단계: 볼트 루트 데이터 파일(색인·대화·세션). loadIndex와 채팅 뷰가 읽으므로 onLayoutReady까지
    * 미뤄도 안전하다. 색인 파일은 임베딩 때문에 수십 MB일 수 있어 onload 첫 줄에서 막지 않는다.
    */
-  async copyVaultDataFiles(): Promise<void> {
+  async copyVaultDataFiles(locale: Locale): Promise<void> {
     const adapter = this.app.vault.adapter;
     const configDir = this.app.vault.configDir;
     try {
@@ -96,11 +98,7 @@ export class LegacyDataMigration {
     // 두 단계 누적 합산이 1건 이상이면 구 파일이 남아 있음을 알린다.
     // 인덱스 파일은 임베딩 때문에 수십 MB일 수 있어 사용자가 정리하고 싶을 수 있다.
     if (this.copiedCount > 0) {
-      new Notice(
-        `기존 데이터 ${this.copiedCount}건을 새 플러그인 ID로 복사했습니다. ` +
-          `구 파일(.bedrock-assistant-*, .assistant-kiro-*)은 남아 있으니 수동으로 지워도 됩니다.`,
-        10000
-      );
+      new Notice(noticeI18n(locale).legacyDataCopied(this.copiedCount), 10000);
     }
   }
 

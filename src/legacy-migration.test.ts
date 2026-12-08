@@ -2,9 +2,20 @@ import { describe, expect, it, vi } from "vitest";
 import type { App } from "obsidian";
 import { BRANDING } from "./branding";
 import { LegacyDataMigration } from "./legacy-migration";
+import { noticeI18n } from "./notice-i18n";
 
 // 자격증명 파일은 볼트 밖(Electron userData)에 있다. 이 테스트는 볼트 안 파일만 본다.
 vi.mock("./safe-storage", () => ({ migrateCredentialsFile: vi.fn(() => false) }));
+
+const notices = vi.hoisted(() => [] as string[]);
+vi.mock("obsidian", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("obsidian")>()),
+  Notice: class {
+    constructor(message: string) {
+      notices.push(message);
+    }
+  },
+}));
 
 const CONFIG_DIR = ".obsidian";
 const LEGACY_SETTINGS = `${CONFIG_DIR}/plugins/bedrock-assistant/data.json`;
@@ -45,9 +56,18 @@ describe("LegacyDataMigration", () => {
     // 설정은 1단계만 다룬다. 2단계도 다루면 1단계가 실패한 뒤 사용자가 고친 설정을 예전 내용으로 덮을 수 있다.
     const { app, files } = vaultWith({ [LEGACY_SETTINGS]: '{"old":true}', [LEGACY_INDEX]: "색인" });
 
-    await new LegacyDataMigration(app).copyVaultDataFiles();
+    await new LegacyDataMigration(app).copyVaultDataFiles("ko");
 
     expect(files.get(BRANDING.files.index)).toBe("색인");
     expect(files.has(NEW_SETTINGS)).toBe(false);
+  });
+
+  it("복사했다는 알림은 사용자 언어로 낸다", async () => {
+    notices.length = 0;
+    const { app } = vaultWith({ [LEGACY_INDEX]: "색인" });
+
+    await new LegacyDataMigration(app).copyVaultDataFiles("en");
+
+    expect(notices).toEqual([noticeI18n("en").legacyDataCopied(1)]);
   });
 });
