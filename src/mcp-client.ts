@@ -558,16 +558,6 @@ export class McpManager {
     return tools;
   }
 
-  // 모든 서버의 도구 목록 갱신 후 toolServerMap 업데이트
-  async refreshAllTools(): Promise<void> {
-    for (const server of this.servers.values()) {
-      if (server.connected) {
-        await server.refreshTools();
-      }
-    }
-    this.updateToolServerMap();
-  }
-
   // MCP 도구 실행 (toolServerMap 기반으로 서버 라우팅 — 서버 이름에 _ 포함 시에도 정확히 동작)
   async executeTool(prefixedName: string, input: Record<string, unknown>): Promise<string> {
     const serverName = this.toolServerMap.get(prefixedName);

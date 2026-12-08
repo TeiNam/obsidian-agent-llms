@@ -28,27 +28,6 @@ export interface JsonArrayParseResult<T> {
 }
 
 /**
- * 텍스트에서 JSON 배열 구간을 추출한다.
- * - 코드펜스(```json ... ```)로 감싼 경우 내부만 취한다.
- * - 그 외에는 **JSON 배열로 파싱되는** 최상위 구간을 앞에서부터 찾는다.
- * - 배열 구간을 찾지 못하면 null.
- *
- * 첫 `[`부터 마지막 `]`까지 자르면 안 된다. LLM이 `Result [draft]: [{"path":"a.md"}]`처럼
- * 대괄호가 든 설명을 덧붙이면 `[draft]: [{...}]`가 되어 JSON이 깨지고, "앞뒤 설명을
- * 허용한다"는 이 파서의 계약과 달리 모든 응답이 형식 오류가 된다.
- */
-export function extractJsonArray(text: string): string | null {
-  let t = text;
-  // 코드펜스가 있으면 내부 내용만 사용한다.
-  const fenceMatch = t.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  if (fenceMatch) {
-    t = fenceMatch[1].trim();
-  }
-
-  return extractJsonArrayCandidates(t)[0] ?? null;
-}
-
-/**
  * 텍스트에서 JSON 배열로 파싱되는 모든 구간을 등장 순서대로 돌려준다.
  *
  * 후보가 여러 개인 이유: 산문에 각주 표기(`[1] 참고`)나 예시가 섞이면 그것도 유효한 JSON

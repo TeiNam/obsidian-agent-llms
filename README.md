@@ -239,7 +239,7 @@ Process execution, filesystem access outside the vault, and MCP environment vari
 - **Vault enumeration** — Search, Graph RAG indexing, Second Brain, and file selection use Obsidian's file-list APIs. Indexing splits notes and supported text attachments into chunks and **sends them to the configured embedding API**. Attached files and notes, and tool-read content, can also enter model requests. Remote endpoints receive this content; local Ollama keeps these requests on the device.
 - **Clipboard** — Written when you press a message's copy button and read when you paste into chat. Success appears only after the write completes; failures show a notice.
 
-See the [mobile support guide (Korean)](docs/mobile-support.md) for mobile behavior and validation, and the [0.7.14 review record (Korean)](docs/review-0.7.14.md) for earlier editing and attachment changes.
+See the [mobile support guide (Korean)](docs/mobile-support.md) for mobile behavior and validation, and the [changelog](CHANGELOG.md) for earlier changes.
 
 ### Verifying a release
 

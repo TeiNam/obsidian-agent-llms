@@ -3,7 +3,7 @@
 
 /**
  * 기능과 함께 없앤 설정 키.
- * 0.9.0: To-Do·아카이브·플래너 기능을 뺐다.
+ * 0.9.0: To-Do·아카이브·플래너 기능을 뺐고, 읽는 곳이 없던 webClipModel 을 지웠다.
  */
 const REMOVED_SETTING_KEYS: readonly string[] = [
   "todoFolder",
@@ -14,6 +14,7 @@ const REMOVED_SETTING_KEYS: readonly string[] = [
   "timeboxTemplateName",
   "archiveCleanDays",
   "archiveCleanFolder",
+  "webClipModel",
 ];
 
 /**

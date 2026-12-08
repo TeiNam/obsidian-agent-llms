@@ -176,7 +176,6 @@ export const NOTICE_I18N = {
     toolIndexUpdated: (count: number) => `Index catalog updated (${count} note(s))`,
 
     // ---- Notice: 웹 클리퍼 ----
-    clipSummaryFallback: "AI summary failed — saving the original text instead.",
   },
 
   ko: {
@@ -342,7 +341,6 @@ export const NOTICE_I18N = {
     toolIndexUpdated: (count: number) => `인덱스 카탈로그 갱신됨 (${count}개 노트)`,
 
     // ---- Notice: 웹 클리퍼 ----
-    clipSummaryFallback: "AI 요약에 실패하여 원본 텍스트로 저장합니다.",
   },
 
   ja: {
@@ -508,7 +506,6 @@ export const NOTICE_I18N = {
     toolIndexUpdated: (count: number) => `インデックスカタログを更新しました (${count}件のノート)`,
 
     // ---- Notice: 웹 클리퍼 ----
-    clipSummaryFallback: "AI要約に失敗したため元のテキストで保存します。",
   },
 };
 

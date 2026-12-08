@@ -163,8 +163,6 @@ export interface GeminiAssistantSettings {  language: Locale;
   mcpTimeout: number;
   // 웹 클리퍼 저장 폴더 경로
   webClipFolder: string;
-  // 웹 클리퍼 전용 모델 ID
-  webClipModel: string;
 
   // === AI 백엔드 통합 필드 ===
   /** AI 백엔드 선택 ("bedrock" | "gemini" | "openai" | "ollama" 4값 union) */
@@ -304,7 +302,6 @@ export const DEFAULT_SETTINGS: GeminiAssistantSettings = {
   confirmToolExecution: false,
   mcpTimeout: 10,
   webClipFolder: "WebClips",
-  webClipModel: "gemini-3.1-flash-lite",
   // AI 백엔드 통합 기본값
   aiBackend: "bedrock",
   bedrockApiKey: "",
@@ -449,19 +446,6 @@ export interface ToolDefinition {
   _mcpServer?: string;
   /** MCP 서버가 보고한 원래 도구 이름(접두어 없는 형태). */
   _mcpToolName?: string;
-}
-
-export interface ToolUseBlock {
-  type: "tool_use";
-  id: string;
-  name: string;
-  input: Record<string, unknown>;
-}
-
-export interface ToolResultBlock {
-  type: "tool_result";
-  tool_use_id: string;
-  content: string;
 }
 
 // Converse API 스트리밍 응답의 콘텐츠 블록

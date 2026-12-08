@@ -48,7 +48,6 @@ interface NodePathSubset {
 }
 
 interface SafeStorageApi {
-  encryptString(value: string): Buffer;
   decryptString(buffer: Buffer): string;
   isEncryptionAvailable(): boolean;
 }
