@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { dropRemovedSettings, enableToolConfirmationOnce } from "./settings-migration";
+import { dropRemovedSettings, enableToolConfirmationOnce, isUpgradeFromLegacySettings } from "./settings-migration";
 import { SETTINGS_VERSION } from "./types";
 
 describe("dropRemovedSettings: 없앤 기능의 설정 키", () => {
@@ -63,5 +63,20 @@ describe("enableToolConfirmationOnce: 노트를 바꾸는 도구의 실행 확�
     const loaded = { confirmToolExecution: false };
     enableToolConfirmationOnce(loaded);
     expect(loaded).toEqual({ confirmToolExecution: false });
+  });
+});
+
+describe("isUpgradeFromLegacySettings: 기능 정리 공지를 띄울 사용자", () => {
+  it("버전 표시가 없는 저장된 설정은 0.9.0 이전에서 올라온 것이다", () => {
+    expect(isUpgradeFromLegacySettings({ language: "ko" })).toBe(true);
+  });
+
+  it("처음 설치해 저장된 설정이 없으면 띄우지 않는다", () => {
+    // 없앤 기능을 써 본 적이 없는 사용자다.
+    expect(isUpgradeFromLegacySettings(null)).toBe(false);
+  });
+
+  it("버전 표시가 있으면 이미 공지를 본 설정이다", () => {
+    expect(isUpgradeFromLegacySettings({ settingsVersion: SETTINGS_VERSION })).toBe(false);
   });
 });

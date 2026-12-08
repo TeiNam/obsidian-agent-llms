@@ -23,7 +23,8 @@ import {
 } from "./safe-storage";
 import { importLegacySecrets, resolveSecrets } from "./secrets";
 import { createAiClient } from "./ai-client-factory";
-import { dropRemovedSettings, enableToolConfirmationOnce } from "./settings-migration";
+import { dropRemovedSettings, enableToolConfirmationOnce, isUpgradeFromLegacySettings } from "./settings-migration";
+import { UpdateNoticeModal } from "./modals/update-notice-modal";
 import {
   activeChatModelId,
   clampEffort,
@@ -100,6 +101,8 @@ export default class GeminiAssistantPlugin extends Plugin {
   private indexStore: IndexStore | null = null;
   // 마지막으로 관측한 계정 스코프(백엔드·인증·리전). 변경 시 모델 캐시를 비운다.
   private lastAccountScope = "";
+  /** 0.9.0 이전에서 올라왔다. 시작할 때 기능 정리 공지를 한 번 띄운다. */
+  private isUpdateNoticePending = false;
 
   async onload(): Promise<void> {
     // 구 플러그인 ID의 설정·자격증명 파일을 새 경로로 복사한다. loadSettings보다
@@ -107,6 +110,9 @@ export default class GeminiAssistantPlugin extends Plugin {
     await this.legacyMigration.copySettingsFiles();
 
     await this.loadSettings();
+    if (this.isUpdateNoticePending) {
+      this.app.workspace.onLayoutReady(() => new UpdateNoticeModal(this.app, this.settings.language).open());
+    }
     // 로드 시점 스코프를 기준선으로 기록한다(첫 저장에서 불필요한 캐시 무효화 방지).
     this.lastAccountScope = this.accountScopeKey();
     // 키체인에서 비밀을 고치거나 지우면 다시 읽는다. "changed"는 타입 선언에 없지만
@@ -363,6 +369,9 @@ export default class GeminiAssistantPlugin extends Plugin {
     // 예전 기본값으로 저장된 "도구 실행 확인 끔"도 병합 전에 한 번 켠다 — 병합 뒤에는
     // 기본값의 settingsVersion 이 섞여 예전 설정인지 알 수 없다.
     const toolConfirmation = enableToolConfirmationOnce(dropRemovedSettings(loaded ?? {}));
+    // 공지를 띄울 사용자는 버전 표시를 저장해야 다음 실행에서 다시 띄우지 않는다(아래 needsSave).
+    const isUpgrade = isUpgradeFromLegacySettings(loaded);
+    if (isUpgrade) this.isUpdateNoticePending = true;
     const raw = Object.assign({}, DEFAULT_SETTINGS, toolConfirmation.settings);
 
     // 마이그레이션: 시스템 프롬프트는 이제 내장 기본 프롬프트(BASE_SYSTEM_PROMPT)를 항상 사용하고,
@@ -377,7 +386,7 @@ export default class GeminiAssistantPlugin extends Plugin {
 
     // 폐기된 액세스 키가 구 data.json에 평문으로 남아 있으면 다시 저장해 지운다.
     // 플러그인 ID 마이그레이션이 data.json을 그대로 복사하므로 새 경로까지 따라온다.
-    let needsSave = toolConfirmation.hasEnabledToolConfirmation || LEGACY_SENSITIVE_FIELDS.some((field) => {
+    let needsSave = isUpgrade || toolConfirmation.hasEnabledToolConfirmation || LEGACY_SENSITIVE_FIELDS.some((field) => {
       const value = (raw as Record<string, unknown>)[field];
       return typeof value === "string" && value.length > 0;
     });

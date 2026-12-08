@@ -19,6 +19,13 @@ export const NOTICE_I18N = {
   en: {
     toolConfirmEnabled:
       "For safety, the assistant now asks before it creates, edits, deletes, or moves notes, or runs an MCP tool. You can turn this off in settings.",
+    // ---- 기능 정리 공지(0.9.0 이전에서 올라온 사용자에게 한 번) ----
+    updateNoticeTitle: "Agent LLMs update: some features were removed",
+    updateNoticeIntro: "To focus on AI chat and the LLM wiki (knowledge base), this version removes the following features:",
+    updateNoticeRemovedTodo: "To-Do notes, daily retrospectives, and To-Do archive cleanup",
+    updateNoticeRemovedPlugins: "Recommended plugin suggestions (Code Styler, Tasks)",
+    updateNoticeKept: "Your existing To-Do notes stay in your vault. Nothing was deleted.",
+    updateNoticeOk: "Got it",
     keychainImportFailed: "Saved API keys could not be moved into Obsidian's keychain. They remain where they were, and the move is retried on the next start. You can also select or create a secret for each key in settings.",
     // ---- 명령 팔레트 ----
     cmdOpenAssistant: "Open assistant",
@@ -219,6 +226,13 @@ export const NOTICE_I18N = {
   ko: {
     toolConfirmEnabled:
       "안전을 위해 이제 AI 가 노트를 만들거나 고치거나 지우거나 옮기기 전, 그리고 MCP 도구를 실행하기 전에 묻습니다. 설정에서 끌 수 있습니다.",
+    // ---- 기능 정리 공지(0.9.0 이전에서 올라온 사용자에게 한 번) ----
+    updateNoticeTitle: "Agent LLMs 업데이트: 일부 기능을 뺐습니다",
+    updateNoticeIntro: "AI 채팅과 LLM 위키(지식 베이스)에 집중하려고 이번 버전에서 다음 기능을 뺐습니다.",
+    updateNoticeRemovedTodo: "To-Do 노트, 일일 회고, To-Do 아카이브 정리",
+    updateNoticeRemovedPlugins: "추천 플러그인 안내(Code Styler, Tasks)",
+    updateNoticeKept: "볼트에 있던 To-Do 노트는 그대로 남아 있습니다. 지운 것은 없습니다.",
+    updateNoticeOk: "확인",
     keychainImportFailed: "저장된 API 키를 Obsidian 키체인으로 옮기지 못했습니다. 키는 원래 자리에 그대로 있으며 다음 실행 때 다시 시도합니다. 설정에서 키마다 비밀을 직접 고르거나 만들 수도 있습니다.",
     // ---- 명령 팔레트 ----
     cmdOpenAssistant: "어시스턴트 열기",
@@ -416,6 +430,13 @@ export const NOTICE_I18N = {
   ja: {
     toolConfirmEnabled:
       "安全のため、AIがノートを作成・編集・削除・移動する前と、MCPツールを実行する前に確認するようにしました。設定でオフにできます。",
+    // ---- 機能整理のお知らせ(0.9.0 より前からの更新時に一度だけ) ----
+    updateNoticeTitle: "Agent LLMs のアップデート: 一部の機能を削除しました",
+    updateNoticeIntro: "AIチャットとLLM Wiki(ナレッジベース)に集中するため、このバージョンで次の機能を削除しました。",
+    updateNoticeRemovedTodo: "To-Doノート、日次の振り返り、To-Doアーカイブの整理",
+    updateNoticeRemovedPlugins: "おすすめプラグインの案内(Code Styler、Tasks)",
+    updateNoticeKept: "ボルトにあるTo-Doノートはそのまま残っています。削除したものはありません。",
+    updateNoticeOk: "OK",
     keychainImportFailed: "保存済みのAPIキーをObsidianのキーチェーンに移せませんでした。キーは元の場所に残っており、次回の起動時に再試行します。設定でキーごとにシークレットを選択または作成することもできます。",
     // ---- 명령 팔레트 ----
     cmdOpenAssistant: "アシスタントを開く",

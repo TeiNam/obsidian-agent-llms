@@ -50,3 +50,11 @@ export function enableToolConfirmationOnce(loaded: Record<string, unknown>): Too
     hasEnabledToolConfirmation: loaded.confirmToolExecution === false,
   };
 }
+
+/**
+ * 0.9.0 이전 버전에서 올라온 사용자인지. 저장된 설정이 있는데 버전 표시가 없으면 그렇다.
+ * 처음 설치한 사용자(저장된 설정 없음)는 없앤 기능을 써 본 적이 없으므로 제외한다.
+ */
+export function isUpgradeFromLegacySettings(loaded: Record<string, unknown> | null): boolean {
+  return loaded !== null && typeof loaded.settingsVersion !== "number";
+}
