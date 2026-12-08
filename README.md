@@ -123,7 +123,7 @@ Required IAM permissions:
 
 **Gemini:** Select or create a secret that holds your API key from [Google AI Studio](https://aistudio.google.com/).
 
-**OpenAI:** Select or create a secret that holds your API key. To use an OpenAI-compatible endpoint, set the base URL including `/v1`; leave it empty for the official API.
+**OpenAI:** Select or create a secret that holds your API key. To use an OpenAI-compatible endpoint, set the base URL including `/v1`; leave it empty for the official API. With the official API the model list shows the GPT-5.4/5.5 family; with a compatible endpoint it shows every model the server lists. If your model is not listed, type its ID in the field next to the list.
 
 **Ollama:** Enter the server base URL, or leave it empty to use `http://localhost:11434`. No API key is needed.
 

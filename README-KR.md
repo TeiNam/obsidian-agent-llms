@@ -123,7 +123,7 @@ Obsidian 1.13 이상의 설정 검색에서 현재 백엔드에 표시되는 설
 
 **Gemini:** [Google AI Studio](https://aistudio.google.com/)에서 발급한 API 키를 담은 비밀을 고르거나 새로 만들기
 
-**OpenAI:** API 키를 담은 비밀을 고르거나 새로 만들기. OpenAI 호환 엔드포인트를 사용하려면 `/v1`을 포함한 base URL 설정. 비워두면 공식 API 사용
+**OpenAI:** API 키를 담은 비밀을 고르거나 새로 만들기. OpenAI 호환 엔드포인트를 사용하려면 `/v1`을 포함한 base URL 설정. 비워두면 공식 API 사용. 공식 API는 모델 목록에 GPT-5.4/5.5 계열만, 호환 엔드포인트는 서버가 알려 주는 모델을 모두 보여 줍니다. 목록에 없는 모델은 옆 칸에 ID를 직접 입력하세요
 
 **Ollama:** 서버 base URL 입력. 비워두면 `http://localhost:11434` 사용. API 키 불필요
 

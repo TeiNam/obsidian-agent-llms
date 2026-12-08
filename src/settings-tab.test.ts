@@ -637,6 +637,59 @@ describe("Multi-Provider 설정 UI (Task 8.2)", () => {
       expect(dd.options.map((o: any) => o.value)).toContain("gpt-current");
     });
 
+    it("ID 입력칸을 주면 직접 입력한 모델 ID 를 저장하고 드롭다운도 그 값으로 맞춘다", async () => {
+      // 목록에 없는 모델을 쓰는 OpenAI 호환 서버용. 예전에는 입력할 칸이 없어 기본 모델로 요청이 나가 실패했다.
+      const listModels = vi.fn(async () => [{ modelId: "model-a", modelName: "Model A", provider: "openai" }]);
+      const { tab, plugin } = makeTab({
+        settings: { aiBackend: "openai", language: "en", openaiChatModel: "model-a" },
+        listModels,
+      });
+      // 드롭다운에서 채팅 모델을 고르면 effort 항목을 다시 그린다(Obsidian 1.13 PluginSettingTab.update).
+      tab.update = vi.fn();
+      h.settingRegistry.length = 0;
+
+      renderDefinition(tab.addProviderModelDropdown(
+        "Chat",
+        "desc",
+        () => plugin.settings.openaiChatModel,
+        (v: string) => { plugin.settings.openaiChatModel = v; },
+        "chat",
+        "Or type a model ID",
+      ));
+      await flush();
+      const setting = h.settingRegistry.at(-1);
+      const [dd] = setting.dropdowns;
+      const [input] = setting.texts;
+      expect(input._value).toBe("model-a");
+
+      await input._onChange("  meta-llama/llama-3.1-70b  ");
+      expect(plugin.settings.openaiChatModel).toBe("meta-llama/llama-3.1-70b");
+      expect(dd._value).toBe("meta-llama/llama-3.1-70b");
+      expect(plugin.saveSettings).toHaveBeenCalledTimes(1);
+
+      await input._onChange("   ");
+      expect(plugin.settings.openaiChatModel).toBe("meta-llama/llama-3.1-70b");
+
+      await dd._onChange("model-a");
+      expect(input._value).toBe("model-a");
+      expect(tab.update).toHaveBeenCalledTimes(1);
+    });
+
+    it("ID 입력칸을 주지 않으면 드롭다운만 그린다", () => {
+      const { tab, plugin } = makeTab({ settings: { aiBackend: "ollama", language: "en" } });
+      h.settingRegistry.length = 0;
+
+      renderDefinition(tab.addProviderModelDropdown(
+        "Chat",
+        "desc",
+        () => plugin.settings.ollamaChatModel,
+        (v: string) => { plugin.settings.ollamaChatModel = v; },
+        "chat",
+      ));
+
+      expect(h.settingRegistry.at(-1).texts).toHaveLength(0);
+    });
+
     it("임베딩 드롭다운은 listModels를 'embedding' 종류로 호출한다 (Req 12.3)", async () => {
       const listModels = vi.fn(async () => []);
       const { tab, plugin } = makeTab({

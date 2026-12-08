@@ -225,7 +225,15 @@ export class OpenAIClient implements IAiClient {
       // 채팅/임베딩 혼합 목록에서 임베딩 모델만 좁힌다(Req 7.2, 7.4).
       return filterEmbeddingModels(all);
     }
-    // 채팅 목록은 gpt-5.4 / gpt-5.5 계열만 노출한다(드롭다운 큐레이션).
+    if (this.baseUrl() !== OPENAI_DEFAULT_BASE) {
+      // 호환 서버(vLLM·LM Studio·OpenRouter)는 모델 이름이 제각각이라 이름으로 거르면 목록이 빈다.
+      // 임베딩 모델만 빼고 모두 보인다.
+      const embeddingIds = new Set(filterEmbeddingModels(all).map((m) => m.modelId));
+      return all
+        .filter((m) => !embeddingIds.has(m.modelId))
+        .sort((a, b) => a.modelId.localeCompare(b.modelId));
+    }
+    // OpenAI 공식 API 의 채팅 목록은 gpt-5.4 / gpt-5.5 계열만 노출한다(드롭다운 큐레이션).
     return all
       .filter((m) => /^gpt-5\.(4|5)/.test(m.modelId))
       .sort((a, b) => b.modelId.localeCompare(a.modelId));

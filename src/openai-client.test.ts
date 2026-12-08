@@ -382,6 +382,29 @@ describe("OpenAIClient.listModels", () => {
     }
   });
 
+  it("OpenAI 공식 주소가 아니면 채팅 목록을 이름으로 거르지 않고 임베딩 모델만 뺀다", async () => {
+    // vLLM·LM Studio·OpenRouter 같은 호환 서버의 모델은 gpt-5.x 가 아니어서 예전에는 목록이 비었다.
+    requestUrlMock.mockResolvedValue({
+      status: 200,
+      json: { data: [{ id: "qwen2.5-7b-instruct" }, { id: "meta-llama/llama-3.1-70b" }, { id: "nomic-embedding-v1.5" }] },
+      text: "",
+    });
+    const client = new OpenAIClient(makeSettings({ openaiBaseUrl: "http://localhost:1234/v1" }));
+
+    const models = await client.listModels("chat");
+
+    expect(models.map((m) => m.modelId)).toEqual(["meta-llama/llama-3.1-70b", "qwen2.5-7b-instruct"]);
+  });
+
+  it("공식 주소를 끝 슬래시와 함께 적어도 gpt-5.4/5.5 계열로 좁힌다", async () => {
+    requestUrlMock.mockResolvedValue(modelsResponse);
+    const client = new OpenAIClient(makeSettings({ openaiBaseUrl: "https://api.openai.com/v1/" }));
+
+    const models = await client.listModels("chat");
+
+    expect(models.map((m) => m.modelId)).toEqual(["gpt-5.5", "gpt-5.4-mini", "gpt-5.4"]);
+  });
+
   it("kind='embedding'은 임베딩 모델만 필터링하여 반환한다 (Req 7.2, 7.4)", async () => {
     requestUrlMock.mockResolvedValue(modelsResponse);
     const client = new OpenAIClient(makeSettings());

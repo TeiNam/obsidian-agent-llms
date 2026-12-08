@@ -1,4 +1,4 @@
-import { App, FuzzySuggestModal, Modal, Notice, PluginSettingTab, Setting, TFolder, setTooltip, Platform } from "obsidian";
+import { App, FuzzySuggestModal, Modal, Notice, PluginSettingTab, Setting, TFolder, setTooltip, Platform, type TextComponent } from "obsidian";
 import type GeminiAssistantPlugin from "./main";
 import type { CustomSkill, EffortLevel, Locale } from "./types";
 import type { SecretIds } from "./secrets";
@@ -70,7 +70,8 @@ export const I18N = {
     openaiBaseUrlDesc: "OpenAI-compatible endpoint including /v1 (leave empty for the official OpenAI API)",
     openaiBaseUrlPlaceholder: "https://api.openai.com/v1",
     openaiChatModel: "OpenAI chat model",
-    openaiChatModelDesc: "OpenAI chat model ID",
+    openaiChatModelDesc: "Pick a model, or type the ID your OpenAI-compatible server uses",
+    modelIdPlaceholder: "Or type a model ID",
     openaiEmbeddingModel: "OpenAI embedding model",
     openaiEmbeddingModelDesc: "OpenAI embedding model ID (used for vault document indexing)",
     // Ollama 백엔드 설정 (Req 2.2, 13)
@@ -258,7 +259,8 @@ export const I18N = {
     openaiBaseUrlDesc: "OpenAI 호환 엔드포인트 (/v1 포함). 비우면 OpenAI 공식 API를 사용합니다",
     openaiBaseUrlPlaceholder: "https://api.openai.com/v1",
     openaiChatModel: "OpenAI 채팅 모델",
-    openaiChatModelDesc: "OpenAI 채팅 모델 ID",
+    openaiChatModelDesc: "목록에서 고르거나, OpenAI 호환 서버가 쓰는 모델 ID를 입력합니다",
+    modelIdPlaceholder: "또는 모델 ID 입력",
     openaiEmbeddingModel: "OpenAI 임베딩 모델",
     openaiEmbeddingModelDesc: "OpenAI 임베딩 모델 ID (볼트 문서 인덱싱에 사용)",
     // Ollama 백엔드 설정 (Req 2.2, 13)
@@ -446,7 +448,8 @@ export const I18N = {
     openaiBaseUrlDesc: "OpenAI互換エンドポイント（/v1を含む）。空の場合はOpenAI公式APIを使用します",
     openaiBaseUrlPlaceholder: "https://api.openai.com/v1",
     openaiChatModel: "OpenAIチャットモデル",
-    openaiChatModelDesc: "OpenAIチャットモデルID",
+    openaiChatModelDesc: "一覧から選ぶか、OpenAI互換サーバーのモデルIDを入力します",
+    modelIdPlaceholder: "またはモデルIDを入力",
     openaiEmbeddingModel: "OpenAI埋め込みモデル",
     openaiEmbeddingModelDesc: "OpenAI埋め込みモデルID（ボルトドキュメントのインデックスに使用）",
     // Ollama バックエンド設定 (Req 2.2, 13)
@@ -1005,14 +1008,16 @@ export class GeminiSettingTab extends PluginSettingTab {
         tk("openaiChatModelDesc"),
         () => this.plugin.settings.openaiChatModel,
         (v) => { this.plugin.settings.openaiChatModel = v; },
-        "chat"
+        "chat",
+        tk("modelIdPlaceholder")
       ));
       addDefinition(this.addProviderModelDropdown(
         tk("openaiEmbeddingModel"),
         tk("openaiEmbeddingModelDesc"),
         () => this.plugin.settings.openaiEmbeddingModel,
         (v) => { this.plugin.settings.openaiEmbeddingModel = v; },
-        "embedding"
+        "embedding",
+        tk("modelIdPlaceholder")
       ));
     } else if (this.plugin.settings.aiBackend === "ollama") {
       // Ollama 채팅/임베딩 모델 드롭다운 (Req 12.2, 12.3)
@@ -1655,17 +1660,22 @@ export class GeminiSettingTab extends PluginSettingTab {
   // 공급자 모델 드롭다운 추가 (채팅/임베딩 공용)
   // 기존 채팅 드롭다운 패턴 재사용: 현재값을 기본 옵션으로 추가 → listModels(kind) 결과로 채움
   // → 실패/빈 목록 시 현재값 유지(Req 7.9, 12.4), 정상 목록이나 현재 ID 미존재 시에도 현재값 유지(Req 7.9.1)
+  /**
+   * @param typedIdPlaceholder 주면 모델 ID 를 직접 입력하는 칸을 함께 그린다(목록에 없는 모델을 쓰는 호환 서버용)
+   */
   private addProviderModelDropdown(
     name: string,
     desc: string,
     getCurrent: () => string,
     setValue: (v: string) => void,
     kind: "chat" | "embedding",
+    typedIdPlaceholder?: string,
   ): SettingRow {
     return {
       name,
       desc,
       render: (setting) => {
+        let idInput: TextComponent | null = null;
         setting.addDropdown((dropdown) => {
           // 현재 설정값을 기본 옵션으로 추가
           const current = getCurrent();
@@ -1674,16 +1684,8 @@ export class GeminiSettingTab extends PluginSettingTab {
           }
           dropdown.setValue(current);
           dropdown.onChange(async (value) => {
-            setValue(value);
-            if (kind === "chat") {
-              // 채팅 모델이 바뀌면 effort 허용 집합이 달라지므로 저장값을 보정한다.
-              this.plugin.settings.effort = clampEffort(
-                this.plugin.settings.aiBackend,
-                value,
-                this.plugin.settings.effort
-              );
-            }
-            await this.plugin.saveSettings();
+            idInput?.setValue(value);
+            await this.saveModelId(kind, setValue, value);
             // effort 항목 노출/옵션이 모델에 따라 바뀌므로 탭을 다시 그린다.
             if (kind === "chat") this.update();
           });
@@ -1711,9 +1713,30 @@ export class GeminiSettingTab extends PluginSettingTab {
               // 모델 로드 실패 시 현재값 유지 (Req 7.9, 12.4)
             }
           })();
+          if (typedIdPlaceholder === undefined) return;
+          // 입력하는 동안에는 탭을 다시 그리지 않는다(입력칸 포커스가 사라진다). 목록에 없는 ID 면
+          // 드롭다운은 빈 선택으로 보인다.
+          setting.addText((text) => {
+            idInput = text;
+            text.setPlaceholder(typedIdPlaceholder).setValue(getCurrent()).onChange(async (value) => {
+              const id = value.trim();
+              if (id === "") return;
+              dropdown.setValue(id);
+              await this.saveModelId(kind, setValue, id);
+            });
+          });
         });
       },
     };
+  }
+
+  /** 모델 ID 를 저장한다. 채팅 모델이 바뀌면 effort 허용 집합이 달라지므로 저장값을 보정한다. */
+  private async saveModelId(kind: "chat" | "embedding", setValue: (v: string) => void, id: string): Promise<void> {
+    setValue(id);
+    if (kind === "chat") {
+      this.plugin.settings.effort = clampEffort(this.plugin.settings.aiBackend, id, this.plugin.settings.effort);
+    }
+    await this.plugin.saveSettings();
   }
 }
 
