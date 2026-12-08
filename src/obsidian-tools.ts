@@ -24,7 +24,7 @@ import { runArchitect } from "./second-brain/architect";
 import { runChallenge, runConnect, runEmerge } from "./second-brain/thinking-tools";
 // 볼트 경로 탈출 방지 가드 (normalizePath는 ".." 를 해석하지 않는다)
 import { ensureWithinFolder, escapesVault } from "./second-brain/vault-path-guard";
-import { processIfChanged } from "./second-brain/vault-write";
+import { planNoteEdit, type NoteEditPlan } from "./note-edit";
 import type { SecondBrainContext } from "./second-brain/scheduler";
 import { formatToolError, isToolError } from "./tool-failure-tracker";
 import type { AiChangeLedger } from "./ai-change-ledger";
@@ -333,23 +333,6 @@ function invalidStringArgs(toolName: string, input: Record<string, unknown>): st
     .filter((key) =>
       input[key] === undefined ? required.includes(key) : typeof input[key] !== "string"
     );
-}
-
-/**
- * 모델이 LF로 보낸 find/replace를 CRLF 노트의 줄바꿈에 맞춘다.
- *
- * 디스크 원문이 CRLF(Windows, git autocrlf)면 LF로 복사한 여러 줄 find가 한 번도 일치하지
- * 않아, 불일치 안내대로 다시 읽고 재시도해도 계속 실패한다. find가 그대로 일치하면 건드리지
- * 않는다 — 줄바꿈이 섞인 노트에서 원래 맞던 입력을 깨지 않기 위해서다.
- */
-function matchLineEndings(
-  text: string,
-  find: string,
-  replace: string
-): { find: string; replace: string } {
-  if (!text.includes("\r\n")) return { find, replace };
-  const toCrlf = (value: string) => value.replace(/\r?\n/g, "\r\n");
-  return { find: text.includes(find) ? find : toCrlf(find), replace: toCrlf(replace) };
 }
 
 // 도구 실행기
@@ -698,48 +681,29 @@ export class ToolExecutor {
       return this.toolError(this.tt.notFound(path));
     }
 
-    // 부분 수정 모드 (find/replace)
-    if (find !== undefined || replace !== undefined) {
-      // 한쪽만 오면 거부한다. 아래 전체 교체로 떨어지면 content에 담긴 조각이 노트 전체를 대신한다.
-      if (find === undefined || replace === undefined) {
-        return this.toolError(this.tt.findReplacePairRequired);
-      }
-      return this.patchNote(file, path, find, replace);
-    }
-
-    // 전체 교체 모드. 내용이 같으면 쓰지 않는다 — 성공으로 보고하면 모델이 고쳤다고 말한다.
-    if (content !== undefined) {
-      if (!(await processIfChanged(this.app, file, () => content))) return this.tt.noteUnchanged(path);
+    // 새 본문은 확인 모달 미리보기와 같은 planNoteEdit 이 계산한다.
+    const edit = { content, find, replace };
+    const plan = planNoteEdit(await this.app.vault.read(file), edit);
+    if (plan.status === "invalid") return this.toolError(this.tt[plan.error]);
+    const notFound = this.toolError(this.tt.findNotFound((find ?? "").substring(0, 50)));
+    if (plan.status === "notFound") return notFound;
+    if (plan.status === "unchanged") return this.tt.noteUnchanged(path);
+    // 읽은 뒤 사용자가 저장했을 수 있다. process 안에서 다시 읽은 최신 본문에 다시 계산해 적용해야
+    // 그 저장을 덮어쓰지 않는다. 개수도 그 본문에서 센다 — 그사이 지워졌으면 바꾼 곳이 없다.
+    // 콜백 안의 대입은 타입 좁히기가 따라가지 못해 넓은 타입으로 둔다.
+    let applied = plan as NoteEditPlan;
+    await this.app.vault.process(file, (latest) => {
+      applied = planNoteEdit(latest, edit);
+      return applied.status === "changed" ? applied.content : latest;
+    });
+    if (applied.status === "notFound") return notFound;
+    if (applied.status !== "changed") return this.tt.noteUnchanged(path);
+    if (find === undefined) {
       new Notice(this.n.toolNoteEdited(path));
       return this.tt.noteEdited(path);
     }
-
-    return this.toolError(this.tt.editParamsRequired);
-  }
-
-  /** find와 일치하는 모든 텍스트를 replace로 바꾼다. */
-  private async patchNote(file: TFile, path: string, find: string, replace: string): Promise<string> {
-    // 빈 find는 거부한다. `"abc".includes("")`가 항상 true라 아래 가드를 통과하고,
-    // `split("").join(replace)`가 모든 문자 사이에 replace를 삽입해 노트를 파괴한다.
-    if (find === "") {
-      return this.toolError(this.tt.findEmpty);
-    }
-    const current = await this.app.vault.read(file);
-    const edit = matchLineEndings(current, find, replace);
-    const notFound = this.toolError(this.tt.findNotFound(find.substring(0, 50)));
-    if (!current.includes(edit.find)) return notFound;
-    if (edit.find === edit.replace) return this.tt.noteUnchanged(path);
-    // 읽은 뒤 사용자가 저장했을 수 있다. process 안에서 다시 읽은 최신 본문에 적용해야
-    // 그 저장을 덮어쓰지 않는다. 개수도 그 본문에서 센다 — 그사이 지워졌으면 바꾼 곳이 없다.
-    let count = 0;
-    await this.app.vault.process(file, (latest) => {
-      const parts = latest.split(edit.find);
-      count = parts.length - 1;
-      return parts.join(edit.replace);
-    });
-    if (count === 0) return notFound;
     new Notice(this.n.toolNotePatched(path));
-    return this.tt.notePatched(path, count);
+    return this.tt.notePatched(path, applied.count);
   }
 
   private async appendToNote(path: string, content: string): Promise<string> {

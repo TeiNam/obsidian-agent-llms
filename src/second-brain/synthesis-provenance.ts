@@ -6,6 +6,7 @@ import type { SearchHit } from "./search-adapter";
 import { formatAnchorLink, formatNoteLink, pathWithoutExtension } from "./wiki-link";
 import { getGeneratedBlock, upsertGeneratedBlock } from "./sentinel-blocks";
 import { processIfChanged } from "./vault-write";
+import { diffLines } from "../text-diff";
 
 export const SYNTHESIS_PROVENANCE_BLOCK_KEY = "synthesis-provenance";
 const RECORD_PREFIX = "<!-- agent-llms-synthesis-provenance:";
@@ -257,34 +258,7 @@ export function refreshAllSynthesisProvenance(
 
 /** 재생성 전후의 한 덩어리 변경 구간을 읽기 쉬운 diff로 만든다. */
 export function buildSynthesisDiff(before: string, after: string, maxLines = 40): string {
-  if (before === after) return "";
-  const oldLines = before.split("\n");
-  const newLines = after.split("\n");
-  let start = 0;
-  while (
-    start < oldLines.length &&
-    start < newLines.length &&
-    oldLines[start] === newLines[start]
-  ) {
-    start++;
-  }
-
-  let oldEnd = oldLines.length;
-  let newEnd = newLines.length;
-  while (
-    oldEnd > start &&
-    newEnd > start &&
-    oldLines[oldEnd - 1] === newLines[newEnd - 1]
-  ) {
-    oldEnd--;
-    newEnd--;
-  }
-
-  // ponytail: 단일 변경 창 diff다. 여러 산발 변경의 정밀 정렬이 필요해질 때 LCS로 교체한다.
-  const lines = [
-    ...oldLines.slice(start, oldEnd).map((line) => `- ${line}`),
-    ...newLines.slice(start, newEnd).map((line) => `+ ${line}`),
-  ];
+  const lines = diffLines(before, after);
   if (lines.length > maxLines) {
     return [...lines.slice(0, maxLines), `… ${lines.length - maxLines} lines omitted`].join("\n");
   }
