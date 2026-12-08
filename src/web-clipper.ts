@@ -219,7 +219,7 @@ export class WebClipperModal extends Modal {
       return resp.text;
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      throw new Error(this.t.fetchError(msg));
+      throw new Error(this.t.fetchError(msg), { cause: err });
     }
   }
 

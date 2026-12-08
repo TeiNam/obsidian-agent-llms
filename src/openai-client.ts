@@ -312,7 +312,9 @@ export class OpenAIClient implements IAiClient {
       }
       // 연결 시간 초과는 오류다. 빈 답으로 돌려주면 사용자는 요청이 실패한 줄 모른다.
       if (controller.signal.aborted) {
-        throw new Error(noticeI18n(this.settings.language).errTimeout("OpenAI", LIST_TIMEOUT_MS / 1000));
+        throw new Error(noticeI18n(this.settings.language).errTimeout("OpenAI", LIST_TIMEOUT_MS / 1000), {
+          cause: error,
+        });
       }
       // 그 외 스트림/네트워크 오류는 부분 응답을 정상 반환하지 않고 전파한다(Req 4.7, 10.6).
       throw error;

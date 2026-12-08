@@ -237,7 +237,8 @@ export class OllamaClient implements IAiClient {
 				chunk = JSON.parse(trimmed) as Record<string, unknown>;
 			} catch (e) {
 				throw new Error(
-					this.t.errStreamParseFailed("Ollama", e instanceof Error ? e.message : String(e))
+					this.t.errStreamParseFailed("Ollama", e instanceof Error ? e.message : String(e)),
+					{ cause: e }
 				);
 			}
 			const msg = chunk.message as Record<string, unknown> | undefined;
@@ -349,7 +350,8 @@ export class OllamaClient implements IAiClient {
 		} catch (e) {
 			// 네트워크 실패/타임아웃: 공급자 오류 응답과 구별되는 오류 - Req 10.6
 			throw new Error(
-				this.t.errServerUnreachableDetail("Ollama", base, e instanceof Error ? e.message : String(e))
+				this.t.errServerUnreachableDetail("Ollama", base, e instanceof Error ? e.message : String(e)),
+				{ cause: e }
 			);
 		}
 
@@ -501,7 +503,8 @@ export class OllamaClient implements IAiClient {
 		} catch (e) {
 			// 네트워크 실패/타임아웃 - Req 8.4, 10.6
 			throw new Error(
-				this.t.errServerUnreachableDetail("Ollama", base, e instanceof Error ? e.message : String(e))
+				this.t.errServerUnreachableDetail("Ollama", base, e instanceof Error ? e.message : String(e)),
+				{ cause: e }
 			);
 		}
 
