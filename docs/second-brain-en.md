@@ -176,8 +176,9 @@ Dates are parsed in **local time.** `new Date("2026-09-01")` is UTC midnight, wh
 
 Every note-changing AI action is recorded with a before/after snapshot. The last 20 are kept.
 
-- **Undo restores the snapshot only if you have not edited the file since.** If you have, that file is skipped rather than overwritten — your edit is never the thing that gets lost.
-- Snapshots cover created, modified, and deleted paths, including folders.
+- **Undo restores the snapshot only if you have not edited its files since.** If you have, nothing is overwritten: you can skip that record and undo the change before it, and your files stay as they are.
+- A file that still exists gets its old content back in place, so open tabs stay open. A move is undone by renaming back, so the links Obsidian updated in other notes follow it.
+- Snapshots cover created, modified, deleted, and moved paths, including folders. Only the content needed to undo is kept. An action on more than 20 MB of files runs without a record.
 - Paths are validated before restore: absolute paths, `..` traversal, and empty segments are rejected.
 - The ledger lives in the plugin folder, not your vault.
 

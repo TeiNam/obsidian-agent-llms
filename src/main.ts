@@ -122,6 +122,8 @@ import { AiChangeLedger } from "./ai-change-ledger";
 import {
   AiChangeLedgerModal,
   aiChangeLabels,
+  askSkipConflict,
+  undoLastAiChange,
 } from "./modals/ai-change-ledger-modal";
 
 /** 파일 변경 → 인덱스 갱신 디바운스 지연(ms). 연속 편집 중 중복 임베딩을 막는다. */
@@ -473,17 +475,13 @@ export default class GeminiAssistantPlugin extends Plugin {
     this.addCommand({
       id: "undo-last-ai-change",
       name: changeLabels.undoCommand,
-      callback: async () => {
-        const labels = aiChangeLabels(this.settings.language);
-        const result = await this.aiChangeLedger.undoLast();
-        if (result.ok && result.record) {
-          new Notice(labels.undone(result.record.label));
-        } else if (result.reason === "conflict") {
-          new Notice(labels.conflict, 10000);
-        } else {
-          new Notice(labels.empty);
-        }
-      },
+      callback: () =>
+        undoLastAiChange(
+          this.aiChangeLedger,
+          aiChangeLabels(this.settings.language),
+          (record) => askSkipConflict(this.app, this.settings.language, record),
+          (message) => new Notice(message)
+        ),
     });
 
     // ============================================

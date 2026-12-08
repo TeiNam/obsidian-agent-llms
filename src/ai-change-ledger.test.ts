@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { TFile, TFolder } from "obsidian";
-import { AI_CHANGE_LEDGER_LIMIT, AiChangeLedger } from "./ai-change-ledger";
+import { AI_CHANGE_LEDGER_LIMIT, AI_CHANGE_SNAPSHOT_MAX_BYTES, AiChangeLedger } from "./ai-change-ledger";
 
 function makeApp(initial: Record<string, string> = {}) {
   const files = new Map<string, Uint8Array>(
@@ -8,6 +8,7 @@ function makeApp(initial: Record<string, string> = {}) {
   );
   const folders = new Set<string>();
   const storage = new Map<string, string>();
+  let renameListeners: ((file: TFile | TFolder, oldPath: string) => void)[] = [];
 
   const addParents = (path: string) => {
     const parts = path.split("/");
@@ -20,23 +21,23 @@ function makeApp(initial: Record<string, string> = {}) {
   };
   for (const path of files.keys()) addParents(path);
 
+  const isChildOf = (child: string, parent: string) =>
+    child.startsWith(`${parent}/`) && !child.slice(parent.length + 1).includes("/");
+
   const getAbstractFileByPath = (path: string): TFile | TFolder | null => {
     if (files.has(path)) {
       const file = new TFile();
       file.path = path;
       file.basename = path.split("/").pop()?.replace(/\.[^.]+$/, "") ?? path;
+      Object.assign(file.stat, { size: files.get(path)?.byteLength ?? 0 });
       return file;
     }
     if (folders.has(path)) {
       const folder = new TFolder();
       folder.path = path;
       folder.children = [
-        ...[...folders]
-          .filter((child) => child.startsWith(`${path}/`) && !child.slice(path.length + 1).includes("/"))
-          .map((child) => getAbstractFileByPath(child) as TFolder),
-        ...[...files.keys()]
-          .filter((child) => child.startsWith(`${path}/`) && !child.slice(path.length + 1).includes("/"))
-          .map((child) => getAbstractFileByPath(child) as TFile),
+        ...[...folders].filter((child) => isChildOf(child, path)).map((child) => getAbstractFileByPath(child) as TFolder),
+        ...[...files.keys()].filter((child) => isChildOf(child, path)).map((child) => getAbstractFileByPath(child) as TFile),
       ];
       return folder;
     }
@@ -48,6 +49,27 @@ function makeApp(initial: Record<string, string> = {}) {
     for (const file of [...files.keys()]) if (file.startsWith(`${path}/`)) files.delete(file);
     folders.delete(path);
     for (const folder of [...folders]) if (folder.startsWith(`${path}/`)) folders.delete(folder);
+  };
+
+  // 옵시디언처럼 폴더 이름을 바꾸면 폴더와 그 안의 파일마다 rename 이벤트가 난다.
+  const rename = (target: TFile | TFolder, to: string) => {
+    const from = target.path;
+    const moved = [from, ...[...files.keys(), ...folders].filter((path) => path.startsWith(`${from}/`))];
+    for (const oldPath of moved) {
+      const newPath = to + oldPath.slice(from.length);
+      if (files.has(oldPath)) {
+        files.set(newPath, files.get(oldPath) as Uint8Array);
+        files.delete(oldPath);
+      } else {
+        folders.delete(oldPath);
+        folders.add(newPath);
+      }
+    }
+    addParents(to);
+    for (const oldPath of moved) {
+      const file = getAbstractFileByPath(to + oldPath.slice(from.length));
+      if (file) for (const listener of renameListeners) listener(file, oldPath);
+    }
   };
 
   const app = {
@@ -64,20 +86,30 @@ function makeApp(initial: Record<string, string> = {}) {
         const bytes = files.get(file.path) ?? new Uint8Array();
         return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
       },
-      createBinary: async (path: string, data: ArrayBuffer) => {
+      createBinary: vi.fn(async (path: string, data: ArrayBuffer) => {
         addParents(path);
         files.set(path, new Uint8Array(data));
         return getAbstractFileByPath(path);
-      },
+      }),
+      modifyBinary: vi.fn(async (file: TFile, data: ArrayBuffer) => {
+        files.set(file.path, new Uint8Array(data));
+      }),
       createFolder: async (path: string) => {
         addParents(`${path}/x`);
         folders.add(path);
       },
-      delete: async (target: TFile | TFolder) => remove(target.path),
+      on: (_name: "rename", listener: (file: TFile | TFolder, oldPath: string) => void) => {
+        renameListeners = [...renameListeners, listener];
+        return listener;
+      },
+      offref: (ref: unknown) => {
+        renameListeners = renameListeners.filter((listener) => listener !== ref);
+      },
     },
     // 원복 시 삭제는 사용자 삭제 설정을 따르는 fileManager.trashFile 로 한다.
     fileManager: {
-      trashFile: async (target: TFile | TFolder) => remove(target.path),
+      trashFile: vi.fn(async (target: TFile | TFolder) => remove(target.path)),
+      renameFile: vi.fn(async (target: TFile | TFolder, to: string) => rename(target, to)),
     },
   } as any;
 
@@ -89,6 +121,8 @@ function makeApp(initial: Record<string, string> = {}) {
       files.set(path, Buffer.from(text));
     },
     exists: (path: string) => files.has(path) || folders.has(path),
+    stored: () => JSON.parse(storage.get(".ledger.json") ?? "[]"),
+    setStored: (records: unknown) => storage.set(".ledger.json", JSON.stringify(records)),
   };
 }
 
@@ -192,5 +226,160 @@ describe("AiChangeLedger", () => {
     expect(ledger.list()).toHaveLength(1);
     expect(logged).toHaveBeenCalled();
     logged.mockRestore();
+  });
+});
+
+describe("AiChangeLedger 되돌리기 — 링크와 열린 탭을 지킨다", () => {
+  it("편집을 되돌리면 같은 파일의 내용만 바꾼다", async () => {
+    // 예전에는 파일을 휴지통에 넣고 새로 만들어, 열린 탭이 닫혔다.
+    const fs = makeApp({ "note.md": "before" });
+    const ledger = new AiChangeLedger(fs.app, ".ledger.json");
+    await ledger.run("edit_note", ["note.md"], async () => fs.write("note.md", "after"));
+
+    expect((await ledger.undoLast()).ok).toBe(true);
+
+    expect(fs.text("note.md")).toBe("before");
+    expect(fs.app.vault.modifyBinary).toHaveBeenCalledOnce();
+    expect(fs.app.fileManager.trashFile).not.toHaveBeenCalled();
+    expect(fs.app.vault.createBinary).not.toHaveBeenCalled();
+  });
+
+  it("이동을 되돌리면 이름을 거꾸로 바꿔 다른 노트의 링크도 다시 고친다", async () => {
+    // 예전에는 옮긴 파일을 지우고 옛 경로에 새로 만들어, 옮길 때 고쳐진 링크가 깨졌다.
+    const fs = makeApp({ "a.md": "본문" });
+    const ledger = new AiChangeLedger(fs.app, ".ledger.json");
+    await ledger.run("move_file", ["a.md", "b/a.md"], () =>
+      fs.app.fileManager.renameFile(fs.app.vault.getAbstractFileByPath("a.md"), "b/a.md"));
+    fs.app.fileManager.renameFile.mockClear();
+
+    expect((await ledger.undoLast()).ok).toBe(true);
+
+    expect(fs.app.fileManager.renameFile).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ path: "b/a.md" }), "a.md");
+    expect(fs.text("a.md")).toBe("본문");
+    expect(fs.exists("b/a.md")).toBe(false);
+    expect(fs.app.fileManager.trashFile).not.toHaveBeenCalled();
+    expect(fs.app.vault.createBinary).not.toHaveBeenCalled();
+  });
+
+  it("폴더 이동은 폴더째 한 번에 이름을 되돌린다", async () => {
+    const fs = makeApp({ "old/a.md": "A", "old/sub/b.md": "B" });
+    const ledger = new AiChangeLedger(fs.app, ".ledger.json");
+    await ledger.run("move_file", ["old", "new"], () =>
+      fs.app.fileManager.renameFile(fs.app.vault.getAbstractFileByPath("old"), "new"));
+    fs.app.fileManager.renameFile.mockClear();
+
+    await ledger.undoLast();
+
+    expect(fs.app.fileManager.renameFile).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ path: "new" }), "old");
+    expect(fs.text("old/sub/b.md")).toBe("B");
+    expect(fs.exists("new")).toBe(false);
+  });
+
+  it("작업이 폴더 안에 새로 만든 파일만 치우고 나머지는 건드리지 않는다", async () => {
+    const fs = makeApp({ "f/a.md": "A" });
+    const ledger = new AiChangeLedger(fs.app, ".ledger.json");
+    await ledger.run("triage", ["f"], async () => fs.write("f/new.md", "새 파일"));
+
+    await ledger.undoLast();
+
+    expect(fs.exists("f/new.md")).toBe(false);
+    expect(fs.text("f/a.md")).toBe("A");
+    expect(fs.app.fileManager.trashFile).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ path: "f/new.md" }));
+    expect(fs.app.vault.createBinary).not.toHaveBeenCalled();
+  });
+});
+
+describe("AiChangeLedger 기록 크기 — 되돌릴 때 필요한 내용만 남긴다", () => {
+  it("이름만 바꾼 파일은 내용을 복사해 두지 않는다", async () => {
+    // 예전에는 폴더 하나를 옮겨도 그 안의 모든 파일을 base64 로 두 번(전·후) 저장했다.
+    const fs = makeApp({ "old/a.md": "A", "old/b.md": "B" });
+    const ledger = new AiChangeLedger(fs.app, ".ledger.json");
+    await ledger.run("move_file", ["old", "new"], () =>
+      fs.app.fileManager.renameFile(fs.app.vault.getAbstractFileByPath("old"), "new"));
+
+    expect(JSON.stringify(fs.stored())).not.toContain('"data"');
+  });
+
+  it("폴더 안에서 바뀐 파일의 이전 내용만 남긴다", async () => {
+    const fs = makeApp({ "f/a.md": "A", "f/b.md": "B" });
+    const ledger = new AiChangeLedger(fs.app, ".ledger.json");
+    await ledger.run("edit", ["f"], async () => fs.write("f/a.md", "A2"));
+
+    const [record] = fs.stored();
+    expect(record.before[0].children).toEqual([
+      expect.objectContaining({ path: "f/a.md", data: expect.any(String) }),
+      expect.not.objectContaining({ data: expect.anything() }),
+    ]);
+    expect(JSON.stringify(record.after)).not.toContain('"data"');
+  });
+
+  it("아주 큰 파일 묶음은 되돌리기 기록 없이 작업만 한다", async () => {
+    const fs = makeApp({ "big.bin": "x".repeat(16) });
+    const file = fs.app.vault.getAbstractFileByPath;
+    fs.app.vault.getAbstractFileByPath = (path: string) => {
+      const target = file(path);
+      if (target) Object.assign(target.stat, { size: AI_CHANGE_SNAPSHOT_MAX_BYTES + 1 });
+      return target;
+    };
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const ledger = new AiChangeLedger(fs.app, ".ledger.json");
+
+    const result = await ledger.run("delete_file", ["big.bin"], async () => "done");
+
+    expect(result).toBe("done");
+    expect(ledger.list()).toHaveLength(0);
+    expect(warned).toHaveBeenCalled();
+    warned.mockRestore();
+  });
+
+  it("예전 형식(전후 내용을 모두 담은) 기록도 읽어서 되돌린다", async () => {
+    const fs = makeApp({ "note.md": "after" });
+    const encode = (text: string) => Buffer.from(text).toString("base64");
+    fs.setStored([{
+      id: "old", label: "edit_note", createdAt: 1,
+      before: [{ path: "note.md", kind: "file", data: encode("before") }],
+      after: [{ path: "note.md", kind: "file", data: encode("after") }],
+    }]);
+    const ledger = new AiChangeLedger(fs.app, ".ledger.json");
+    await ledger.load();
+
+    expect((await ledger.undoLast()).ok).toBe(true);
+    expect(fs.text("note.md")).toBe("before");
+  });
+});
+
+describe("AiChangeLedger 충돌 — 막힌 기록은 건너뛸 수 있다", () => {
+  it("마지막 기록을 빼면 그 이전 기록을 되돌릴 수 있다", async () => {
+    // 예전에는 마지막 기록 하나가 충돌하면 그 아래 기록은 영영 되돌릴 수 없었다.
+    const fs = makeApp({ "a.md": "a0", "b.md": "b0" });
+    const ledger = new AiChangeLedger(fs.app, ".ledger.json");
+    await ledger.run("edit a", ["a.md"], async () => fs.write("a.md", "a1"));
+    await ledger.run("edit b", ["b.md"], async () => fs.write("b.md", "b1"));
+    fs.write("b.md", "사용자가 고침");
+    expect(await ledger.undoLast()).toMatchObject({ ok: false, reason: "conflict" });
+
+    expect((await ledger.discardLast())?.label).toBe("edit b");
+    expect(await ledger.undoLast()).toMatchObject({ ok: true, record: expect.objectContaining({ label: "edit a" }) });
+
+    expect(fs.text("a.md")).toBe("a0");
+    expect(fs.text("b.md")).toBe("사용자가 고침");
+    expect(fs.stored()).toEqual([]);
+  });
+});
+
+describe("AiChangeLedger 환경", () => {
+  it("WebCrypto 가 없는 환경에서도 기록하고 되돌린다", async () => {
+    // 해시를 못 구해 스냅샷이 실패하면, 파일을 바꾸는 도구가 전부 실행되지 않는다.
+    vi.stubGlobal("crypto", { randomUUID: () => "id" });
+    try {
+      const fs = makeApp({ "note.md": "before" });
+      const ledger = new AiChangeLedger(fs.app, ".ledger.json");
+      await ledger.run("edit_note", ["note.md"], async () => fs.write("note.md", "after"));
+
+      expect((await ledger.undoLast()).ok).toBe(true);
+      expect(fs.text("note.md")).toBe("before");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

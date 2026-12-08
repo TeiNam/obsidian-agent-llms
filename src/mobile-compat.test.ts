@@ -57,7 +57,7 @@ function runtime(mobile = true, initial: Record<string, unknown> = {}, native: R
     vault: {
       configDir: ".obsidian",
       adapter: { exists: vi.fn(async () => false), read: vi.fn(), write: vi.fn() },
-      on: vi.fn(), getMarkdownFiles: () => [file],
+      on: vi.fn(), offref: vi.fn(), getMarkdownFiles: () => [file],
       getAbstractFileByPath: (path: string) => path === file.path ? file : null,
       read: async () => note, cachedRead: async () => note,
       readBinary: async () => new TextEncoder().encode(note).buffer,
