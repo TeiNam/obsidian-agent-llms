@@ -113,7 +113,9 @@ function runtime(mobile = true, initial: Record<string, unknown> = {}, native: R
     activeDocument: doc,
   });
   const plugin = new module.exports.default();
-  return { plugin, app, nativeLoads, secretStorage, MarkdownView, doc, data: () => data };
+  // 동기화가 data.json 을 바꾼 상황을 흉내 낸다.
+  const setData = (next: Record<string, unknown>) => { data = next as typeof data; };
+  return { plugin, app, nativeLoads, secretStorage, MarkdownView, doc, data: () => data, setData };
 }
 
 describe("모바일 배포 번들", () => {
@@ -191,6 +193,45 @@ describe("모바일 배포 번들", () => {
     expect(plugin.settings.geminiApiKey).toBe("first");
     secretStorage.setSecret("my-gemini", "rotated");
     expect(plugin.settings.geminiApiKey).toBe("rotated");
+  });
+
+  describe("다른 기기·키체인에서 바뀐 설정", () => {
+    it("동기화로 바뀐 설정을 다시 읽어, 다음 저장이 옛 값으로 덮어쓰지 않는다", async () => {
+      const { plugin, data, setData } = runtime(true, { chatModel: "gemini-old" });
+      await plugin.onload();
+      setData({ ...data(), chatModel: "gemini-new", chatFontSize: 20 });
+
+      await plugin.onExternalSettingsChange();
+      await plugin.saveSettings();
+
+      expect(data()).toMatchObject({ chatModel: "gemini-new", chatFontSize: 20 });
+      // 클라이언트도 새 설정으로 요청한다
+      expect(plugin.aiClient.settings.chatModel).toBe("gemini-new");
+    });
+
+    it("다른 기기에서 백엔드를 바꾸면 그 백엔드의 클라이언트로 바꾼다", async () => {
+      const { plugin, data, setData } = runtime(true);
+      await plugin.onload();
+      const previous = plugin.aiClient;
+      setData({ ...data(), aiBackend: "openai" });
+
+      await plugin.onExternalSettingsChange();
+
+      expect(plugin.aiClient).not.toBe(previous);
+      expect(plugin.indexer.client).toBe(plugin.aiClient);
+    });
+
+    it("키체인에서 Bedrock 키를 바꾸면 클라이언트에 새 키를 알린다", async () => {
+      const { plugin, secretStorage } = runtime(true, { aiBackend: "bedrock", bedrockApiKeySecret: "my-bedrock" });
+      secretStorage.setSecret("my-bedrock", "first");
+      await plugin.onload();
+      const updateSettings = vi.spyOn(plugin.aiClient, "updateSettings");
+
+      secretStorage.setSecret("my-bedrock", "rotated");
+
+      // Bedrock 클라이언트는 만들 때 받은 토큰을 계속 쓴다. 알리지 않으면 다시 켤 때까지 옛 키로 요청한다.
+      expect(updateSettings).toHaveBeenCalledWith(expect.objectContaining({ bedrockApiKey: "rotated" }));
+    });
   });
 
   describe("예전 저장소의 키 옮기기", () => {

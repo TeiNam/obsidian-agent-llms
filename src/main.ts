@@ -276,6 +276,8 @@ export default class GeminiAssistantPlugin extends Plugin {
     await this.migrateSettingsFiles();
 
     await this.loadSettings();
+    // 로드 시점 스코프를 기준선으로 기록한다(첫 저장에서 불필요한 캐시 무효화 방지).
+    this.lastAccountScope = this.accountScopeKey();
     // 키체인에서 비밀을 고치거나 지우면 다시 읽는다. "changed"는 타입 선언에 없지만
     // Obsidian의 키체인 설정 탭이 쓰는 이벤트다. 오지 않아도 로드·비밀 선택 때는 다시 읽는다.
     this.registerEvent(
@@ -2008,9 +2010,20 @@ export default class GeminiAssistantPlugin extends Plugin {
     // 정규화 입력은 사용자 저장 원본(loaded?.secondBrain)을 직접 사용한다.
     // 누락/부분/이상 값은 normalize가 기본값으로 채워 비파괴 마이그레이션을 보장한다.
     this.settings.secondBrain = normalizeSecondBrainSettings(loaded?.secondBrain);
+  }
 
-    // 로드 시점 스코프를 기준선으로 기록한다(첫 저장에서 불필요한 캐시 무효화 방지).
-    this.lastAccountScope = this.accountScopeKey();
+  /**
+   * 동기화로 data.json 이 바뀌었다(다른 기기에서 설정을 바꿨다).
+   * 다시 읽지 않으면 이 기기가 다음에 저장할 때 메모리의 옛 설정으로 덮어써,
+   * 다른 기기의 변경이 이유 없이 되돌아간다.
+   */
+  async onExternalSettingsChange(): Promise<void> {
+    const backend = this.settings.aiBackend;
+    await this.loadSettings();
+    const isBackendChanged = this.settings.aiBackend !== backend;
+    if (isBackendChanged) this.recreateAiClient();
+    this.applySettings();
+    if (isBackendChanged) this.refreshBranding();
   }
 
   /** data.json에 그대로 남겨 둘 예전 키 값 (이 기기에서 풀 수 없는 암호문, 옮기지 못한 값). */
@@ -2022,15 +2035,22 @@ export default class GeminiAssistantPlugin extends Plugin {
   }
 
   /**
-   * 비밀 저장소의 현재 값으로 API 키를 다시 채운다.
-   * 클라이언트는 같은 설정 객체를 보므로 다음 요청부터 바로 쓴다.
+   * 비밀 저장소의 현재 값으로 API 키를 다시 채우고 클라이언트에 알린다.
+   * Bedrock 클라이언트는 만들 때 받은 토큰을 계속 쓰므로, 알리지 않으면 플러그인을
+   * 다시 켤 때까지 옛 키로 요청한다.
    */
   refreshApiKeys(): void {
     Object.assign(this.settings, resolveSecrets(this.settings, this.app.secretStorage));
+    this.aiClient?.updateSettings(this.settings);
   }
 
   async saveSettings(): Promise<void> {
     await this.persistSettings();
+    this.applySettings();
+  }
+
+  /** 메모리의 설정을 클라이언트·채팅 화면·색인기에 반영한다. */
+  private applySettings(): void {
     this.aiClient?.updateSettings(this.settings);
 
     this.syncAccountScope();
