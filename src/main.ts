@@ -101,7 +101,7 @@ export default class GeminiAssistantPlugin extends Plugin {
   private indexStore: IndexStore | null = null;
   // 마지막으로 관측한 계정 스코프(백엔드·인증·리전). 변경 시 모델 캐시를 비운다.
   private lastAccountScope = "";
-  /** 0.9.0 이전에서 올라왔다. 시작할 때 기능 정리 공지를 한 번 띄운다. */
+  /** 1.0.0 이전에서 올라왔다. 시작할 때 기능 정리 공지를 한 번 띄운다. */
   private isUpdateNoticePending = false;
 
   async onload(): Promise<void> {

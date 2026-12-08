@@ -67,7 +67,7 @@ describe("enableToolConfirmationOnce: 노트를 바꾸는 도구의 실행 확�
 });
 
 describe("isUpgradeFromLegacySettings: 기능 정리 공지를 띄울 사용자", () => {
-  it("버전 표시가 없는 저장된 설정은 0.9.0 이전에서 올라온 것이다", () => {
+  it("버전 표시가 없는 저장된 설정은 1.0.0 이전에서 올라온 것이다", () => {
     expect(isUpgradeFromLegacySettings({ language: "ko" })).toBe(true);
   });
 

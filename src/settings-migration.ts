@@ -5,7 +5,7 @@ import { SETTINGS_VERSION } from "./types";
 
 /**
  * 기능과 함께 없앤 설정 키.
- * 0.9.0: To-Do·아카이브·플래너 기능을 뺐고, 읽는 곳이 없던 webClipModel 을 지웠다.
+ * 1.0.0: To-Do·아카이브·플래너 기능을 뺐고, 읽는 곳이 없던 webClipModel 을 지웠다.
  */
 const REMOVED_SETTING_KEYS: readonly string[] = [
   "todoFolder",
@@ -36,7 +36,7 @@ export interface ToolConfirmationMigration {
 }
 
 /**
- * 버전 표시가 없는(0.9.0 이전) 설정이면 도구 실행 확인을 켠다.
+ * 버전 표시가 없는(1.0.0 이전) 설정이면 도구 실행 확인을 켠다.
  *
  * 예전 기본값 false 가 data.json 에 그대로 저장돼 있어, 사용자가 끈 것과 구별할 수 없다.
  * 그래서 한 번만 켜고 버전을 남긴다. 그 뒤에 사용자가 다시 끄면 그대로 둔다.
@@ -52,7 +52,7 @@ export function enableToolConfirmationOnce(loaded: Record<string, unknown>): Too
 }
 
 /**
- * 0.9.0 이전 버전에서 올라온 사용자인지. 저장된 설정이 있는데 버전 표시가 없으면 그렇다.
+ * 1.0.0 이전 버전에서 올라온 사용자인지. 저장된 설정이 있는데 버전 표시가 없으면 그렇다.
  * 처음 설치한 사용자(저장된 설정 없음)는 없앤 기능을 써 본 적이 없으므로 제외한다.
  */
 export function isUpgradeFromLegacySettings(loaded: Record<string, unknown> | null): boolean {

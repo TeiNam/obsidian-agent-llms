@@ -1,4 +1,4 @@
-// 업데이트 안내 — 0.9.0 이전 버전에서 올라온 사용자에게 한 번만 띄운다(settings-migration.ts).
+// 업데이트 안내 — 1.0.0 이전 버전에서 올라온 사용자에게 한 번만 띄운다(settings-migration.ts).
 // 뺀 기능과 함께 새 기능·바뀐 점·고친 점의 요점을 보이고, 전체 내역은 CHANGELOG 로 잇는다.
 
 import { Modal, type App } from "obsidian";

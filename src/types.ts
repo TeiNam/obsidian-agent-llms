@@ -284,7 +284,7 @@ export function filterStaleCredentials(
 
 /**
  * 저장된 설정(data.json)의 버전. 값만으로는 구별할 수 없는 1회 마이그레이션을 표시한다.
- * 1: 0.9.0 — 노트를 바꾸는 도구와 MCP 도구의 실행 확인을 기본으로 켰다.
+ * 1: 1.0.0 — 노트를 바꾸는 도구와 MCP 도구의 실행 확인을 기본으로 켰다.
  */
 export const SETTINGS_VERSION = 1;
 

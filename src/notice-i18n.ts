@@ -19,9 +19,9 @@ export const NOTICE_I18N = {
   en: {
     toolConfirmEnabled:
       "For safety, the assistant now asks before it creates, edits, deletes, or moves notes, or runs an MCP tool. You can turn this off in settings.",
-    // ---- 업데이트 안내(0.9.0 이전에서 올라온 사용자에게 한 번). 항목은 쓴 순서대로 보인다 ----
+    // ---- 업데이트 안내(1.0.0 이전에서 올라온 사용자에게 한 번). 항목은 쓴 순서대로 보인다 ----
     updateNotice: {
-      title: "Agent LLMs 0.9.0 update",
+      title: "Agent LLMs 1.0.0 update",
       intro: "To focus on AI chat and the LLM wiki (knowledge base), this version removes some features and improves the rest.",
       removed: {
         heading: "Removed",
@@ -264,9 +264,9 @@ export const NOTICE_I18N = {
   ko: {
     toolConfirmEnabled:
       "안전을 위해 이제 AI 가 노트를 만들거나 고치거나 지우거나 옮기기 전, 그리고 MCP 도구를 실행하기 전에 묻습니다. 설정에서 끌 수 있습니다.",
-    // ---- 업데이트 안내(0.9.0 이전에서 올라온 사용자에게 한 번). 항목은 쓴 순서대로 보인다 ----
+    // ---- 업데이트 안내(1.0.0 이전에서 올라온 사용자에게 한 번). 항목은 쓴 순서대로 보인다 ----
     updateNotice: {
-      title: "Agent LLMs 0.9.0 업데이트",
+      title: "Agent LLMs 1.0.0 업데이트",
       intro: "AI 채팅과 LLM 위키(지식 베이스)에 집중하려고 일부 기능을 빼고, 나머지를 고치고 다듬었습니다.",
       removed: {
         heading: "뺀 기능",
@@ -506,9 +506,9 @@ export const NOTICE_I18N = {
   ja: {
     toolConfirmEnabled:
       "安全のため、AIがノートを作成・編集・削除・移動する前と、MCPツールを実行する前に確認するようにしました。設定でオフにできます。",
-    // ---- アップデートのお知らせ(0.9.0 より前からの更新時に一度だけ)。項目は書いた順に表示される ----
+    // ---- アップデートのお知らせ(1.0.0 より前からの更新時に一度だけ)。項目は書いた順に表示される ----
     updateNotice: {
-      title: "Agent LLMs 0.9.0 アップデート",
+      title: "Agent LLMs 1.0.0 アップデート",
       intro: "AIチャットとLLM Wiki(ナレッジベース)に集中するため、一部の機能を削除し、ほかの機能を修正・改善しました。",
       removed: {
         heading: "削除した機能",
