@@ -96,15 +96,22 @@ function pickMatchedChunk(
  *
  */
 function countTerm(text: string, term: string): number {
-  if (term === "") return 0;
+  return termCounter(term)(text);
+}
+
+/** 한 질의어의 셈 함수. 정규식을 한 번만 만들어 여러 노트에 쓴다(countTerm과 같은 규칙). */
+function termCounter(term: string): (text: string) => number {
+  if (term === "") return () => 0;
 
   const boundary = boundaryPattern(term);
-  if (boundary !== null) {
-    const matches = text.match(boundary);
-    return matches === null ? 0 : matches.length;
-  }
+  // match는 전역 정규식의 lastIndex를 0에서 시작하므로 같은 객체를 다시 써도 된다.
+  if (boundary !== null) return (text) => text.match(boundary)?.length ?? 0;
 
-  return text.split(term).length - 1;
+  return (text) => {
+    let count = 0;
+    for (let at = text.indexOf(term); at >= 0; at = text.indexOf(term, at + term.length)) count++;
+    return count;
+  };
 }
 
 /**
@@ -140,23 +147,68 @@ function splitQueryTerms(query: string): string[] {
   return [...new Set(query.toLowerCase().split(/\s+/).filter(Boolean))];
 }
 
-/** 현재 후보 집합에서 BM25 문서빈도 가중치(IDF)를 계산한다. */
-function inverseDocumentFrequency(
+/** BM25 포화 계수와 길이 보정 계수(표준값). */
+const BM25_K1 = 1.2;
+const BM25_B = 0.75;
+
+/**
+ * 후보마다 질의어 빈도를 **한 번만** 세어 IDF 가중치와 BM25 점수를 낸다.
+ *
+ * 예전에는 IDF를 구할 때 한 번, 점수를 낼 때 또 한 번, 하이브리드 검색이 IDF를 다시 구할 때
+ * 또 한 번 모든 노트의 전체 본문을 훑었다. 1만 노트에서는 검색마다 화면이 멈춘다.
+ *
+ * @returns 질의어별 IDF 가중치와, 점수가 0보다 큰 후보(점수 내림차순, 동점 시 경로 오름차순)
+ */
+function rankLexical(
   terms: readonly string[],
   candidates: ReadonlyMap<string, VaultIndexEntry>
-): Map<string, number> {
-  const total = candidates.size;
-  const out = new Map<string, number>();
-  for (const term of terms) {
-    let documents = 0;
-    for (const entry of candidates.values()) {
-      const text = entry.searchText || `${entry.title}\n${entry.excerpt}`.toLowerCase();
-      if (countTerm(text, term) > 0) documents++;
-    }
-    // 표준 BM25 IDF. 모든 문서에 있는 단어는 낮고, 드문 단어는 높다.
-    out.set(term, Math.log(1 + (total - documents + 0.5) / (documents + 0.5)));
+): { weights: Map<string, number>; scored: Array<{ entry: VaultIndexEntry; score: number }> } {
+  const counters = terms.map(termCounter);
+  const documents = terms.map(() => 0);
+  const rows: Array<{ entry: VaultIndexEntry; length: number; frequencies: number[] }> = [];
+  let totalLength = 0;
+  for (const entry of candidates.values()) {
+    const text = entry.searchText || `${entry.title}\n${entry.excerpt}`.toLowerCase();
+    const frequencies = counters.map((count) => count(text));
+    frequencies.forEach((frequency, i) => {
+      if (frequency > 0) documents[i]++;
+    });
+    const length = Math.max(1, text.length);
+    totalLength += length;
+    rows.push({ entry, length, frequencies });
   }
-  return out;
+
+  const total = candidates.size;
+  // 표준 BM25 IDF. 모든 문서에 있는 단어는 낮고, 드문 단어는 높다.
+  const weights = new Map(
+    terms.map((term, i) => [term, Math.log(1 + (total - documents[i] + 0.5) / (documents[i] + 0.5))])
+  );
+  const averageLength = totalLength / Math.max(1, total);
+
+  const scored: Array<{ entry: VaultIndexEntry; score: number }> = [];
+  for (const { entry, length, frequencies } of rows) {
+    const lengthNorm = 1 - BM25_B + BM25_B * (length / averageLength);
+    const title = entry.title.toLowerCase();
+    let score = 0;
+    terms.forEach((term, i) => {
+      const weight = weights.get(term) ?? 0;
+      // 제목 매치는 BM25 본문 점수와 별도로 강하게 보상한다.
+      if (counters[i](title) > 0) score += 3 * weight;
+      const frequency = frequencies[i];
+      if (frequency > 0) {
+        // BM25 포화식: 같은 흔한 단어를 반복해도 점수가 선형으로 커지지 않는다.
+        score += weight * (frequency * (BM25_K1 + 1)) / (frequency + BM25_K1 * lengthNorm);
+      }
+    });
+    if (score > 0) scored.push({ entry, score });
+  }
+
+  // 점수 내림차순, 동점 시 경로 오름차순
+  scored.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    return a.entry.path < b.entry.path ? -1 : a.entry.path > b.entry.path ? 1 : 0;
+  });
+  return { weights, scored };
 }
 
 /**
@@ -998,7 +1050,7 @@ export class VaultIndexer {
     // 4) 임베딩이 인덱스에 하나도 없으면 키워드 검색으로 폴백 (Req 4.6)
     //    임베딩 구성 변경으로 벡터를 폐기한 경우도 이 경로를 타므로 stale 표시를 함께 전달한다.
     if (!this.useEmbeddings || !this.hasEmbeddings(candidates.values())) {
-      const items = this.keywordSearch(query, limit, candidates);
+      const { items } = this.keywordSearch(query, limit, candidates);
       return {
         items,
         usedKeywordFallback: true,
@@ -1020,7 +1072,7 @@ export class VaultIndexer {
     //      비교 가능한 노트가 하나도 없으면 벡터 검색 결과가 무의미하므로 키워드 검색으로
     //      폴백하고, 사용자에게 재인덱싱이 필요함을 알린다.
     if (diag.comparableCount === 0 && diag.dimensionMismatchCount > 0) {
-      const items = this.keywordSearch(query, limit, candidates);
+      const { items } = this.keywordSearch(query, limit, candidates);
       return { items, usedKeywordFallback: true, staleEmbeddings: true, ...filterInfo };
     }
     // 일부만 불일치하는 경우(재인덱싱 진행 중 등)는 비교 가능한 후보로 검색을 계속하되
@@ -1055,7 +1107,7 @@ export class VaultIndexer {
     //      하게 되고, Second Brain 기능들(synthesize/reconcile/challenge/connect)이
     //      조용히 no-op이 된다. 임베딩 점수가 낮아도 키워드로는 찾을 수 있는 경우가 많다.
     if (combined.length === 0) {
-      const items = this.keywordSearch(query, limit, candidates);
+      const { items } = this.keywordSearch(query, limit, candidates);
       return {
         items,
         usedKeywordFallback: true,
@@ -1073,14 +1125,12 @@ export class VaultIndexer {
     //    과거에는 어휘 검색을 "임베딩이 아예 없을 때"의 폴백으로만 썼다. 즉 dense가
     //    아무것도 못 찾을 때만 쓰고, dense가 엉뚱한 것을 찾을 때는 쓰지 않았다.
     //    점수를 더하지 않고 순위만 섞는 이유는 rank-fusion.ts 주석에 있다.
-    const lexical = this.keywordSearch(
-      query,
-      Math.max(LEXICAL_POOL_SIZE, limit),
-      candidates
-    );
-    // 어휘로만 잡힌 결과의 적중 청크를 찾을 때 쓴다. keywordSearch와 같은 분리 규칙이다.
-    const lexicalTerms = splitQueryTerms(query);
-    const lexicalWeights = inverseDocumentFrequency(lexicalTerms, candidates);
+    // 어휘로만 잡힌 결과의 적중 청크를 찾을 때 같은 질의어와 가중치를 쓴다.
+    const {
+      items: lexical,
+      terms: lexicalTerms,
+      weights: lexicalWeights,
+    } = this.keywordSearch(query, Math.max(LEXICAL_POOL_SIZE, limit), candidates);
     const fused = fuseRanks([
       { name: "dense", paths: combined.map((r) => r.path) },
       { name: "lexical", paths: lexical.map((r) => r.path), weight: LEXICAL_FUSION_WEIGHT },
@@ -1202,59 +1252,22 @@ export class VaultIndexer {
     return best;
   }
 
-  // 키워드 검색 (임베딩이 0개일 때 폴백, Req 4.6)
+  // 키워드 검색 (임베딩이 0개일 때 폴백, Req 4.6, 하이브리드의 어휘 쪽)
   // 결과는 GraphRagSearchItem 형태로 반환하며, 모든 항목을 시드(hop 0)로 표시한다.
   // combinedScore는 최고 점수를 1.0으로 하는 상대 정규화 값으로 산출한다(0.0~1.0 보장, Req 7.2).
+  // 하이브리드 경로가 적중 청크를 찾을 때 쓸 질의어와 IDF 가중치도 함께 돌려준다.
   private keywordSearch(
     query: string,
     limit: number,
-    candidates: Map<string, VaultIndexEntry> = this.index
-  ): GraphRagSearchItem[] {
+    candidates: Map<string, VaultIndexEntry>
+  ): { items: GraphRagSearchItem[]; terms: string[]; weights: Map<string, number> } {
     const terms = splitQueryTerms(query);
-    const weights = inverseDocumentFrequency(terms, candidates);
-    const texts = new Map<string, string>();
-    let totalLength = 0;
-    for (const entry of candidates.values()) {
-      const text = entry.searchText || `${entry.title}\n${entry.excerpt}`.toLowerCase();
-      texts.set(entry.path, text);
-      totalLength += Math.max(1, text.length);
-    }
-    const averageLength = totalLength / Math.max(1, candidates.size);
-    const k1 = 1.2;
-    const b = 0.75;
-    const scored: Array<{ entry: VaultIndexEntry; score: number }> = [];
-
-    for (const entry of candidates.values()) {
-      const text = texts.get(entry.path) ?? "";
-      const lengthNorm = 1 - b + b * (Math.max(1, text.length) / averageLength);
-      let score = 0;
-
-      for (const term of terms) {
-        const weight = weights.get(term) ?? 0;
-        // 제목 매치는 BM25 본문 점수와 별도로 강하게 보상한다.
-        if (countTerm(entry.title.toLowerCase(), term) > 0) score += 3 * weight;
-        const frequency = countTerm(text, term);
-        if (frequency > 0) {
-          // BM25 포화식: 같은 흔한 단어를 반복해도 점수가 선형으로 커지지 않는다.
-          score += weight * (frequency * (k1 + 1)) / (frequency + k1 * lengthNorm);
-        }
-      }
-
-      if (score > 0) {
-        scored.push({ entry, score });
-      }
-    }
-
-    // 점수 내림차순, 동점 시 경로 오름차순
-    scored.sort((a, b) => {
-      if (b.score !== a.score) return b.score - a.score;
-      return a.entry.path < b.entry.path ? -1 : a.entry.path > b.entry.path ? 1 : 0;
-    });
+    const { weights, scored } = rankLexical(terms, candidates);
 
     // 0.0~1.0 정규화 기준값 (최고 점수)
     const maxScore = scored.length > 0 ? scored[0].score : 0;
 
-    return scored.slice(0, limit).map(({ entry, score }) => {
+    const items = scored.slice(0, limit).map(({ entry, score }) => {
       // 어휘가 맞힌 청크를 찾아 적중 본문·헤딩으로 싣는다. excerpt(앞 500자)만 주면
       // Second Brain 경로들이 정확 문자열을 못 보고 도입부로 답한다.
       const hit = bestLexicalChunk(entry, terms, weights);
@@ -1271,6 +1284,7 @@ export class VaultIndexer {
         ...matchedFields(hit),
       };
     });
+    return { items, terms, weights };
   }
 
   /**

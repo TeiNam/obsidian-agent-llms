@@ -517,6 +517,38 @@ describe("VaultIndexer 어휘 점수 — 단어 경계", () => {
     expect(result.items.map((i) => i.path)).toEqual(["code.md"]);
   });
 
+  it("어휘 점수(BM25·IDF·제목 가산)는 바뀌지 않는다", async () => {
+    // 셈을 줄이는 최적화가 순위나 점수를 바꾸면 안 된다. 값은 최적화 전 코드로 기록했다.
+    const indexer = new VaultIndexer(makeApp(makeTFile("note.md")), makeClient());
+    indexer.deserialize(
+      makePayload([
+        { path: "alpha.md", body: "alpha beta 사과 사과" },
+        { path: "beta.md", body: "beta beta gamma alphabet" },
+        { path: "사과.md", body: "사과나무 아래에서 alpha" },
+        { path: "none.md", body: "nothing here" },
+      ])
+    );
+
+    const result = await indexer.search("alpha 사과 beta");
+
+    expect(result.items.map((i) => [i.path, Number(i.combinedScore.toFixed(6))])).toMatchInlineSnapshot(`
+      [
+        [
+          "alpha.md",
+          1,
+        ],
+        [
+          "사과.md",
+          0.791511,
+        ],
+        [
+          "beta.md",
+          0.657212,
+        ],
+      ]
+    `);
+  });
+
   it("흔한 단어 반복보다 드문 질의어가 함께 있는 노트를 우선한다", async () => {
     const indexer = new VaultIndexer(makeApp(makeTFile("note.md")), makeClient());
     indexer.deserialize(
