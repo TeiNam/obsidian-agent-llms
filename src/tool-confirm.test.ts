@@ -50,6 +50,13 @@ describe("DESTRUCTIVE_TOOLS 상수", () => {
     expect(tracked.filter((name) => !DESTRUCTIVE_TOOLS.includes(name))).toEqual([]);
   });
 
+  it("종합 노트의 실행 취소 기록 범위는 실제로 만드는 경로와 같다", () => {
+    // 범위가 다르면 되돌리기가 만든 노트를 모른다.
+    const executor = new ToolExecutor({} as any, {} as any, () => "templates", () => ({ wikiFolder: "wiki" }) as any);
+
+    expect(executor["changePathsForTool"]("synthesize_topic", { topic: "CI/CD" })).toEqual(["wiki/CI-CD.md"]);
+  });
+
   it("볼트에 쓰기를 수행하는 Second Brain 도구가 모두 포함되어 있다", () => {
     // 이 도구들이 빠져 있으면 확인 설정을 켜도 LLM이 노트를 확인 없이 생성·수정한다.
     for (const tool of ["create_wiki_note", "update_index", "synthesize_topic", "architect"]) {

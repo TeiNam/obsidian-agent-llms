@@ -28,6 +28,7 @@ import { processIfChanged } from "./vault-write";
 import { ensureWikiFolders } from "./wiki-structure";
 // 볼트 경로 탈출 방지 가드 (normalizePath는 ".." 를 해석하지 않는다)
 import { ensureWithinFolder } from "./vault-path-guard";
+import { sanitizeTitleForFilename } from "../conversation-harvest";
 import { toolI18n } from "../tool-result-i18n";
 import {
   buildSynthesisDiff,
@@ -101,6 +102,16 @@ export function buildSynthesisPrompt(topic: string, hits: SearchHit[]): string {
  * @param ctx Second Brain 실행 컨텍스트
  * @param topic 종합 대상 주제
  */
+/**
+ * 주제의 종합 노트 경로. 도구의 실행 취소 기록 범위도 이 경로를 쓴다.
+ *
+ * 주제는 사람이 쓴 글이라 `CI/CD`처럼 경로 구분자나 OS 금지 문자가 들어간다. 그대로 쓰면
+ * 없는 하위 폴더를 가리켜, LLM 호출을 마친 뒤 노트 만들기가 실패한다.
+ */
+export function synthesisNotePath(wikiFolder: string, topic: string): string {
+  return normalizePath(`${normalizePath(wikiFolder)}/${sanitizeTitleForFilename(topic.trim())}.md`);
+}
+
 export async function runSynthesize(ctx: SecondBrainContext, topic: string): Promise<string> {
   const trimmedTopic = topic.trim();
   if (trimmedTopic === "") {
@@ -108,8 +119,7 @@ export async function runSynthesize(ctx: SecondBrainContext, topic: string): Pro
   }
 
   const wikiFolder = normalizePath(ctx.wikiFolder);
-  const fileName = `${trimmedTopic}.md`;
-  const notePath = normalizePath(`${wikiFolder}/${fileName}`);
+  const notePath = synthesisNotePath(wikiFolder, trimmedTopic);
 
   // 경로 검증을 LLM 호출보다 먼저 끝낸다.
   const guard = ensureWithinFolder(notePath, wikiFolder);

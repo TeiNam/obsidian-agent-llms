@@ -15,7 +15,7 @@ import {
   collectCatalogEntries,
 } from "./second-brain/wiki-structure";
 // Second Brain Layer — 종합(synthesize) 실행 래퍼 + 실행 컨텍스트 타입
-import { runSynthesize } from "./second-brain/synthesize";
+import { runSynthesize, synthesisNotePath } from "./second-brain/synthesize";
 // Second Brain Layer — 모순해결(reconcile) 실행 래퍼 (비파괴)
 import { runReconcile } from "./second-brain/reconcile";
 // Second Brain Layer — 코드베이스 아키텍트(architect) 실행 래퍼
@@ -537,7 +537,7 @@ export class ToolExecutor {
         const wikiFolder = this.getSecondBrain?.()?.wikiFolder;
         const topic = path("topic").trim();
         if (!wikiFolder || topic === "") return [];
-        const notePath = normalizePath(`${wikiFolder}/${topic}.md`);
+        const notePath = synthesisNotePath(wikiFolder, topic);
         return ensureWithinFolder(notePath, normalizePath(wikiFolder)).ok ? [notePath] : [];
       }
       case "create_wiki_note": {
