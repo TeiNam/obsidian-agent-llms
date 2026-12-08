@@ -102,7 +102,7 @@ function runtime(mobile = true, initial: Record<string, unknown> = {}, native: R
   };
   runInNewContext(bundle, {
     module, exports: module.exports, require, console,
-    TextEncoder, TextDecoder, AbortController, URL, URLSearchParams, Uint8Array, setTimeout, clearTimeout,
+    TextEncoder, TextDecoder, AbortController, URL, URLSearchParams, Uint8Array, setTimeout, clearTimeout, queueMicrotask,
     TransformStream, ReadableStream, WritableStream, Blob, Request, Response, Headers,
     // Buffer는 PC(Electron)에만 있는 전역이다.
     ...(mobile ? {} : { Buffer }),
@@ -383,6 +383,33 @@ describe("모바일 배포 번들", () => {
     expect(view.messages.at(-1)).toMatchObject({ role: "assistant", content: "받던 답" });
     expect(persistHistory).toHaveBeenCalledTimes(1);
     expect(view.abortController).toBeNull();
+  });
+
+  it("응답이 실패해도 보낸 질문은 대화 기록에 남는다", async () => {
+    // 예전에는 응답이 끝나야(completeResponse) 기록을 저장해, 오류가 나면 질문까지 사라졌다.
+    const { plugin } = runtime();
+    await plugin.onload();
+    const view = plugin.registerView.mock.calls[0][1]({});
+    plugin.aiClient.converse = vi.fn(async () => { throw new Error("API error 503"); });
+    const saveChatHistory = vi.spyOn(plugin, "saveChatHistory");
+    Object.assign(view, {
+      inputEl: { value: "실패할 질문", setCssStyles: vi.fn() }, messagesEl: element(),
+      setGenerating: vi.fn(), addAssistantLabel: vi.fn(), scrollToBottom: vi.fn(), updateContextRing: vi.fn(),
+    });
+
+    await view.handleSend();
+
+    expect(saveChatHistory).toHaveBeenCalledWith([expect.objectContaining({ role: "user", content: "실패할 질문" })]);
+  });
+
+  it("대화 저장을 끄면 세션 파일에도 대화를 쓰지 않는다", async () => {
+    const { plugin, app } = runtime(true, { persistChat: false });
+    await plugin.onload();
+
+    await plugin.saveCurrentAsSession([{ role: "user", content: "남기면 안 되는 대화", timestamp: 1 }]);
+
+    const written = app.vault.adapter.write.mock.calls.map(([path]: any[]) => path);
+    expect(written.filter((path: string) => path.includes("sessions"))).toEqual([]);
   });
 
   it("재생성도 첨부한 노트를 함께 보낸다", async () => {

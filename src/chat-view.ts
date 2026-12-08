@@ -463,6 +463,8 @@ export class ChatView extends ItemView {
     const userMsg: ChatMessage = { role: "user", content: text, timestamp: Date.now() };
     this.messages.push(userMsg);
     this.renderUserMessage(userMsg);
+    // 질문은 보낸 즉시 저장한다. 응답이 끝날 때만 저장하면 오류가 났을 때 질문까지 사라진다.
+    this.persistHistory();
 
     // AI 응답 생성 (첨부 노트 컨텍스트는 API 호출용 복사본에만 붙는다)
     await this.generateResponse();

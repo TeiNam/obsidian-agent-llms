@@ -40,6 +40,7 @@ import {
 } from "./safe-storage";
 import { importLegacySecrets, resolveSecrets } from "./secrets";
 import { createAiClient } from "./ai-client-factory";
+import { upsertSession } from "./chat-sessions";
 import { dropRemovedSettings, enableToolConfirmationOnce } from "./settings-migration";
 import { planMigrations, isPluginFolderTask } from "./migration";
 import {
@@ -2558,27 +2559,12 @@ export default class GeminiAssistantPlugin extends Plugin {
     }
   }
 
-  // 현재 대화를 세션으로 저장
+  /** 현재 대화를 세션으로 저장한다. 다시 연 대화는 새로 만들지 않고 그 세션을 덮어쓴다. */
   async saveCurrentAsSession(messages: ChatMessage[]): Promise<void> {
-    if (messages.length === 0) return;
+    // 대화 저장을 끈 사용자의 대화는 세션 파일에도 남기지 않는다.
+    if (!this.settings.persistChat || messages.length === 0) return;
     const sessions = await this.loadSessions();
-    // 첫 번째 사용자 메시지에서 제목 추출
-    const firstUserMsg = messages.find(m => m.role === "user");
-    const title = firstUserMsg
-      ? firstUserMsg.content.slice(0, 50) + (firstUserMsg.content.length > 50 ? "..." : "")
-      : "Untitled";
-    const now = Date.now();
-    const session: ChatSession = {
-      id: `session-${now}`,
-      title,
-      createdAt: messages[0]?.timestamp || now,
-      updatedAt: now,
-      messages,
-    };
-    sessions.unshift(session);
-    // 최대 50개 세션 유지
-    if (sessions.length > 50) sessions.length = 50;
-    await this.saveSessions(sessions);
+    await this.saveSessions(upsertSession(sessions, messages, Date.now()));
   }
 
   // 모든 세션 삭제
