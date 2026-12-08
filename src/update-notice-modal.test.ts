@@ -14,6 +14,7 @@ function fakeElement(tag = "div", options: Record<string, unknown> = {}): any {
     return child;
   };
   el.createDiv = (childOptions?: Record<string, unknown>) => create("div", childOptions);
+  el.createSpan = (childOptions?: Record<string, unknown>) => create("span", childOptions);
   el.createEl = (childTag: string, childOptions?: Record<string, unknown>) => create(childTag, childOptions);
   el.addEventListener = (type: string, listener: () => void) => {
     listeners[type] = listener;
