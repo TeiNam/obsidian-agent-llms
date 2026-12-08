@@ -268,6 +268,20 @@ describe("모바일 배포 번들", () => {
       expect(data().geminiApiKey).toBe("");
     });
 
+    it("data.json 저장이 실패하면 다음 실행에서 예전 키를 다시 옮긴다", async () => {
+      // 옮긴 비밀의 이름은 data.json 에만 남는다. 저장 전에 완료 표시를 남기면 다음 실행이
+      // 예전 저장소를 다시 읽지 않아, 키가 비밀 저장소에 있어도 설정에서는 빈 칸이 된다.
+      const { plugin, data, secretStorage } = runtime(true);
+      secretStorage.setSecret("agent-llms-credentials", JSON.stringify({ geminiApiKey: "old-key" }));
+      const saveData = plugin.saveData;
+      plugin.saveData = vi.fn().mockRejectedValueOnce(new Error("disk full")).mockImplementation(saveData);
+      await expect(plugin.loadSettings()).rejects.toThrow("disk full");
+
+      await plugin.loadSettings();
+      expect(plugin.settings.geminiApiKey).toBe("old-key");
+      expect(data().geminiApiKeySecret).toBe("agent-llms-gemini-key");
+    });
+
     it("PC의 예전 암호화 파일을 풀어 비밀로 옮기고 파일은 건드리지 않는다", async () => {
       const store = legacyPcStore({ openaiApiKey: encrypted("o-key"), bedrockApiKey: encrypted("b-key") });
       const { plugin, data, secretStorage } = runtime(false, {}, store.native);

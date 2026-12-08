@@ -406,6 +406,7 @@ export default class GeminiAssistantPlugin extends Plugin {
     // 이 기기에서 풀 수 없는 암호문(다른 PC의 키체인)은 키로 쓰지 않고, 그 PC가 옮길 수 있게 남긴다.
     this.preservedKeys = {};
     const dataKeys: Record<string, string> = {};
+    let isLegacyImportDone = false;
     const decrypted = decryptSettings(raw) as Record<string, unknown>;
     for (const field of SENSITIVE_FIELDS) {
       const value = decrypted[field];
@@ -417,7 +418,7 @@ export default class GeminiAssistantPlugin extends Plugin {
       const assigned = importLegacySecrets(raw, { ...legacyKeys, ...dataKeys }, this.app.secretStorage);
       Object.assign(raw, assigned);
       needsSave ||= Object.keys(assigned).length > 0 || Object.keys(dataKeys).length > 0;
-      if (!hasLockedLocalKeys) this.app.saveLocalStorage(LEGACY_KEYS_IMPORTED, "1");
+      isLegacyImportDone = !hasLockedLocalKeys;
     } catch (error) {
       // 옮기지 못한 키는 예전 자리에 그대로 두고, 다음 실행에서 다시 시도한다.
       console.error("API 키를 비밀 저장소로 옮기지 못했습니다:", error);
@@ -428,6 +429,9 @@ export default class GeminiAssistantPlugin extends Plugin {
     }
     this.settings = { ...raw, ...resolveSecrets(raw, this.app.secretStorage) };
     if (needsSave) await this.persistSettings();
+    // 옮긴 비밀의 이름은 data.json 에만 남는다. 저장이 끝난 뒤에 표시해야, 저장이 실패한 다음
+    // 실행이 예전 저장소를 다시 읽는다(다시 옮겨도 이미 있는 비밀은 덮어쓰지 않는다).
+    if (isLegacyImportDone) this.app.saveLocalStorage(LEGACY_KEYS_IMPORTED, "1");
     if (toolConfirmation.hasEnabledToolConfirmation) {
       new Notice(noticeI18n(raw.language).toolConfirmEnabled, IMPORTANT_NOTICE_MS);
     }
