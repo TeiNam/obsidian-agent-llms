@@ -125,6 +125,17 @@ interface McpToolDef {
   inputSchema?: Record<string, unknown>;
 }
 
+/** 결과가 이보다 길면 잘라서 대화에 넣는다. 이미지처럼 텍스트가 아닌 결과는 JSON 으로 들어가 수 MB 가 된다. */
+export const MCP_RESULT_MAX_CHARS = 100_000;
+
+/** 긴 결과를 앞부분만 남기고 잘렸다는 표시를 붙인다. 이모지 같은 글자를 반으로 쪼개지 않는다. */
+export function capMcpResult(text: string, note: (total: number, kept: number) => string): string {
+  if (text.length <= MCP_RESULT_MAX_CHARS) return text;
+  const isHighSurrogate = (code: number): boolean => code >= 0xd800 && code <= 0xdbff;
+  const end = isHighSurrogate(text.charCodeAt(MCP_RESULT_MAX_CHARS - 1)) ? MCP_RESULT_MAX_CHARS - 1 : MCP_RESULT_MAX_CHARS;
+  return `${text.slice(0, end)}\n\n${note(text.length, end)}`;
+}
+
 /** 텍스트 외 이미지·리소스 블록도 버리지 않고 JSON으로 보존한다. */
 export function formatMcpToolResult(result: unknown): string {
   // JSON.stringify 는 undefined·함수·심볼에서 undefined 를 돌려주므로 빈 문자열로 떨어뜨린다.
@@ -232,15 +243,17 @@ class McpServerConnection {
     });
     this.process = proc;
 
-    // stdout에서 JSON-RPC 응답 수신
-    proc.stdout?.on("data", (data: Buffer) => {
+    // stdout에서 JSON-RPC 응답 수신. 조각 경계에 걸린 여러 바이트 글자는 다음 조각과 이어서 푼다.
+    const stdoutDecoder = new TextDecoder();
+    proc.stdout?.on("data", (data: Uint8Array) => {
       if (this.process !== proc) return;
-      this.buffer += data.toString();
+      this.buffer += stdoutDecoder.decode(data, { stream: true });
       this.processBuffer();
     });
 
-    proc.stderr?.on("data", (data: Buffer) => {
-      console.error(`[MCP:${this.name}] stderr:`, data.toString().trim());
+    const stderrDecoder = new TextDecoder();
+    proc.stderr?.on("data", (data: Uint8Array) => {
+      console.error(`[MCP:${this.name}] stderr:`, stderrDecoder.decode(data, { stream: true }).trim());
     });
 
     proc.on("error", (err) => {
@@ -324,7 +337,7 @@ class McpServerConnection {
       arguments: args,
     })) as { content?: unknown[]; structuredContent?: unknown; isError?: boolean };
 
-    const text = formatMcpToolResult(result);
+    const text = capMcpResult(formatMcpToolResult(result), this.t.mcpResultTruncated);
     return result.isError
       ? formatToolError(
           this.t.mcpToolFailed(originalName, text || this.t.mcpToolFailedNoDetail),

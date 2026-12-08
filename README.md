@@ -210,7 +210,7 @@ Settings → MCP Servers → Edit Config:
 }
 ```
 
-Both `uvx` (Python) and `docker` are supported.
+Both `uvx` (Python) and `docker` are supported. A tool result longer than 100,000 characters is cut, and the cut is marked in the result.
 
 Declare API keys, proxies, `DOCKER_HOST`, and other server-specific values in that server's `env`; the full parent environment is no longer inherited. These values are stored in the vault's `.obsidian/plugins/agent-llms/mcp.json`, so manage that file's sync scope when it contains secrets. This is separate from local encrypted storage of AI backend keys.
 

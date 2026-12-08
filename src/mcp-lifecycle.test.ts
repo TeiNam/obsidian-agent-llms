@@ -8,7 +8,8 @@ const childProcessMocks = {
   spawn: vi.spyOn(createRequire(import.meta.url)("child_process"), "spawn"),
 };
 
-import { McpManager } from "./mcp-client";
+import { MCP_RESULT_MAX_CHARS, McpManager, capMcpResult } from "./mcp-client";
+import { toolI18n } from "./tool-result-i18n";
 
 class FakeProcess extends EventEmitter {
   pid = 123;
@@ -28,7 +29,8 @@ class FakeProcess extends EventEmitter {
     return true;
   });
 
-  constructor(respond: boolean) {
+  /** @param callResult 주면 도구 probe 를 알리고, tools/call 에 이 결과를 돌려준다. */
+  constructor(respond: boolean, private callResult?: unknown) {
     super();
     const stdinEvents = new EventEmitter();
     this.stdin = {
@@ -39,12 +41,15 @@ class FakeProcess extends EventEmitter {
         if (!respond) return true;
         const request = JSON.parse(String(raw)) as { id?: number; method?: string };
         if (request.id === undefined) return true;
-        const result = request.method === "tools/list" ? { tools: [] } : {};
+        const tools = this.callResult === undefined ? [] : [{ name: "probe" }];
+        const result = request.method === "tools/list" ? { tools }
+          : request.method === "tools/call" ? this.callResult : {};
         queueMicrotask(() => {
-          this.stdout.emit(
-            "data",
-            Buffer.from(`${JSON.stringify({ jsonrpc: "2.0", id: request.id, result })}\n`)
-          );
+          // 두 조각으로 나눠 보낸다. 여러 바이트 글자가 있으면 그 글자 한가운데서 자른다.
+          const reply = Buffer.from(`${JSON.stringify({ jsonrpc: "2.0", id: request.id, result })}\n`);
+          const cut = reply.findIndex((byte) => byte >= 0x80) + 1 || reply.length >> 1;
+          this.stdout.emit("data", reply.subarray(0, cut));
+          this.stdout.emit("data", reply.subarray(cut));
         });
         return true;
       }),
@@ -87,6 +92,35 @@ describe("MCP 연결 수명주기", () => {
     expect(settled).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     await expect(loading).resolves.toEqual({ connected: [], failed: ["local"] });
+  });
+
+  it("여러 바이트 글자가 출력 조각 경계에 걸려도 깨지지 않는다", async () => {
+    // 예전에는 조각마다 data.toString() 을 해, 3바이트 한글이 조각 사이에 걸리면 깨졌다.
+    childProcessMocks.spawn.mockReturnValue(new FakeProcess(true, { content: [{ type: "text", text: "한글 결과" }] }));
+    const manager = new McpManager();
+    await manager.loadConfig(CONFIG);
+
+    await expect(manager.executeTool("mcp_local_probe", {})).resolves.toBe("한글 결과");
+  });
+
+  it("아주 긴 결과는 잘라서 대화에 넣고 잘렸다고 알린다", async () => {
+    // 이미지처럼 텍스트가 아닌 결과는 JSON 으로 통째로 들어가 한 번에 수 MB 가 된다.
+    const data = "A".repeat(MCP_RESULT_MAX_CHARS * 2);
+    childProcessMocks.spawn.mockReturnValue(new FakeProcess(true, { content: [{ type: "image", mimeType: "image/png", data }] }));
+    const manager = new McpManager();
+    manager.setLocale("ko");
+    await manager.loadConfig(CONFIG);
+
+    const result = await manager.executeTool("mcp_local_probe", {});
+
+    expect(result.length).toBeLessThan(MCP_RESULT_MAX_CHARS + 200);
+    expect(result).toContain(toolI18n("ko").mcpResultTruncated(JSON.stringify({ type: "image", mimeType: "image/png", data }).length, MCP_RESULT_MAX_CHARS));
+  });
+
+  it("자른 자리에서 이모지 같은 글자를 반으로 쪼개지 않는다", () => {
+    const text = `${"a".repeat(MCP_RESULT_MAX_CHARS - 1)}😀끝`;
+    const capped = capMcpResult(text, () => "[잘림]");
+    expect(capped.startsWith(`${"a".repeat(MCP_RESULT_MAX_CHARS - 1)}\n`)).toBe(true);
   });
 
   it("중지 전에 예약된 재연결을 취소한다", async () => {

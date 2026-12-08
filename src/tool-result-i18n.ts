@@ -123,6 +123,8 @@ export const TOOL_I18N = {
     // ---- MCP 도구 경로 ----
     mcpToolFailed: (tool: string, detail: string) => `MCP ${tool}: ${detail}`,
     mcpToolFailedNoDetail: "execution failed",
+    mcpResultTruncated: (total: number, kept: number) =>
+      `[Result truncated: only the first ${kept.toLocaleString("en")} of ${total.toLocaleString("en")} characters are included]`,
     mcpBadToolName: (name: string) => `Invalid MCP tool name: ${name}`,
     mcpNotConnectedTo: (server: string) => `Not connected to MCP server: ${server}`,
     mcpNotConnected: "Not connected to the MCP server",
@@ -227,6 +229,8 @@ export const TOOL_I18N = {
 
     mcpToolFailed: (tool: string, detail: string) => `MCP ${tool}: ${detail}`,
     mcpToolFailedNoDetail: "실행 실패",
+    mcpResultTruncated: (total: number, kept: number) =>
+      `[결과가 길어 ${total.toLocaleString("ko")}자 중 앞 ${kept.toLocaleString("ko")}자만 담았습니다]`,
     mcpBadToolName: (name: string) => `잘못된 MCP 도구 이름: ${name}`,
     mcpNotConnectedTo: (server: string) => `MCP 서버에 연결되지 않음: ${server}`,
     mcpNotConnected: "MCP 서버에 연결되지 않음",
@@ -330,6 +334,8 @@ export const TOOL_I18N = {
 
     mcpToolFailed: (tool: string, detail: string) => `MCP ${tool}: ${detail}`,
     mcpToolFailedNoDetail: "実行失敗",
+    mcpResultTruncated: (total: number, kept: number) =>
+      `[結果が長いため、${total.toLocaleString("ja")}文字のうち先頭${kept.toLocaleString("ja")}文字のみ含めました]`,
     mcpBadToolName: (name: string) => `不正なMCPツール名: ${name}`,
     mcpNotConnectedTo: (server: string) => `MCPサーバーに接続されていません: ${server}`,
     mcpNotConnected: "MCPサーバーに接続されていません",
