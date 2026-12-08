@@ -95,7 +95,7 @@ export class SessionListModal extends Modal {
         text: `${this.t.sessionDate(dateStr)} · ${session.messages.length} messages`,
       });
 
-      // 검색어가 있고 첫 메시지에서 매칭된 경우 미리보기 표시
+      // 검색어가 메시지에서 매칭됐으면 그 주변을 미리보기로 표시
       if (query.trim() && result.previewSegments.length > 0) {
         const previewEl = infoEl.createDiv({ cls: "ba-session-preview" });
         this.renderSegments(previewEl, result.previewSegments);
