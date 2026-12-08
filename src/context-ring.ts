@@ -6,6 +6,7 @@ import type { ChatMessage } from "./types";
 import type { ViewLang } from "./chat-view-i18n";
 import { CHARS_PER_TOKEN } from "./token-trimmer";
 import { TEXT_ATTACHMENT_MAX_CHARS } from "./file-extension-utils";
+import { messageTextForModel } from "./chat-memory";
 
 export interface ContextRing {
   /** 사용량만큼 채우는 프로그레스 원 */
@@ -22,6 +23,8 @@ export interface ContextUsage {
   /** 입력창에 쓰고 있는 글 */
   input: string;
   systemPrompt: string;
+  /** 도구·첨부 기록을 펼칠 때 쓰는 레이블 */
+  t: ViewLang;
 }
 
 /** 빈 링을 만든다. */
@@ -72,9 +75,9 @@ export function estimateContextTokens(usage: ContextUsage): number {
   // 현재 사용 중인 토큰 추정
   let totalChars = 0;
 
-  // 대화 히스토리
+  // 대화 히스토리 — 도구·첨부 기록까지 모델에 보내는 글 그대로 센다
   for (const msg of usage.messages) {
-    totalChars += msg.content.length;
+    totalChars += messageTextForModel(msg, usage.t).length;
   }
 
   // 텍스트 첨부 파일

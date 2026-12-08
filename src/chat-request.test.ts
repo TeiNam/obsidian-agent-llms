@@ -27,6 +27,25 @@ describe("buildConverseMessages", () => {
     // 대화 기록 원본은 그대로다.
     expect(messages[2].content).toBe("둘째 질문");
   });
+
+  it("지난 턴의 도구 기록과 첨부 경로를 그 턴의 글로 펼치고, 예전 첨부 내용은 다시 보내지 않는다", () => {
+    const t = VIEW_I18N.en;
+    const messages: ChatMessage[] = [
+      { role: "user", content: "고쳐 줘", timestamp: 1, attachments: ["a.md"] },
+      { role: "assistant", content: "고쳤습니다", timestamp: 2, toolCalls: [{ name: "edit_note", input: "a.md", result: "Edited" }] },
+      { role: "user", content: "다음", timestamp: 3 },
+    ];
+
+    const result = buildConverseMessages({ messages, contextPrefix: "", attachedBinaryFiles: new Map(), backend: "ollama", t });
+    const text = (i: number) => (result[i].content[0] as { text: string }).text;
+
+    expect(text(0)).toBe(`고쳐 줘\n\n${t.memoryAttachments("a.md")}`);
+    expect(text(1)).toContain(`고쳤습니다\n\n${t.memoryToolsHeader}`);
+    expect(text(1)).toContain("- edit_note(a.md): Edited");
+    // 공급자별 도구 블록은 다시 보내지 않는다. 모두 일반 텍스트 한 덩어리다.
+    expect(result.map((m) => m.content.length)).toEqual([1, 1, 1]);
+    expect(text(2)).toBe("다음");
+  });
 });
 
 describe("hasWebSearchMcp", () => {
@@ -57,5 +76,18 @@ describe("trimMessages", () => {
 
     expect(onGemini).toHaveLength(5);
     expect(onSmallModel.length).toBeLessThan(3);
+  });
+
+  it("지난 답의 도구 기록도 보내는 글에 들어가므로 자를 때 함께 센다", () => {
+    // 본문은 짧아도 기록이 쌓이면 한도를 넘는다. 기록을 빼고 세면 요청이 거절된다.
+    const toolCalls = Array.from({ length: 10 }, () => ({ name: "read_note", input: "a.md", result: "가".repeat(1000) }));
+    const messages: ChatMessage[] = Array.from({ length: 60 }, (_, i): ChatMessage => i % 2 === 0
+      ? { role: "user", content: "질문", timestamp: i }
+      : { role: "assistant", content: "답", timestamp: i, toolCalls });
+    const converse = buildConverseMessages({ messages, contextPrefix: "", attachedBinaryFiles: new Map(), backend: "openai", t: VIEW_I18N.en });
+
+    trimMessages(converse, [], { ...DEFAULT_SETTINGS, aiBackend: "openai", openaiChatModel: "gpt-4o-mini" });
+
+    expect(converse.length).toBeLessThan(messages.length);
   });
 });

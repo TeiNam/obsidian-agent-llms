@@ -312,6 +312,13 @@ body.theme-light .ba-message-content pre {
   color: var(--color-green);
 }
 
+/* 다시 그린 답 아래 "도구 N회 사용" 한 줄 */
+.ba-tool-summary-line {
+  font-size: 12px;
+  color: var(--text-muted);
+  padding: 2px 0;
+}
+
 /* 중지로 취소된 도구 — 오류와 구분한다 */
 .ba-tool-status.status-cancelled {
   color: var(--text-muted);

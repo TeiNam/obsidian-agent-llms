@@ -339,11 +339,26 @@ export const DEFAULT_SETTINGS: GeminiAssistantSettings = {
 };
 
 
+/** 답 하나에서 쓴 도구 호출의 요약. 다음 턴과 다시 연 대화에서 모델이 이미 한 일을 알게 한다(chat-memory.ts). */
+export interface ToolCallRecord {
+  name: string;
+  /** 입력 요약: 경로 또는 잘린 JSON */
+  input: string;
+  /** 실패한 호출이면 true. 성공이면 생략한다 */
+  failed?: boolean;
+  /** 결과 앞부분 */
+  result: string;
+}
+
 // 채팅 메시지 타입
 export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
   timestamp: number;
+  /** 어시스턴트 답에서 쓴 도구. 없으면 생략한다 — 예전 세션 파일도 그대로 읽힌다 */
+  toolCalls?: ToolCallRecord[];
+  /** 사용자 질문에 붙인 파일 경로. 내용은 남기지 않는다 */
+  attachments?: string[];
 }
 
 // 채팅 세션 타입 (다중 대화 관리)

@@ -23,6 +23,19 @@ describe("exportChatToVault", () => {
     );
   });
 
+  it("다시 연 대화처럼 답에서 쓴 도구를 한 줄로 적고, 모델용 결과 발췌는 넣지 않는다", async () => {
+    const create = vi.fn(async (_path: string, _data: string) => undefined);
+
+    await exportChatToVault({ vault: { create } } as never, [
+      { role: "user", content: "고쳐 줘", timestamp: 1, attachments: ["a.md"] },
+      { role: "assistant", content: "고쳤습니다", timestamp: 2, toolCalls: [{ name: "edit_note", input: "a.md", result: "발췌" }] },
+    ], VIEW_I18N.en);
+
+    const markdown = create.mock.calls[0][1];
+    expect(markdown).toContain(`## Assistant\n고쳤습니다\n\n> ${VIEW_I18N.en.toolsUsedSummary(1, "edit_note")}\n`);
+    expect(markdown).not.toContain("발췌");
+  });
+
   it("대화가 비었으면 파일을 만들지 않는다", async () => {
     const create = vi.fn();
 

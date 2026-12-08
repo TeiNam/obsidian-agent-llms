@@ -10,6 +10,7 @@ import type { ViewLang } from "./chat-view-i18n";
 import { contextWindowFor, trimConversationHistory } from "./token-trimmer";
 import { TEXT_ATTACHMENT_MAX_CHARS } from "./file-extension-utils";
 import { activeChatModelId, supportsAttachmentFormat } from "./provider-utils";
+import { messageTextForModel } from "./chat-memory";
 
 export interface ContextPrefixInput {
   webSearchEnabled: boolean;
@@ -91,6 +92,7 @@ export function backendHasNativeWebSearch(plugin: Pick<GeminiAssistantPlugin, "s
  *
  * 첨부 노트·열린 노트·웹 검색 안내는 보낼 때마다 여기서 붙인다. 재생성도 이 길을 지나므로
  * 처음 보낼 때와 같은 컨텍스트를 받는다(예전에는 재생성이 질문만 다시 보냈다).
+ * 지난 턴의 도구·첨부 기록은 그 턴의 글로 펼친다(chat-memory.ts). trimMessages 는 펼친 글을 센다.
  */
 export function buildConverseMessages({
   messages,
@@ -100,12 +102,13 @@ export function buildConverseMessages({
   t,
 }: ConverseMessagesInput): ConverseMessage[] {
   // 컨텍스트 접두사는 마지막 사용자 메시지의 복사본에만 붙인다.
-  const converseMessages: ConverseMessage[] = messages.map((m, i) => ({
-    role: m.role,
-    content: [{ text: (contextPrefix && i === messages.length - 1 && m.role === "user")
-      ? contextPrefix + m.content
-      : m.content }],
-  }));
+  const converseMessages: ConverseMessage[] = messages.map((m, i) => {
+    const text = messageTextForModel(m, t);
+    return {
+      role: m.role,
+      content: [{ text: (contextPrefix && i === messages.length - 1 && m.role === "user") ? contextPrefix + text : text }],
+    };
+  });
 
   // 바이너리 첨부 파일을 마지막 user 메시지에 추가.
   //

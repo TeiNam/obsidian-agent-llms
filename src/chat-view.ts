@@ -1,6 +1,6 @@
 import { Component, ItemView, WorkspaceLeaf, MarkdownView, TFile, Notice } from "obsidian";
 import type GeminiAssistantPlugin from "./main";
-import type { ChatMessage, ConverseMessage, ContentBlockToolUse, ChatSession } from "./types";
+import type { ChatMessage, ConverseMessage, ContentBlockToolUse, ChatSession, ToolCallRecord } from "./types";
 import { TOOLS } from "./obsidian-tools";
 import { BRANDING } from "./branding";
 import { runAgentLoop, type AgentLoopEnd } from "./agent-loop";
@@ -39,6 +39,7 @@ import { ChatModelBar, runEffortCommand } from "./chat-model-picker";
 import { indexVaultWithProgress } from "./chat-index-progress";
 import { activeNotePath, generateTagsForActiveNote } from "./chat-active-note";
 import { exportChatToVault } from "./chat-export";
+import { assistantRecord, toolSummaryLine, userRecord } from "./chat-memory";
 
 export const VIEW_TYPE = BRANDING.viewType;
 
@@ -251,8 +252,8 @@ export class ChatView extends ItemView {
     const welcome = this.messagesEl.querySelector(".ba-welcome");
     if (welcome) welcome.remove();
 
-    // 사용자 메시지 렌더링
-    const userMsg: ChatMessage = { role: "user", content: text, timestamp: Date.now() };
+    // 사용자 메시지 렌더링. 붙인 파일은 경로만 남긴다 — 다음 턴에도 모델이 무엇을 붙였는지 안다(chat-memory.ts).
+    const userMsg = userRecord(text, Date.now(), this.attachedFiles, this.attachedBinaryFiles);
     this.messages.push(userMsg);
     this.renderUserMessage(userMsg);
     // 질문은 보낸 즉시 저장한다. 응답이 끝날 때만 저장하면 오류가 났을 때 질문까지 사라진다.
@@ -283,12 +284,16 @@ export class ChatView extends ItemView {
    */
   private async renderStoredAssistantMessage(
     content: string,
-    showRegenerate: boolean
+    showRegenerate: boolean,
+    toolCalls?: readonly ToolCallRecord[]
   ): Promise<void> {
     const msgEl = this.messagesEl.createDiv({ cls: "ba-message ba-message-assistant" });
     this.addAssistantLabel(msgEl);
     const contentEl = msgEl.createDiv({ cls: "ba-message-content" });
     await renderUntrustedMarkdown(this.app, content, contentEl, this);
+    // 도구 진행 상자는 저장하지 않는다. 무엇을 썼는지 한 줄만 남긴다.
+    const tools = toolSummaryLine(toolCalls, this.t);
+    if (tools) msgEl.createDiv({ cls: "ba-tool-summary-line", text: tools });
 
     // 경고는 저장되지 않으므로 복원할 때 다시 검증한다. 그러지 않으면 같은 허위 인용이
     // 아무 표시 없이 근거처럼 보인다.
@@ -329,7 +334,7 @@ export class ChatView extends ItemView {
 
       const stream = createStreamRenderer(this.app, this, contentEl, () => this.scrollToBottom());
       try {
-        const { text, end } = await runAgentLoop({
+        const { text, end, toolCalls } = await runAgentLoop({
           client: this.plugin.aiClient,
           messages: converseMessages,
           tools: allTools,
@@ -348,7 +353,7 @@ export class ChatView extends ItemView {
         });
         this.showLoopLimit(contentEl, end);
         // 중지한 답도 받은 데까지 기록에 남긴다.
-        this.completeResponse(msgEl, text, startTime);
+        this.completeResponse(msgEl, text, startTime, toolCalls);
       } catch (error) {
         contentEl.createDiv({
           cls: "ba-error",
@@ -380,8 +385,8 @@ export class ChatView extends ItemView {
     if (renderLoopLimit(contentEl, end, this.t)) this.scrollToBottom();
   }
 
-  /** 인용 검증·응답 시간·재생성 버튼을 붙이고, 받은 텍스트를 대화 기록에 남긴다. */
-  private completeResponse(msgEl: HTMLElement, text: string, startTime: number): void {
+  /** 인용 검증·응답 시간·재생성 버튼을 붙이고, 받은 텍스트와 쓴 도구를 대화 기록에 남긴다. */
+  private completeResponse(msgEl: HTMLElement, text: string, startTime: number, toolCalls: ToolCallRecord[]): void {
     // 인용 검증 — 모델이 지어낸 노트 경로를 표시한다.
     this.appendCitationWarning(msgEl, text);
 
@@ -397,14 +402,9 @@ export class ChatView extends ItemView {
       }
     });
 
-    // 최종 텍스트를 ChatMessage 히스토리에 저장
-    if (text) {
-      this.messages.push({
-        role: "assistant",
-        content: text,
-        timestamp: Date.now(),
-      });
-    }
+    // 최종 텍스트와 쓴 도구를 히스토리에 저장. 도구만 쓰고 끝난 답도 남는다(chat-memory.ts).
+    const answer = assistantRecord(text, toolCalls, Date.now());
+    if (answer) this.messages.push(answer);
 
     // 대화 히스토리 영속화
     this.persistHistory();
@@ -594,6 +594,7 @@ export class ChatView extends ItemView {
       attachedBinaryFiles: this.attachedBinaryFiles,
       input: this.inputEl.value,
       systemPrompt: this.plugin.settings.systemPrompt,
+      t: this.t,
     });
     renderContextRing(this.contextRingEl, this.contextLabelEl, estimatedTokens, contextWindow, this.t);
   }
@@ -722,7 +723,7 @@ export class ChatView extends ItemView {
     for (let i = 0; i < this.messages.length; i++) {
       const msg = this.messages[i];
       if (msg.role === "user") this.renderUserMessage(msg);
-      else await this.renderStoredAssistantMessage(msg.content, i === lastAssistant);
+      else await this.renderStoredAssistantMessage(msg.content, i === lastAssistant, msg.toolCalls);
     }
     await this.plugin.saveChatHistory(this.messages);
     this.scrollToBottom();
@@ -759,7 +760,7 @@ export class ChatView extends ItemView {
         for (let i = 0; i < history.length; i++) {
           const msg = history[i];
           if (msg.role === "user") this.renderUserMessage(msg);
-          else await this.renderStoredAssistantMessage(msg.content, i === lastAssistant);
+          else await this.renderStoredAssistantMessage(msg.content, i === lastAssistant, msg.toolCalls);
         }
         this.scrollToBottom();
       } else {

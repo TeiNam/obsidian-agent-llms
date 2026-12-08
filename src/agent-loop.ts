@@ -5,12 +5,14 @@
 // 다음 라운드에서 null.signal 을 읽다 오류가 났다.
 
 import { updateToolFailureState, type ToolFailureState } from "./tool-failure-tracker";
+import { toToolCallRecord } from "./chat-memory";
 import type {
   ContentBlock,
   ContentBlockToolUse,
   ConverseMessage,
   ConverseResult,
   IAiClient,
+  ToolCallRecord,
   ToolDefinition,
 } from "./types";
 
@@ -52,6 +54,8 @@ export interface AgentLoopResult {
   /** 모든 라운드의 텍스트를 이은 것 */
   text: string;
   end: AgentLoopEnd;
+  /** 실행한 도구의 요약. 다음 턴에도 모델이 이미 한 일을 알도록 대화 기록에 남긴다(chat-memory.ts). */
+  toolCalls: ToolCallRecord[];
 }
 
 /** 응답 블록을 Converse API 의 assistant 메시지 내용으로 바꾼다. Gemini 3.x thoughtSignature 는 보존한다. */
@@ -73,9 +77,12 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
   const conversation = [...options.messages];
   let text = "";
   let failures: ToolFailureState = { consecutive: 0, byTool: {} };
+  const toolCalls: ToolCallRecord[] = [];
+  // 끝나는 길이 여럿이라 결과는 여기서만 만든다.
+  const finish = (end: AgentLoopEnd): AgentLoopResult => ({ text, end, toolCalls });
 
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
-    if (signal.aborted) return { text, end: "aborted" };
+    if (signal.aborted) return finish("aborted");
 
     let roundText = "";
     const onTextDelta = (delta: string): void => {
@@ -91,30 +98,32 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
     } catch (error) {
       if (!signal.aborted) throw error;
       await hooks.onRoundEnd(roundText);
-      return { text, end: "aborted" };
+      return finish("aborted");
     }
     await hooks.onRoundEnd(roundText);
     // 중지된 뒤 돌아온 도구 호출은 실행하지 않는다(일부 클라이언트는 받던 블록을 그대로 돌려준다).
-    if (signal.aborted) return { text, end: "aborted" };
+    if (signal.aborted) return finish("aborted");
 
     conversation.push({ role: "assistant", content: toAssistantContent(result.contentBlocks) });
     const blocks = toolUseBlocks(result);
-    if (blocks.length === 0) return { text, end: "done" };
+    if (blocks.length === 0) return finish("done");
 
     const toolResults: unknown[] = [];
     for (const block of blocks) {
-      if (signal.aborted) return { text, end: "aborted" };
+      if (signal.aborted) return finish("aborted");
       const output = await hooks.executeTool(block, signal);
+      // 중지로 끝난 도구도 남긴다. 끝까지 돈 내장 도구는 이미 볼트를 바꿨다.
+      toolCalls.push(toToolCallRecord(block, output));
       // 중지로 끝난 도구의 결과는 실패로 세지 않는다. 세면 중지가 "도구 실패" 로 끝날 수 있다.
-      if (signal.aborted) return { text, end: "aborted" };
+      if (signal.aborted) return finish("aborted");
       const tracked = updateToolFailureState(failures, block.name, output, MAX_TOOL_FAILURES);
       failures = tracked.state;
       toolResults.push({ toolResult: { toolUseId: block.toolUseId, name: block.name, content: [{ text: output }] } });
-      if (tracked.shouldStop) return { text, end: "tool-failures" };
+      if (tracked.shouldStop) return finish("tool-failures");
     }
 
     conversation.push({ role: "user", content: toolResults });
     hooks.onNextRound();
   }
-  return { text, end: "round-limit" };
+  return finish("round-limit");
 }

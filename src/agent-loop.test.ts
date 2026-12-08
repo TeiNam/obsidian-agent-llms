@@ -59,7 +59,7 @@ describe("runAgentLoop", () => {
     const client = fakeClient(textReply("답"));
     const hooks = makeHooks();
 
-    await expect(run(client, hooks)).resolves.toEqual({ text: "답", end: "done" });
+    await expect(run(client, hooks)).resolves.toMatchObject({ text: "답", end: "done" });
     expect(hooks.onText).toHaveBeenCalledWith("답");
     expect(hooks.onRoundEnd).toHaveBeenCalledWith("답");
   });
@@ -68,7 +68,7 @@ describe("runAgentLoop", () => {
     const client = fakeClient(toolReply("read_note", "t1"), textReply("다 읽었다"));
     const hooks = makeHooks({ executeTool: vi.fn(async () => "본문") });
 
-    await expect(run(client, hooks)).resolves.toEqual({ text: "다 읽었다", end: "done" });
+    await expect(run(client, hooks)).resolves.toMatchObject({ text: "다 읽었다", end: "done" });
     expect(client.requests[1].slice(1)).toEqual([
       { role: "assistant", content: [{ toolUse: { toolUseId: "t1", name: "read_note", input: { path: "a.md" } } }] },
       { role: "user", content: [{ toolResult: { toolUseId: "t1", name: "read_note", content: [{ text: "본문" }] } }] },
@@ -87,7 +87,7 @@ describe("runAgentLoop", () => {
     });
     const hooks = makeHooks();
 
-    await expect(run(client, hooks, controller)).resolves.toEqual({ text: "받던 답", end: "aborted" });
+    await expect(run(client, hooks, controller)).resolves.toMatchObject({ text: "받던 답", end: "aborted" });
     expect(hooks.onRoundEnd).toHaveBeenCalledWith("받던 답");
   });
 
@@ -102,7 +102,7 @@ describe("runAgentLoop", () => {
       }),
     });
 
-    await expect(run(client, hooks, controller)).resolves.toEqual({ text: "", end: "aborted" });
+    await expect(run(client, hooks, controller)).resolves.toMatchObject({ text: "", end: "aborted" });
     expect(client.converse).toHaveBeenCalledTimes(1);
   });
 
@@ -116,8 +116,28 @@ describe("runAgentLoop", () => {
       return formatToolError("찾는 문자열이 없습니다");
     });
 
-    await expect(run(client, makeHooks({ executeTool }), controller)).resolves.toEqual({ text: "", end: "aborted" });
+    await expect(run(client, makeHooks({ executeTool }), controller)).resolves.toMatchObject({ text: "", end: "aborted" });
     expect(executeTool).toHaveBeenCalledWith(expect.objectContaining({ toolUseId: "a" }), controller.signal);
+  });
+
+  it("실행한 도구를 요약해 돌려준다. 중지로 끝난 도구도 남긴다", async () => {
+    // 다음 턴의 모델이 이미 한 일을 알도록 대화 기록에 남길 값이다.
+    const controller = new AbortController();
+    const client = fakeClient(toolReply("read_note", "t1"), toolReply("edit_note", "t2"));
+    let calls = 0;
+    const executeTool = vi.fn(async () => {
+      if (++calls < 2) return "본문";
+      controller.abort();
+      return "취소됨";
+    });
+
+    const result = await run(client, makeHooks({ executeTool }), controller);
+
+    expect(result.end).toBe("aborted");
+    expect(result.toolCalls).toEqual([
+      { name: "read_note", input: "a.md", result: "본문" },
+      { name: "edit_note", input: "a.md", result: "취소됨" },
+    ]);
   });
 
   it("중지 뒤 클라이언트가 도구 호출을 돌려줘도 도구를 실행하지 않는다", async () => {
@@ -129,7 +149,7 @@ describe("runAgentLoop", () => {
     });
     const hooks = makeHooks();
 
-    await expect(run(client, hooks, controller)).resolves.toEqual({ text: "", end: "aborted" });
+    await expect(run(client, hooks, controller)).resolves.toMatchObject({ text: "", end: "aborted" });
     expect(hooks.executeTool).not.toHaveBeenCalled();
   });
 
@@ -145,7 +165,7 @@ describe("runAgentLoop", () => {
     const replies = Array.from({ length: MAX_TOOL_ROUNDS }, (_, i) => toolReply("read_note", `t${i}`));
     const client = fakeClient(...replies);
 
-    await expect(run(client, makeHooks())).resolves.toEqual({ text: "", end: "round-limit" });
+    await expect(run(client, makeHooks())).resolves.toMatchObject({ text: "", end: "round-limit" });
     expect(client.converse).toHaveBeenCalledTimes(MAX_TOOL_ROUNDS);
   });
 
@@ -153,7 +173,7 @@ describe("runAgentLoop", () => {
     const client = fakeClient(toolReply("edit_note", "a"), toolReply("edit_note", "b"), toolReply("edit_note", "c"));
     const hooks = makeHooks({ executeTool: vi.fn(async () => formatToolError("찾는 문자열이 없습니다")) });
 
-    await expect(run(client, hooks)).resolves.toEqual({ text: "", end: "tool-failures" });
+    await expect(run(client, hooks)).resolves.toMatchObject({ text: "", end: "tool-failures" });
     expect(client.converse).toHaveBeenCalledTimes(3);
   });
 });

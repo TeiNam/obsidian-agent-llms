@@ -478,6 +478,35 @@ describe("모바일 배포 번들", () => {
     expect(lastSent.content[0].text).toContain("요약해 줘");
   });
 
+  it("다음 턴에도 지난 답에서 쓴 도구와 질문에 붙인 파일 경로를 모델에 알린다", async () => {
+    // 예전에는 도구 호출이 한 응답 안에만 있고 첨부는 최신 질문에만 실려, 다음 턴의 모델이 이미 한 일을 몰랐다.
+    const { plugin } = runtime();
+    await plugin.onload();
+    const view = plugin.registerView.mock.calls[0][1]({});
+    plugin.aiClient.converse = vi.fn()
+      .mockResolvedValueOnce({ stopReason: "tool_use", contentBlocks: [{ type: "tool_use", toolUseId: "r", name: "read_note", input: { path: "note.md" } }] })
+      .mockResolvedValueOnce({ stopReason: "end_turn", contentBlocks: [] });
+    Object.assign(view, {
+      inputEl: { value: "노트 읽어 줘", setCssStyles: vi.fn() }, messagesEl: element(),
+      setGenerating: vi.fn(), addAssistantLabel: vi.fn(), scrollToBottom: vi.fn(), updateContextRing: vi.fn(),
+      appendCitationWarning: vi.fn(), persistHistory: vi.fn(),
+    });
+    view.attachedFiles.set("note.md", "첨부한 본문");
+
+    await view.handleSend();
+    view.messages.push({ role: "user", content: "다음 질문", timestamp: Date.now() });
+    const sent = view.buildConverseMessages();
+
+    expect(view.messages[0].attachments).toEqual(["note.md"]);
+    // 글 없이 도구만 쓰고 끝난 답도 기록에 남는다.
+    expect(view.messages[1]).toMatchObject({ role: "assistant", content: "", toolCalls: [{ name: "read_note", input: "note.md" }] });
+    expect(sent[1].content[0].text).toContain("read_note(note.md)");
+    // 지난 질문에는 경로만 가고, 첨부 내용은 지금 질문에만 한 번 간다.
+    expect(sent[0].content[0].text).toContain("note.md");
+    expect(sent[0].content[0].text).not.toContain("첨부한 본문");
+    expect(sent[2].content[0].text).toContain("첨부한 본문");
+  });
+
   it("태그 생성은 본문을 바꾸지 않고 frontmatter 의 tags 에만 더한다", async () => {
     // 예전에는 본문의 #이전·#태그 같은 토큰을 지우고(코드의 #include 도 지워졌다) 파일 전체를 덮어썼다.
     const { plugin, app, MarkdownView } = runtime();
