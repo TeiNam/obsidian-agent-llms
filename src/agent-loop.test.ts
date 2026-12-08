@@ -106,6 +106,20 @@ describe("runAgentLoop", () => {
     expect(client.converse).toHaveBeenCalledTimes(1);
   });
 
+  it("도구에 중지 신호를 넘기고, 도구 도중 중지하면 실패 수와 상관없이 aborted 로 끝난다", async () => {
+    // 취소된 도구의 결과를 실패로 세면, 앞서 두 번 실패한 뒤의 중지가 "도구 실패" 안내로 끝난다.
+    const controller = new AbortController();
+    const client = fakeClient(toolReply("edit_note", "a"), toolReply("edit_note", "b"), toolReply("edit_note", "c"));
+    let calls = 0;
+    const executeTool = vi.fn(async () => {
+      if (++calls === 3) controller.abort();
+      return formatToolError("찾는 문자열이 없습니다");
+    });
+
+    await expect(run(client, makeHooks({ executeTool }), controller)).resolves.toEqual({ text: "", end: "aborted" });
+    expect(executeTool).toHaveBeenCalledWith(expect.objectContaining({ toolUseId: "a" }), controller.signal);
+  });
+
   it("중지 뒤 클라이언트가 도구 호출을 돌려줘도 도구를 실행하지 않는다", async () => {
     // 일부 클라이언트는 중지되면 그때까지 받은 블록을 정상 결과로 돌려준다.
     const controller = new AbortController();

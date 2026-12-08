@@ -338,7 +338,7 @@ export class ChatView extends ItemView {
           hooks: {
             onText: (delta) => stream.append(delta),
             onRoundEnd: (roundText) => stream.finish(roundText),
-            executeTool: (block) => this.executeAndRenderTool(block, contentEl),
+            executeTool: (block, signal) => this.executeAndRenderTool(block, contentEl, signal),
             onNextRound: () => {
               // 다음 라운드 전 "생각 중..." 표시
               contentEl.createSpan({ cls: "ba-thinking", text: this.t.thinking });
@@ -416,12 +416,13 @@ export class ChatView extends ItemView {
   // ============================================
 
   // 도구 실행 + UI 렌더링, 결과 문자열 반환 (chat-tool-call.ts)
-  private executeAndRenderTool(toolBlock: ContentBlockToolUse, contentEl: HTMLElement): Promise<string> {
+  private executeAndRenderTool(toolBlock: ContentBlockToolUse, contentEl: HTMLElement, signal: AbortSignal): Promise<string> {
     return executeAndRenderTool(toolBlock, contentEl, {
       app: this.app,
       plugin: this.plugin,
       t: this.t,
       scrollToBottom: () => this.scrollToBottom(),
+      signal,
     });
   }
 

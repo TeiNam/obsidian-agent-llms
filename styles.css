@@ -312,6 +312,11 @@ body.theme-light .ba-message-content pre {
   color: var(--color-green);
 }
 
+/* 중지로 취소된 도구 — 오류와 구분한다 */
+.ba-tool-status.status-cancelled {
+  color: var(--text-muted);
+}
+
 .ba-tool-content {
   padding: 4px 0;
   padding-inline-start: 16px;

@@ -32,8 +32,8 @@ export interface AgentLoopHooks {
   onText(delta: string): void;
   /** 한 라운드의 응답을 다 받았다(중지로 끊긴 경우 포함). */
   onRoundEnd(roundText: string): Promise<void>;
-  /** 도구를 실행하고 모델에 돌려줄 결과 문자열을 돌려준다. */
-  executeTool(block: ContentBlockToolUse): Promise<string>;
+  /** 도구를 실행하고 모델에 돌려줄 결과 문자열을 돌려준다. 중지하면 signal 로 도구도 멈춘다. */
+  executeTool(block: ContentBlockToolUse, signal: AbortSignal): Promise<string>;
   /** 도구 결과를 보내고 다음 응답을 기다린다. */
   onNextRound(): void;
 }
@@ -104,13 +104,14 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
     const toolResults: unknown[] = [];
     for (const block of blocks) {
       if (signal.aborted) return { text, end: "aborted" };
-      const output = await hooks.executeTool(block);
+      const output = await hooks.executeTool(block, signal);
+      // 중지로 끝난 도구의 결과는 실패로 세지 않는다. 세면 중지가 "도구 실패" 로 끝날 수 있다.
+      if (signal.aborted) return { text, end: "aborted" };
       const tracked = updateToolFailureState(failures, block.name, output, MAX_TOOL_FAILURES);
       failures = tracked.state;
       toolResults.push({ toolResult: { toolUseId: block.toolUseId, name: block.name, content: [{ text: output }] } });
       if (tracked.shouldStop) return { text, end: "tool-failures" };
     }
-    if (signal.aborted) return { text, end: "aborted" };
 
     conversation.push({ role: "user", content: toolResults });
     hooks.onNextRound();

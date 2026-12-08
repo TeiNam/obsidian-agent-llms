@@ -28,7 +28,7 @@ describe("executeAndRenderTool", () => {
   it("MCP 도구는 MCP 관리자로, 나머지는 내장 실행기로 보내고 결과를 그대로 돌려준다", async () => {
     const mcp = setup(true);
     expect(await executeAndRenderTool(block, element(), mcp.context)).toBe("MCP 결과");
-    expect(mcp.plugin.mcpManager.executeTool).toHaveBeenCalledWith("search_notes", { query: "x" });
+    expect(mcp.plugin.mcpManager.executeTool).toHaveBeenCalledWith("search_notes", { query: "x" }, undefined);
     expect(mcp.plugin.toolExecutor.execute).not.toHaveBeenCalled();
 
     const builtin = setup(false);

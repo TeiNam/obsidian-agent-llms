@@ -6,6 +6,7 @@ import { formatToolError } from "./tool-failure-tracker";
 import { noticeI18n } from "./notice-i18n";
 import { toolI18n } from "./tool-result-i18n";
 import { getErrorMessage } from "./error-utils";
+import { isAbortError } from "./abort-utils";
 import type { Locale } from "./types";
 
 // Node 내장 모듈은 PC에만 있다. 번들이 cjs라 import()는 그대로 남아 실패하므로 require로 불러온다.
@@ -17,6 +18,14 @@ const node = Platform.isDesktopApp
   : null;
 // McpManager는 PC에서만 만들어지므로 모바일에서는 이 오류에 닿지 않는다.
 const DESKTOP_ONLY = "MCP servers run on desktop only.";
+// notifications/cancelled 에 싣는 사유. 서버 로그에만 남는다.
+const CANCEL_REASON = "The user stopped the response.";
+
+/** 중지된 요청을 거부할 오류. 신호의 사유(보통 AbortError)를 그대로 쓴다 — isAbortError 가 알아본다. */
+function abortError(signal?: AbortSignal): Error {
+  const reason: unknown = signal?.reason;
+  return reason instanceof Error ? reason : new DOMException(CANCEL_REASON, "AbortError");
+}
 
 /** PATH 구분자로 빈 항목 없이 결합한다. */
 export function joinSearchPath(paths: readonly string[], separator: string): string {
@@ -170,6 +179,8 @@ interface PendingRequest {
   resolve: (value: unknown) => void;
   reject: (error: Error) => void;
   timer: number;
+  /** 중지 신호에 건 리스너를 뗀다 */
+  detach: () => void;
 }
 
 // 단일 MCP 서버 연결
@@ -330,12 +341,12 @@ class McpServerConnection {
     }
   }
 
-  // 도구 실행
-  async callTool(originalName: string, args: Record<string, unknown>): Promise<string> {
+  // 도구 실행. signal 이 중지되면 호출을 취소한다.
+  async callTool(originalName: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<string> {
     const result = (await this.sendRequest("tools/call", {
       name: originalName,
       arguments: args,
-    })) as { content?: unknown[]; structuredContent?: unknown; isError?: boolean };
+    }, signal)) as { content?: unknown[]; structuredContent?: unknown; isError?: boolean };
 
     const text = capMcpResult(formatMcpToolResult(result), this.t.mcpResultTruncated);
     return result.isError
@@ -346,32 +357,49 @@ class McpServerConnection {
       : text;
   }
 
-  // JSON-RPC 요청 전송
-  private sendRequest(method: string, params: Record<string, unknown>): Promise<unknown> {
+  // JSON-RPC 요청 전송. signal 이 중지되면 타임아웃을 기다리지 않고 바로 거부한다.
+  private sendRequest(method: string, params: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> {
     return new Promise((resolve, reject) => {
       if (!this.process?.stdin?.writable) {
         reject(new Error(this.t.mcpNotConnected));
+        return;
+      }
+      if (signal?.aborted) {
+        reject(abortError(signal));
         return;
       }
 
       const id = this.nextId++;
       const request: JsonRpcRequest = { jsonrpc: "2.0", id, method, params };
       const timer = window.setTimeout(() => {
-        if (this.pending.has(id)) {
-          this.pending.delete(id);
-          reject(new Error(this.t.mcpRequestTimeout(method)));
-        }
+        this.takePending(id)?.reject(new Error(this.t.mcpRequestTimeout(method)));
       }, this._timeoutMs);
-      this.pending.set(id, { resolve, reject, timer });
+      const onAbort = (): void => {
+        if (!this.takePending(id)) return;
+        // MCP 규격대로 서버에 작업을 멈추라고 알린다. 늦게 온 응답은 handleJsonMessage 가 버린다.
+        this.sendNotification("notifications/cancelled", { requestId: id, reason: CANCEL_REASON });
+        reject(abortError(signal));
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
+      this.pending.set(id, { resolve, reject, timer, detach: () => signal?.removeEventListener("abort", onAbort) });
 
       try {
         this.process.stdin.write(encodeMcpStdioMessage(request));
       } catch (error) {
-        window.clearTimeout(timer);
-        this.pending.delete(id);
+        this.takePending(id);
         reject(error instanceof Error ? error : new Error(getErrorMessage(error)));
       }
     });
+  }
+
+  /** 대기 중인 요청을 목록에서 꺼내고 타이머와 중지 리스너를 정리한다. 이미 끝난 요청이면 undefined. */
+  private takePending(id: number): PendingRequest | undefined {
+    const pending = this.pending.get(id);
+    if (!pending) return undefined;
+    this.pending.delete(id);
+    window.clearTimeout(pending.timer);
+    pending.detach();
+    return pending;
   }
 
   // JSON-RPC 알림 전송 (응답 없음)
@@ -426,17 +454,13 @@ class McpServerConnection {
   private handleJsonMessage(raw: string): void {
       try {
         const msg = JSON.parse(raw) as JsonRpcResponse;
-        if (msg.id !== undefined && this.pending.has(msg.id)) {
-          const p = this.pending.get(msg.id)!;
-          this.pending.delete(msg.id);
-          window.clearTimeout(p.timer);
-          if (msg.error) {
-            p.reject(new Error(this.t.mcpError(msg.error.message)));
-          } else {
-            p.resolve(msg.result);
-          }
-        } else if (msg.id !== undefined && !this.pending.has(msg.id)) {
-          // 타임아웃으로 pending Map에서 제거된 요청에 대한 늦은 응답
+        // 타임아웃·중지로 이미 끝난 요청에 늦게 온 응답은 버린다.
+        const p = msg.id === undefined ? undefined : this.takePending(msg.id);
+        if (!p) return;
+        if (msg.error) {
+          p.reject(new Error(this.t.mcpError(msg.error.message)));
+        } else {
+          p.resolve(msg.result);
         }
       } catch {
         // JSON 파싱 실패 무시
@@ -472,11 +496,7 @@ class McpServerConnection {
   }
 
   private rejectPending(error: Error): void {
-    for (const [, p] of this.pending) {
-      window.clearTimeout(p.timer);
-      p.reject(error);
-    }
-    this.pending.clear();
+    for (const id of [...this.pending.keys()]) this.takePending(id)?.reject(error);
   }
 }
 
@@ -572,7 +592,7 @@ export class McpManager {
   }
 
   // MCP 도구 실행 (toolServerMap 기반으로 서버 라우팅 — 서버 이름에 _ 포함 시에도 정확히 동작)
-  async executeTool(prefixedName: string, input: Record<string, unknown>): Promise<string> {
+  async executeTool(prefixedName: string, input: Record<string, unknown>, signal?: AbortSignal): Promise<string> {
     const serverName = this.toolServerMap.get(prefixedName);
     if (!serverName) {
       return formatToolError(toolI18n(this._locale).mcpBadToolName(prefixedName), this._locale);
@@ -588,8 +608,10 @@ export class McpManager {
     const toolName = prefixedName.slice(prefix.length);
 
     try {
-      return await server.callTool(toolName, input);
+      return await server.callTool(toolName, input, signal);
     } catch (error) {
+      // 중지는 도구 실패가 아니다. 부른 쪽이 취소로 표시하도록 그대로 던진다.
+      if (isAbortError(error, signal)) throw error;
       return formatToolError(`MCP ${toolName}: ${(error as Error).message}`);
     }
   }
