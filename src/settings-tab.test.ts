@@ -152,6 +152,11 @@ const h = vi.hoisted(() => {
         if (prop === "createDiv" || prop === "createEl" || prop === "createSpan") return (..._a: any[]) => makeEl();
         if (prop === "querySelector") return (..._a: any[]) => makeEl();
         if (prop === "querySelectorAll") return (..._a: any[]) => [];
+        // 이벤트 리스너는 기록해 두고 테스트가 직접 부른다(listeners.change 등).
+        if (prop === "addEventListener") return (type: string, fn: any) => {
+          store.listeners = { ...store.listeners, [type]: fn };
+          return proxy;
+        };
         // 알 수 없는 메서드: 체이닝 가능한 no-op (자기 자신 반환)
         return (..._a: any[]) => proxy;
       },
@@ -483,6 +488,12 @@ describe("Multi-Provider 설정 UI (Task 8.2)", () => {
   // --------------------------------------------------------------------------
   // base URL 검증: 잘못된 scheme 거부 + 이전 값 유지 (Req 2.10)
   // --------------------------------------------------------------------------
+  /** 사용자가 값을 입력하고 입력칸을 떠난 것처럼(포커스 이동·Enter) change 이벤트를 낸다. */
+  async function commitText(text: any, value: string): Promise<void> {
+    text.setValue(value);
+    await text.inputEl.listeners?.change?.();
+  }
+
   describe("base URL 검증 (addBaseUrlSetting)", () => {
     it("잘못된 scheme 입력은 Notice로 거부하고 이전 유효값을 유지한다", async () => {
       const { tab, plugin } = makeTab({
@@ -503,13 +514,36 @@ describe("Multi-Provider 설정 UI (Task 8.2)", () => {
       const text = h.settingRegistry.at(-1).texts[0];
 
       // scheme이 http(s)가 아닌 경우: 거부 + 이전 값 유지
-      await text._onChange("ftp://bad.example.com");
+      await commitText(text, "ftp://bad.example.com");
       expect(h.noticeMessages).toContain("INVALID_BASE_URL");
       expect(plugin.settings.openaiBaseUrl).toBe("https://api.openai.com/v1");
 
       // scheme 자체가 없는 문자열도 거부
-      await text._onChange("not-a-url");
+      await commitText(text, "not-a-url");
       expect(plugin.settings.openaiBaseUrl).toBe("https://api.openai.com/v1");
+    });
+
+    it("입력을 마치기 전에는 저장하지도, 모델 목록을 부르지도 않는다", async () => {
+      // 글자마다 저장하면 입력 중인 주소("https://api.open")로 모델 목록을 요청해 API 키가
+      // 그 주소로 가고, 형식이 틀린 중간값마다 오류 알림이 뜬다.
+      const { tab, plugin } = makeTab({
+        settings: { aiBackend: "openai", language: "en", openaiBaseUrl: "https://api.openai.com/v1" },
+      });
+      h.settingRegistry.length = 0;
+      h.noticeMessages.length = 0;
+      renderDefinition(tab.addBaseUrlSetting(
+        "Base URL", "desc", "ph",
+        () => plugin.settings.openaiBaseUrl,
+        (v: string) => { plugin.settings.openaiBaseUrl = v; },
+        "INVALID_BASE_URL"
+      ));
+      const text = h.settingRegistry.at(-1).texts[0];
+
+      for (const typed of ["h", "https://api.open"]) await text._onChange?.(typed);
+
+      expect(plugin.settings.openaiBaseUrl).toBe("https://api.openai.com/v1");
+      expect(plugin.saveSettings).not.toHaveBeenCalled();
+      expect(h.noticeMessages).toEqual([]);
     });
 
     it("유효한 http(s) base URL은 수락하고 영속 저장한다", async () => {
@@ -528,7 +562,7 @@ describe("Multi-Provider 설정 UI (Task 8.2)", () => {
       ));
       const text = h.settingRegistry.at(-1).texts[0];
 
-      await text._onChange("https://proxy.local/v1");
+      await commitText(text, "https://proxy.local/v1");
       expect(plugin.settings.openaiBaseUrl).toBe("https://proxy.local/v1");
       expect(plugin.saveSettings).toHaveBeenCalled();
     });

@@ -129,23 +129,25 @@ export class GeminiSettingTab extends PluginSettingTab {
       name,
       desc,
       render: (setting) => {
-        setting.addText((text) =>
-          text
-            .setPlaceholder(placeholder)
-            .setValue(getCurrent())
-            .onChange(async (value) => {
-              const trimmed = value.trim();
-              // 형식 검증 실패 시: 영속하지 않고 이전 유효값 유지 (Req 2.10)
-              if (!isValidBaseUrl(trimmed)) {
-                new Notice(invalidMsg);
-                return;
-              }
-              setValue(trimmed);
-              await this.plugin.saveSettings();
-              // base URL 변경 시 모델 목록 재로드 예약
-              this.scheduleModelReload();
-            })
-        );
+        setting.addText((text) => {
+          text.setPlaceholder(placeholder).setValue(getCurrent());
+          // 입력을 마쳤을 때(포커스 이동·Enter) 한 번만 검사·저장한다. 글자마다 하면 입력 중인
+          // 주소("https://api.open")로 모델 목록을 요청해 API 키가 그 주소로 가고, 형식이 틀린
+          // 중간값마다 오류 알림이 뜬다.
+          const commit = async (): Promise<void> => {
+            const trimmed = text.getValue().trim();
+            // 형식 검증 실패 시: 영속하지 않고 이전 유효값 유지 (Req 2.10)
+            if (!isValidBaseUrl(trimmed)) {
+              new Notice(invalidMsg);
+              return;
+            }
+            setValue(trimmed);
+            await this.plugin.saveSettings();
+            // base URL 변경 시 모델 목록 재로드 예약
+            this.scheduleModelReload();
+          };
+          text.inputEl.addEventListener("change", () => void commit());
+        });
       },
     };
   }
