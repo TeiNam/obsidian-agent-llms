@@ -130,6 +130,15 @@ export const NOTICE_I18N = {
       `Indexed ${indexed} notes that changed while Obsidian was closed${failed > 0 ? `, ${failed} failed` : ""}.`,
     indexStartupTooMany: (changes: number) =>
       `${changes} notes changed or disappeared since the last index. To avoid unexpected embedding costs they were not indexed automatically. Run "Index vault" when you are ready.`,
+    indexDone: (summary: string) => `Indexing complete: ${summary}`,
+    indexStopped: (summary: string) =>
+      `Indexing stopped (${summary}). Run "Index vault" again to continue where it stopped.`,
+    indexCountProcessed: (n: number) => `${n} processed`,
+    indexCountUpToDate: (n: number) => `${n} up to date`,
+    indexCountEmpty: (n: number) => `${n} empty`,
+    indexCountRemoved: (n: number) => `${n} removed`,
+    indexCountFailed: (n: number) => `${n} failed`,
+    indexCountIncomplete: (n: number) => `${n} without embeddings (retried on the next indexing)`,
 
     // ---- AI 백엔드 오류 ----
     // 채팅 뷰가 `error(e)`로 감싸 화면에 그대로 띄우므로 사용자에게 보이는 문구다.
@@ -311,6 +320,15 @@ export const NOTICE_I18N = {
       `Obsidian 이 꺼져 있는 동안 바뀐 노트 ${indexed}개를 색인했습니다${failed > 0 ? ` (${failed}개 실패)` : ""}.`,
     indexStartupTooMany: (changes: number) =>
       `지난 색인 뒤 노트 ${changes}개가 바뀌거나 사라졌습니다. 예상하지 못한 임베딩 비용을 막으려고 저절로 색인하지 않았습니다. 준비되면 "볼트 인덱싱"을 실행하세요.`,
+    indexDone: (summary: string) => `인덱싱 완료: ${summary}`,
+    indexStopped: (summary: string) =>
+      `인덱싱을 멈췄습니다 (${summary}). "볼트 인덱싱"을 다시 실행하면 멈춘 곳부터 이어서 합니다.`,
+    indexCountProcessed: (n: number) => `${n}개 처리`,
+    indexCountUpToDate: (n: number) => `${n}개 최신`,
+    indexCountEmpty: (n: number) => `${n}개 빈 파일`,
+    indexCountRemoved: (n: number) => `${n}개 삭제 정리`,
+    indexCountFailed: (n: number) => `${n}개 실패`,
+    indexCountIncomplete: (n: number) => `${n}개 임베딩 미완료(다음 인덱싱에서 재시도)`,
 
     // ---- AI 백엔드 오류 ----
     errNoApiKey: (backend: string) => `${backend} API 키가 설정되지 않았습니다. 설정에서 API 키를 입력하세요.`,
@@ -489,6 +507,15 @@ export const NOTICE_I18N = {
       `Obsidian を閉じている間に変更されたノート${indexed}件をインデックスしました${failed > 0 ? `（${failed}件失敗）` : ""}。`,
     indexStartupTooMany: (changes: number) =>
       `前回のインデックス以降に${changes}件のノートが変更または削除されました。予期しない埋め込みコストを避けるため自動ではインデックスしていません。準備ができたら「ボルトをインデックス」を実行してください。`,
+    indexDone: (summary: string) => `インデックス完了: ${summary}`,
+    indexStopped: (summary: string) =>
+      `インデックスを中止しました（${summary}）。「ボルトをインデックス」を再実行すると中止したところから続けます。`,
+    indexCountProcessed: (n: number) => `${n}件処理`,
+    indexCountUpToDate: (n: number) => `${n}件最新`,
+    indexCountEmpty: (n: number) => `${n}件空ファイル`,
+    indexCountRemoved: (n: number) => `${n}件削除`,
+    indexCountFailed: (n: number) => `${n}件失敗`,
+    indexCountIncomplete: (n: number) => `${n}件埋め込み未完了（次回のインデックスで再試行）`,
 
     // ---- AI 백엔드 오류 ----
     errNoApiKey: (backend: string) => `${backend} APIキーが設定されていません。設定でAPIキーを入力してください。`,

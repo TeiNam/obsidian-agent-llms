@@ -478,6 +478,8 @@ export class VaultIndexer {
   client: IAiClient;
   private index = new ChangeCountingMap<string, VaultIndexEntry>();
   private indexing = false;
+  // 사용자가 볼트 색인을 멈췄는지. 노트 사이마다 보고, 색인이 끝나면 내린다.
+  private isCancelRequested = false;
   private useEmbeddings = true;
   // 인덱싱 중 발생한 파일 변경을 큐잉하기 위한 대기열
   private pendingFiles: Set<string> = new Set();
@@ -574,7 +576,13 @@ export class VaultIndexer {
         return await this.runIndexVault(onProgress, isQuiet);
       } finally {
         this.indexing = false;
+        this.isCancelRequested = false;
       }
+    }
+
+    /** 진행 중인 볼트 색인을 다음 노트 앞에서 멈춘다. 다시 돌리면 증분 색인이라 멈춘 곳부터 이어진다. */
+    cancelIndexVault(): void {
+      if (this.indexing) this.isCancelRequested = true;
     }
 
     /**
@@ -648,7 +656,12 @@ export class VaultIndexer {
       // 다시 해도 실패하면(할당량 소진 등) 이번 실행에서는 더 기다리지 않는다.
       // 남은 노트는 미완료로 표시되어 다음 색인이 이어 받는다.
       let shouldRetry = true;
+      let isCancelled = false;
       for (const file of filesToIndex) {
+        if (this.isCancelRequested) {
+          isCancelled = true;
+          break;
+        }
         try {
           const content = await this.readIndexContent(file);
           if (!content.trim()) {
@@ -692,15 +705,16 @@ export class VaultIndexer {
       // 인덱싱 중 큐잉된 파일들을 순차 처리
       await this.processPendingFiles();
 
-      let msg = `인덱싱 완료: ${processed}개 처리`;
-      if (upToDate > 0) msg += `, ${upToDate}개 최신`;
-      if (skippedEmpty > 0) msg += `, ${skippedEmpty}개 빈 파일`;
-      if (removedPaths.length > 0) msg += `, ${removedPaths.length}개 삭제 정리`;
-      if (failures.length > 0) msg += `, ${failures.length}개 실패`;
-      if (incompleteCount > 0) msg += `, ${incompleteCount}개 임베딩 미완료(다음 인덱싱에서 재시도)`;
-      notify(msg);
+      const counts = [t.indexCountProcessed(processed)];
+      if (upToDate > 0) counts.push(t.indexCountUpToDate(upToDate));
+      if (skippedEmpty > 0) counts.push(t.indexCountEmpty(skippedEmpty));
+      if (removedPaths.length > 0) counts.push(t.indexCountRemoved(removedPaths.length));
+      if (failures.length > 0) counts.push(t.indexCountFailed(failures.length));
+      if (incompleteCount > 0) counts.push(t.indexCountIncomplete(incompleteCount));
+      const summary = counts.join(", ");
+      notify(isCancelled ? t.indexStopped(summary) : t.indexDone(summary));
 
-      return { processed, skipped: upToDate + skippedEmpty, errors: failures };
+      return { processed, skipped: upToDate + skippedEmpty, errors: failures, isCancelled };
     }
 
     /**

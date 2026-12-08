@@ -515,6 +515,8 @@ export interface IndexResult {
   processed: number;
   skipped: number;
   errors: IndexFailure[];
+  /** 사용자가 멈췄으면 true. 남은 노트는 다음 색인이 이어 받는다. */
+  isCancelled?: boolean;
 }
 
 // 모델 정보 (목록 조회 결과)
