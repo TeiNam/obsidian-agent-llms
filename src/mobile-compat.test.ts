@@ -450,6 +450,21 @@ describe("모바일 배포 번들", () => {
     });
   });
 
+  it("노트 이름을 바꾸면 색인 항목을 새 경로로 옮겨 벡터를 다시 쓴다", async () => {
+    const { plugin, app } = runtime();
+    await plugin.onload();
+    const file = app.vault.getMarkdownFiles()[0];
+    plugin.indexer.client.getEmbedding = vi.fn(async () => [0.1, 0.2, 0.3]);
+    await plugin.indexer.indexFile(file);
+    const onRename = app.vault.on.mock.calls.find(([name]: any[]) => name === "rename")[1];
+
+    onRename(Object.assign(file, { path: "moved.md", basename: "moved" }), "note.md");
+
+    // 예전에는 구 경로 항목을 지우고 새로 색인해, 내용이 같아도 모든 조각을 다시 임베딩했다.
+    const entries = plugin.indexer.getEntries();
+    expect(entries.map((e: any) => [e.path, e.needsReindex, e.chunks[0].embedding.length])).toEqual([["moved.md", true, 3]]);
+  });
+
   it.each([true, false])("모바일=%s: Enter와 IME 조합 중 전송 동작을 구분한다", async (mobile) => {
     const { plugin } = runtime(mobile);
     await plugin.onload();

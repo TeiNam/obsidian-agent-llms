@@ -512,8 +512,9 @@ export default class GeminiAssistantPlugin extends Plugin {
       })
     );
 
-    // 이름 변경/이동: 구 경로 엔트리를 제거하고 새 경로를 인덱싱한다.
-    // 이 처리가 없으면 존재하지 않는 노트가 검색 결과에 영구 잔존한다.
+    // 이름 변경/이동: 색인 항목을 새 경로로 옮기고 다시 색인한다.
+    // 구 경로를 남기면 존재하지 않는 노트가 검색 결과에 영구 잔존한다. 옮긴 항목의 벡터는
+    // 다시 쓰므로 내용이 같으면 다시 임베딩하지 않는다.
     this.registerEvent(
       this.app.vault.on("rename", (file, oldPath) => {
         if (!(file instanceof TFile)) return;
@@ -523,10 +524,14 @@ export default class GeminiAssistantPlugin extends Plugin {
           window.clearTimeout(pending);
           this.indexDebounceTimers.delete(oldPath);
         }
-        this.indexer.removeFile(oldPath);
+        if (isIndexableTextExtension(file.extension)) {
+          this.indexer.moveEntry(oldPath, file.path);
+          this.scheduleIndex(file);
+        } else {
+          this.indexer.removeFile(oldPath);
+        }
         this.forgetNoteAccess(oldPath);
         void this.refreshSynthesisSource(oldPath);
-        if (isIndexableTextExtension(file.extension)) this.scheduleIndex(file);
       })
     );
 

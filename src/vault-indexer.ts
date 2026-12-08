@@ -334,6 +334,9 @@ const LEXICAL_FUSION_WEIGHT = 0.5;
 /** 발췌(excerpt) 최대 길이. 검색 결과 미리보기와 LLM 컨텍스트에 사용된다. */
 const EXCERPT_MAX_CHARS = 500;
 
+/** 조각 임베딩이 실패한 노트를 다시 시도하기 전 기다리는 시간(속도 제한 회복용) */
+const CHUNK_RETRY_DELAY_MS = 1000;
+
 /** TFile 테스트 더블처럼 extension이 비어 있어도 경로에서 확장자를 복원한다. */
 function fileExtension(file: TFile): string {
   const explicit = typeof file.extension === "string" ? file.extension : "";
@@ -559,6 +562,9 @@ export class VaultIndexer {
         }
       }
 
+      // 다시 해도 실패하면(할당량 소진 등) 이번 실행에서는 더 기다리지 않는다.
+      // 남은 노트는 미완료로 표시되어 다음 색인이 이어 받는다.
+      let shouldRetry = true;
       for (const file of filesToIndex) {
         try {
           const content = await this.readIndexContent(file);
@@ -573,22 +579,12 @@ export class VaultIndexer {
           }
           // indexFile 내부의 lastModified 체크를 우회하기 위해 직접 인덱싱
           await this.forceIndexFile(file);
+          if (shouldRetry) shouldRetry = await this.retryFailedChunks(file);
           processed++;
         } catch (error) {
           const reason = error instanceof Error ? error.message : String(error);
           failures.push({ path: file.path, reason });
           console.error(`인덱싱 실패: ${file.path}`, error);
-          // API 속도 제한 에러 시 잠시 대기 후 재시도
-          if (this.useEmbeddings) {
-            await sleep(1000);
-            try {
-              await this.forceIndexFile(file);
-              failures.pop();
-              processed++;
-            } catch {
-              // 재시도도 실패하면 넘어감
-            }
-          }
         }
         const currentProgress = processed + failures.length + skippedEmpty;
         maxReportedProgress = Math.max(maxReportedProgress, currentProgress);
@@ -622,6 +618,20 @@ export class VaultIndexer {
       new Notice(msg);
 
       return { processed, skipped: skippedUpToDate.length + skippedEmpty, errors: failures };
+    }
+
+    /**
+     * 조각 임베딩이 일부 실패한 노트(속도 제한 등)를 잠시 뒤 한 번 더 색인한다.
+     * 조각 오류는 buildEntry 안에서 삼키므로 예외로는 알 수 없다. 다시 색인할 때 이미 받은
+     * 조각의 벡터는 다시 쓰므로, 실패한 조각만 다시 보낸다.
+     *
+     * @returns 다시 시도했는데도 미완료로 남았으면 false
+     */
+    private async retryFailedChunks(file: TFile): Promise<boolean> {
+      if (!this.useEmbeddings || !this.index.get(file.path)?.needsReindex) return true;
+      await sleep(CHUNK_RETRY_DELAY_MS);
+      await this.forceIndexFile(file);
+      return !this.index.get(file.path)?.needsReindex;
     }
 
     // lastModified 체크 없이 강제 인덱싱
@@ -698,12 +708,15 @@ export class VaultIndexer {
       const slices = splitIntoChunkSlices(body, this.chunkConfig);
 
       // 4) 청크별 임베딩 생성. 단일 청크 임베딩 실패는 격리한다 (Req 3.6)
+      // 텍스트가 같은 조각은 예전 벡터를 다시 쓴다. 이름 변경·이동(moveEntry)과 일부만 고친
+      // 편집에서 내용이 같은 조각까지 다시 돈을 내고 임베딩하지 않는다.
+      const previousVectors = chunkVectors(this.index.get(file.path));
       const chunks: IndexChunk[] = [];
       for (let i = 0; i < slices.length; i++) {
         const { text, charStart, heading } = slices[i];
-        let embedding: number[] = [];
+        let embedding: number[] = previousVectors.get(text) ?? [];
         let embedFailed = false;
-        if (this.useEmbeddings) {
+        if (embedding.length === 0 && this.useEmbeddings) {
           try {
             embedding = await this.client.getEmbedding(text);
           } catch (error) {
@@ -730,14 +743,14 @@ export class VaultIndexer {
       const tagText = metadata.tags.join(" ");
       const searchText = `${title}\n${content}${tagText ? `\n${tagText}` : ""}`.toLowerCase();
 
-      // 벡터를 하나도 확보하지 못한 엔트리는 불완전하다. 그냥 두면 mtime 기반 스킵
-      // 때문에 영구히 재시도되지 않으므로 needsReindex를 세워 다음 인덱싱에서 반드시
-      // 재대상이 되게 한다.
+      // 벡터가 없는 조각이 하나라도 있으면 불완전하다. 그냥 두면 mtime 기반 스킵 때문에
+      // 그 조각은 영구히 재시도되지 않고 검색에서 빠지므로 needsReindex를 세워 다음
+      // 인덱싱에서 반드시 재대상이 되게 한다(다시 색인할 때 성공한 조각은 다시 쓴다).
       //
       // 임베딩 호출을 아예 하지 않은 경우(useEmbeddings=false)도 포함해야 한다.
       // 임베딩 모델 접근 불가·모델 변경 직후 편집된 노트가 "벡터 없음 + 최신 mtime"으로
       // 굳으면, 접근이 복구되거나 재인덱싱을 해도 이 노트만 영구히 벡터를 못 갖는다.
-      const incomplete = legacyEmbedding.length === 0;
+      const incomplete = chunks.some((c) => c.embedding.length === 0);
 
       // lastModified는 "본문을 읽은 시점"의 mtime을 사용한다. 임베딩 호출이 끝난 뒤
       // file.stat.mtime을 읽으면, 그 사이 사용자가 편집한 내용에 최신 도장을 찍어
@@ -871,13 +884,15 @@ export class VaultIndexer {
   }
 
   /**
-   * 파일 이름 변경/이동을 인덱스에 반영한다.
-   * 구 경로 엔트리를 제거하고 새 경로를 인덱싱한다. 이 처리가 없으면 구 경로 엔트리가
-   * 영구 잔존해 존재하지 않는 노트가 검색 결과에 나온다.
+   * 이름 변경·이동: 항목을 새 경로로 옮기고 다시 색인할 대상으로 표시한다.
+   * 구 경로를 남기면 존재하지 않는 노트가 검색에 나온다. 지우고 새로 색인하면 내용이 같아도
+   * 모든 조각을 다시 임베딩한다(폴더 정리 한 번에 노트 수만큼 비용이 다시 나간다).
+   * 옮겨 두면 다음 색인이 같은 텍스트의 벡터를 다시 쓰고 제목·링크·검색어만 새로 만든다.
    */
-  async renameFile(oldPath: string, file: TFile): Promise<void> {
-    this.index.delete(oldPath);
-    await this.indexFile(file);
+  moveEntry(oldPath: string, newPath: string): void {
+    const entry = this.index.get(oldPath);
+    this.removeFile(oldPath);
+    if (entry) this.index.set(newPath, { ...entry, path: newPath, needsReindex: true });
   }
 
   removeFile(path: string): void {
@@ -1460,6 +1475,15 @@ export class VaultIndexer {
   get isIndexing(): boolean {
     return this.indexing;
   }
+}
+
+/** 항목의 조각 텍스트 → 벡터. 벡터가 없는(실패·폐기된) 조각은 넣지 않는다. */
+function chunkVectors(entry: VaultIndexEntry | undefined): Map<string, number[]> {
+  const vectors = new Map<string, number[]>();
+  for (const chunk of entry?.chunks ?? []) {
+    if (chunk.embedding.length > 0) vectors.set(chunk.text, chunk.embedding);
+  }
+  return vectors;
 }
 
 function sleep(ms: number): Promise<void> {

@@ -200,7 +200,15 @@ describe("VaultIndexer 진행률 단조 증가", () => {
       progressValues.push(current);
     });
 
-    await indexer.indexVault(onProgress);
+    // 실패한 노트는 1초 뒤 다시 시도한다. 가짜 시계로 기다림을 건너뛴다.
+    vi.useFakeTimers();
+    try {
+      const run = indexer.indexVault(onProgress);
+      await vi.runAllTimersAsync();
+      await run;
+    } finally {
+      vi.useRealTimers();
+    }
 
     // 진행률이 단조 증가하는지 확인
     for (let i = 1; i < progressValues.length; i++) {
@@ -252,7 +260,15 @@ describe("VaultIndexer 진행률 단조 증가", () => {
       progressValues.push(current);
     });
 
-    await indexer.indexVault(onProgress);
+    // 실패한 노트는 1초 뒤 다시 시도한다. 가짜 시계로 기다림을 건너뛴다.
+    vi.useFakeTimers();
+    try {
+      const run = indexer.indexVault(onProgress);
+      await vi.runAllTimersAsync();
+      await run;
+    } finally {
+      vi.useRealTimers();
+    }
 
     // 모든 진행률 값이 단조 증가해야 함
     for (let i = 1; i < progressValues.length; i++) {
