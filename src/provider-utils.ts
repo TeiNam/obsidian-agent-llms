@@ -14,8 +14,6 @@ import type {
 	GeminiAssistantSettings,
 } from "./types";
 
-export type { EffortLevel };
-
 // === maxTokens 입력 정규화 ===
 
 /** maxTokens 허용 하한(1 미만은 무의미). */
