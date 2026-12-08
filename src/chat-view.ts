@@ -4,7 +4,9 @@ import type { ChatMessage, ConverseMessage, ContentBlockToolUse, ModelInfo, Chat
 import { TOOLS } from "./obsidian-tools";
 import { BRANDING } from "./branding";
 import { trimConversationHistory, CHARS_PER_TOKEN } from "./token-trimmer";
-import { isToolError, updateToolFailureState, type ToolFailureState } from "./tool-failure-tracker";
+import { isToolError } from "./tool-failure-tracker";
+import { MAX_TOOL_ROUNDS, runAgentLoop, type AgentLoopEnd } from "./agent-loop";
+import { createStreamRenderer } from "./chat-stream-renderer";
 import { prepareRegeneration } from "./regenerate-helper";
 import { needsToolConfirmation } from "./tool-confirm-utils";
 import {
@@ -470,10 +472,8 @@ export class ChatView extends ItemView {
   }
 
   private handleStop(): void {
-    if (this.abortController) {
-      this.abortController.abort();
-      this.abortController = null;
-    }
+    // 컨트롤러를 비우지 않는다. 진행 중인 응답이 같은 신호로 중단을 확인하고, 끝날 때 스스로 비운다.
+    this.abortController?.abort();
   }
 
   // 어시스턴트 메시지 상단에 아이콘 + 이름 라벨을 추가하는 헬퍼
@@ -564,260 +564,54 @@ export class ChatView extends ItemView {
 
   private async generateResponse(contextPrefix?: string): Promise<void> {
       this.setGenerating(true);
-      this.abortController = new AbortController();
+      // 이 응답의 중지 신호. 중지 여부는 이 컨트롤러로만 판단한다.
+      const controller = new AbortController();
+      this.abortController = controller;
       const startTime = Date.now();
 
       // 어시스턴트 메시지 컨테이너
       const msgEl = this.messagesEl.createDiv({ cls: "ba-message ba-message-assistant" });
       this.addAssistantLabel(msgEl);
       const contentEl = msgEl.createDiv({ cls: "ba-message-content" });
-      const thinkingEl = contentEl.createSpan({ cls: "ba-thinking", text: this.t.thinking });
+      contentEl.createSpan({ cls: "ba-thinking", text: this.t.thinking });
       this.scrollToBottom();
 
-      // Converse API용 메시지 히스토리 구성
-      // 원본 this.messages는 변경하지 않고, API 호출용 복사본에만 컨텍스트 접두사 적용
-      const converseMessages: ConverseMessage[] = this.messages.map((m, i) => ({
-        role: m.role,
-        content: [{ text: (contextPrefix && i === this.messages.length - 1 && m.role === "user")
-          ? contextPrefix + m.content
-          : m.content }],
-      }));
-
-      // 바이너리 첨부 파일을 마지막 user 메시지에 추가.
-      //
-      // 첨부 후 백엔드를 전환했을 수 있으므로 전송 시점에 한 번 더 확인한다.
-      // addLocalFile의 게이팅만으로는 "Bedrock에서 이미지 첨부 → Gemini로 전환 → 전송"
-      // 경로를 막지 못하고, 그 경로에서 블록은 변환기에서 조용히 사라진다.
-      if (this.attachedBinaryFiles.size > 0 && converseMessages.length > 0) {
-        const backend = this.plugin.settings.aiBackend;
-        const lastUserIdx = converseMessages.length - 1;
-        const dropped: string[] = [];
-
-        for (const [path, data] of this.attachedBinaryFiles) {
-          const ext = path.split(".").pop()?.toLowerCase() || "";
-          // 첨부 후 백엔드를 전환했을 수 있다. 전환 경로는 첨부 게이팅을 이미 통과한
-          // 상태이므로 전송 시점에 형식별로 다시 판정해야 한다.
-          if (!supportsAttachmentFormat(backend, ext)) {
-            dropped.push(path);
-            continue;
-          }
-          if (converseMessages[lastUserIdx].role !== "user") continue;
-          const block = this.buildBinaryContentBlock(path, ext, data);
-          if (block) {
-            converseMessages[lastUserIdx].content.unshift(block);
-          }
-        }
-
-        if (dropped.length > 0) {
-          new Notice(this.t.binaryDropped(dropped.join(", ")));
-        }
-      }
-
-      const MAX_TOOL_ROUNDS = 10; // 무한 루프 방지
-      const MAX_TOOL_FAILURES = 3; // 연속 또는 같은 도구의 실패 허용 횟수
-      let failures: ToolFailureState = { consecutive: 0, byTool: {} };
-      let stopForFailures = false;
-      let fullText = "";
-
+      const converseMessages = this.buildConverseMessages(contextPrefix);
       // 옵시디언 내장 도구 + MCP 도구 합치기
       const allTools = [...TOOLS, ...(this.plugin.mcpManager?.getAllTools() ?? [])];
-
       // ── 대화 히스토리 토큰 트리밍 (REQ-3) ──
       // 컨텍스트 윈도우 초과 방지를 위해 오래된 메시지부터 제거
       this.trimMessages(converseMessages, allTools);
 
+      const stream = createStreamRenderer(this.app, this, contentEl, () => this.scrollToBottom());
       try {
-        let round = 0;
-        for (; round < MAX_TOOL_ROUNDS; round++) {
-          if (this.abortController?.signal.aborted) break;
-
-          // 텍스트 스트리밍 렌더링용
-          let roundText = "";
-
-          // requestAnimationFrame 기반 디바운싱 변수
-          let renderPending = false;
-          let streamingPreEl: HTMLPreElement | null = null;
-          // 스트리밍 텍스트를 감싸는 wrapper (도구 호출 UI 보존을 위해 별도 div 사용)
-          const streamingState = { wrapper: null as HTMLElement | null };
-
-          const result = await this.plugin.aiClient.converse(
-            converseMessages,
-            allTools,
-            (delta) => {
-              // 텍스트 델타: 누적만 하고 렌더링은 다음 프레임에서 한 번만 수행
-              if (this.abortController?.signal.aborted) return;
-              if (thinkingEl.parentElement) thinkingEl.remove();
-              // 다음 라운드 "생각 중..." 표시도 제거
-              const pendingThinking = contentEl.querySelector(".ba-thinking");
-              if (pendingThinking) pendingThinking.remove();
-              roundText += delta;
-              fullText += delta;
-
-              // 렌더링이 이미 예약되어 있으면 누적만 하고 리턴
-              if (renderPending) return;
-              renderPending = true;
-
-              window.requestAnimationFrame(() => {
-                renderPending = false;
-                if (this.abortController?.signal.aborted) return;
-
-                // 스트리밍 중에는 별도 div 안의 <pre> 태그로 빠르게 표시
-                // Dataview 등 다른 플러그인 간섭을 방지하기 위해 MarkdownRenderer는 완료 후에만 호출
-                if (!streamingPreEl) {
-                  streamingState.wrapper = contentEl.createDiv({ cls: "ba-streaming-wrapper" });
-                  streamingPreEl = streamingState.wrapper.createEl("pre", { cls: "ba-streaming-text" });
-                }
-                streamingPreEl.textContent = roundText;
-                this.scrollToBottom();
-              });
+        const { text, end } = await runAgentLoop({
+          client: this.plugin.aiClient,
+          messages: converseMessages,
+          tools: allTools,
+          signal: controller.signal,
+          webSearch: this.webSearchEnabled,
+          hooks: {
+            onText: (delta) => stream.append(delta),
+            onRoundEnd: (roundText) => stream.finish(roundText),
+            executeTool: (block) => this.executeAndRenderTool(block, contentEl),
+            onNextRound: () => {
+              // 다음 라운드 전 "생각 중..." 표시
+              contentEl.createSpan({ cls: "ba-thinking", text: this.t.thinking });
+              this.scrollToBottom();
             },
-            this.abortController.signal,
-            this.webSearchEnabled
-          );
-
-          // 스트리밍 완료 후 마크다운으로 최종 렌더링 (스트리밍 wrapper만 교체)
-          if (streamingState.wrapper && roundText) {
-            streamingState.wrapper.empty();
-            streamingPreEl = null;
-            await MarkdownRenderer.render(this.app, roundText, streamingState.wrapper, "", this);
-            streamingState.wrapper = null;
-            this.scrollToBottom();
-          }
-
-          // 어시스턴트 응답을 히스토리에 추가 (Converse API 형식)
-          const assistantContent: unknown[] = [];
-          for (const block of result.contentBlocks) {
-            if (block.type === "text") {
-              const textEntry: Record<string, unknown> = { text: block.text };
-              // Gemini 3.x 텍스트 파트 thoughtSignature 보존 (권장)
-              if (block.thoughtSignature) {
-                textEntry.thoughtSignature = block.thoughtSignature;
-              }
-              assistantContent.push(textEntry);
-            } else if (block.type === "tool_use") {
-              const toolUseEntry: Record<string, unknown> = {
-                toolUseId: block.toolUseId,
-                name: block.name,
-                input: block.input,
-              };
-              // Gemini 3.x thought signature 보존 (function calling 필수)
-              if (block.thoughtSignature) {
-                toolUseEntry.thoughtSignature = block.thoughtSignature;
-              }
-              assistantContent.push({ toolUse: toolUseEntry });
-            }
-          }
-          converseMessages.push({ role: "assistant", content: assistantContent });
-
-          // 도구 호출이 없으면 종료
-          if (result.stopReason !== "tool_use") break;
-
-          // 도구 호출 블록 수집 및 실행
-          const toolBlocks = result.contentBlocks.filter(
-            (b): b is ContentBlockToolUse => b.type === "tool_use"
-          );
-
-          if (toolBlocks.length === 0) break;
-
-          // 각 도구 실행 및 UI 표시
-          const toolResultContents: unknown[] = [];
-
-          for (const toolBlock of toolBlocks) {
-            if (this.abortController?.signal.aborted) break;
-
-            const toolResult = await this.executeAndRenderTool(toolBlock, contentEl);
-
-            // 실패 카운터 관리: 에러 문자열 접두사로 실패 여부 판별
-            const tracked = updateToolFailureState(
-              failures,
-              toolBlock.name,
-              toolResult,
-              MAX_TOOL_FAILURES
-            );
-            failures = tracked.state;
-            stopForFailures = tracked.shouldStop;
-
-            toolResultContents.push({
-              toolResult: {
-                toolUseId: toolBlock.toolUseId,
-                name: toolBlock.name,
-                content: [{ text: toolResult }],
-              },
-            });
-
-            // 실패 한도 초과 시 루프 조기 중단
-            if (stopForFailures) {
-              break;
-            }
-          }
-
-          // 실패 한도 초과 시 전체 도구 루프 중단 + 사용자 안내
-          if (stopForFailures) {
-            contentEl.createDiv({
-              cls: "ba-error",
-              text: this.t.toolConsecutiveFailures,
-            });
-            this.scrollToBottom();
-            break;
-          }
-
-          // 도구 결과를 user 메시지로 추가 (Converse API 규약)
-          converseMessages.push({ role: "user", content: toolResultContents });
-
-          // 다음 라운드 전 "생각 중..." 표시
-          contentEl.createSpan({ cls: "ba-thinking", text: this.t.thinking });
-          this.scrollToBottom();
-        }
-
-        // 라운드 한도에 걸리면 모델이 마지막 도구 결과를 보지 못한 채 끝난다. 알리지 않으면
-        // 사용자는 작업이 중간에 멈췄는지 알 수 없다.
-        if (round === MAX_TOOL_ROUNDS && !this.abortController?.signal.aborted) {
-          contentEl.createDiv({ cls: "ba-error", text: this.t.toolRoundLimit(MAX_TOOL_ROUNDS) });
-          this.scrollToBottom();
-        }
-
-        // 인용 검증 — 모델이 지어낸 노트 경로를 표시한다.
-        this.appendCitationWarning(msgEl, fullText);
-
-        // 응답 시간 표시
-        const duration = ((Date.now() - startTime) / 1000).toFixed(1);
-        const footer = msgEl.createDiv({ cls: "ba-response-footer" });
-        footer.createSpan({ cls: "ba-duration", text: `${duration}s` });
-
-        // 재생성 버튼 추가 (REQ-8)
-        const regenBtn = footer.createEl("button", {
-          cls: "ba-regenerate-btn",
-          attr: { "aria-label": this.t.regenerate },
+          },
         });
-        setIcon(regenBtn, "refresh-cw");
-        regenBtn.createSpan({ text: this.t.regenerate });
-        regenBtn.addEventListener("click", () => {
-          if (!this.isGenerating) {
-            void this.regenerateLastResponse();
-          }
-        });
-
-        // 최종 텍스트를 ChatMessage 히스토리에 저장
-        if (fullText) {
-          this.messages.push({
-            role: "assistant",
-            content: fullText,
-            timestamp: Date.now(),
-          });
-        }
-
-        // 대화 히스토리 영속화
-        this.persistHistory();
+        this.showLoopLimit(contentEl, end);
+        // 중지한 답도 받은 데까지 기록에 남긴다.
+        this.completeResponse(msgEl, text, startTime);
       } catch (error) {
-        // 사용자가 중단한 경우 에러 표시 안 함
-        if (this.abortController?.signal.aborted) {
-          // 중단 시점까지의 텍스트는 유지
-        } else {
-          contentEl.createDiv({
-            cls: "ba-error",
-            text: this.t.error((error as Error).message),
-          });
-        }
+        contentEl.createDiv({
+          cls: "ba-error",
+          text: this.t.error((error as Error).message),
+        });
+      } finally {
+        if (this.abortController === controller) this.abortController = null;
       }
 
       // 라운드 끝에 만든 "생각 중..." 표시는 다음 라운드의 텍스트가 와야 지워진다.
@@ -825,6 +619,96 @@ export class ChatView extends ItemView {
       contentEl.querySelectorAll(".ba-thinking").forEach((el) => el.remove());
       this.setGenerating(false);
     }
+
+  /** API 호출용 대화 복사본을 만든다. 원본 this.messages 는 바꾸지 않는다. */
+  private buildConverseMessages(contextPrefix?: string): ConverseMessage[] {
+    // 컨텍스트 접두사는 마지막 사용자 메시지의 복사본에만 붙인다.
+    const converseMessages: ConverseMessage[] = this.messages.map((m, i) => ({
+      role: m.role,
+      content: [{ text: (contextPrefix && i === this.messages.length - 1 && m.role === "user")
+        ? contextPrefix + m.content
+        : m.content }],
+    }));
+
+    // 바이너리 첨부 파일을 마지막 user 메시지에 추가.
+    //
+    // 첨부 후 백엔드를 전환했을 수 있으므로 전송 시점에 한 번 더 확인한다.
+    // addLocalFile의 게이팅만으로는 "Bedrock에서 이미지 첨부 → Gemini로 전환 → 전송"
+    // 경로를 막지 못하고, 그 경로에서 블록은 변환기에서 조용히 사라진다.
+    if (this.attachedBinaryFiles.size > 0 && converseMessages.length > 0) {
+      const backend = this.plugin.settings.aiBackend;
+      const lastUserIdx = converseMessages.length - 1;
+      const dropped: string[] = [];
+
+      for (const [path, data] of this.attachedBinaryFiles) {
+        const ext = path.split(".").pop()?.toLowerCase() || "";
+        // 첨부 후 백엔드를 전환했을 수 있다. 전환 경로는 첨부 게이팅을 이미 통과한
+        // 상태이므로 전송 시점에 형식별로 다시 판정해야 한다.
+        if (!supportsAttachmentFormat(backend, ext)) {
+          dropped.push(path);
+          continue;
+        }
+        if (converseMessages[lastUserIdx].role !== "user") continue;
+        const block = this.buildBinaryContentBlock(path, ext, data);
+        if (block) {
+          converseMessages[lastUserIdx].content.unshift(block);
+        }
+      }
+
+      if (dropped.length > 0) {
+        new Notice(this.t.binaryDropped(dropped.join(", ")));
+      }
+    }
+
+    return converseMessages;
+  }
+
+  /** 도구 한도에 걸려 끝났으면 알린다. 알리지 않으면 작업이 중간에 멈췄는지 알 수 없다. */
+  private showLoopLimit(contentEl: HTMLElement, end: AgentLoopEnd): void {
+    let message: string;
+    if (end === "tool-failures") message = this.t.toolConsecutiveFailures;
+    // 라운드 한도에 걸리면 모델이 마지막 도구 결과를 보지 못한 채 끝난다.
+    else if (end === "round-limit") message = this.t.toolRoundLimit(MAX_TOOL_ROUNDS);
+    else return;
+    contentEl.createDiv({ cls: "ba-error", text: message });
+    this.scrollToBottom();
+  }
+
+  /** 인용 검증·응답 시간·재생성 버튼을 붙이고, 받은 텍스트를 대화 기록에 남긴다. */
+  private completeResponse(msgEl: HTMLElement, text: string, startTime: number): void {
+    // 인용 검증 — 모델이 지어낸 노트 경로를 표시한다.
+    this.appendCitationWarning(msgEl, text);
+
+    // 응답 시간 표시
+    const duration = ((Date.now() - startTime) / 1000).toFixed(1);
+    const footer = msgEl.createDiv({ cls: "ba-response-footer" });
+    footer.createSpan({ cls: "ba-duration", text: `${duration}s` });
+
+    // 재생성 버튼 추가 (REQ-8)
+    const regenBtn = footer.createEl("button", {
+      cls: "ba-regenerate-btn",
+      attr: { "aria-label": this.t.regenerate },
+    });
+    setIcon(regenBtn, "refresh-cw");
+    regenBtn.createSpan({ text: this.t.regenerate });
+    regenBtn.addEventListener("click", () => {
+      if (!this.isGenerating) {
+        void this.regenerateLastResponse();
+      }
+    });
+
+    // 최종 텍스트를 ChatMessage 히스토리에 저장
+    if (text) {
+      this.messages.push({
+        role: "assistant",
+        content: text,
+        timestamp: Date.now(),
+      });
+    }
+
+    // 대화 히스토리 영속화
+    this.persistHistory();
+  }
 
 
   // ============================================

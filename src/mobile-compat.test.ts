@@ -106,7 +106,10 @@ function runtime(mobile = true, initial: Record<string, unknown> = {}, native: R
     TransformStream, ReadableStream, WritableStream, Blob, Request, Response, Headers,
     // Buffer는 PC(Electron)에만 있는 전역이다.
     ...(mobile ? {} : { Buffer }),
-    window: { crypto: globalThis.crypto, setTimeout, clearTimeout, setInterval: vi.fn(() => 1) },
+    window: {
+      crypto: globalThis.crypto, setTimeout, clearTimeout, setInterval: vi.fn(() => 1),
+      requestAnimationFrame: vi.fn(() => 1), cancelAnimationFrame: vi.fn(),
+    },
     activeDocument: doc,
   });
   const plugin = new module.exports.default();
@@ -315,6 +318,30 @@ describe("모바일 배포 번들", () => {
     expect(await app.vault.read()).toBe("# 제목\n\n수정한 본문");
     expect(plugin.aiChangeLedger.list()).toHaveLength(1);
     expect(plugin.aiClient.converse.mock.calls[0][1].some((tool: any) => tool.name === "read_note")).toBe(true);
+  });
+
+  it("응답을 받는 중에 중지하면 오류 없이 받은 데까지 대화 기록에 남긴다", async () => {
+    // 예전에는 중지가 컨트롤러를 null 로 바꿔 중단을 일반 오류로 표시했고, 받던 답이 기록에서 빠졌다.
+    const { plugin } = runtime();
+    await plugin.onload();
+    const view = plugin.registerView.mock.calls[0][1]({});
+    plugin.aiClient.converse = vi.fn(async (_messages: unknown, _tools: unknown, onTextDelta: (delta: string) => void) => {
+      onTextDelta("받던 답");
+      view.handleStop();
+      throw Object.assign(new Error("The operation was aborted."), { name: "AbortError" });
+    });
+    const persistHistory = vi.fn();
+    Object.assign(view, {
+      messages: [{ role: "user", content: "질문" }], messagesEl: element(),
+      setGenerating: vi.fn(), addAssistantLabel: vi.fn(), scrollToBottom: vi.fn(),
+      appendCitationWarning: vi.fn(), persistHistory,
+    });
+
+    await view.generateResponse();
+
+    expect(view.messages.at(-1)).toMatchObject({ role: "assistant", content: "받던 답" });
+    expect(persistHistory).toHaveBeenCalledTimes(1);
+    expect(view.abortController).toBeNull();
   });
 
   it("태그 생성은 본문을 바꾸지 않고 frontmatter 의 tags 에만 더한다", async () => {
