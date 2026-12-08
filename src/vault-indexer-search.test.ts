@@ -33,10 +33,10 @@ function makeClient(): { getEmbedding: ReturnType<typeof vi.fn> } & ConstructorP
 
 // 공백 전용(빈 문자열 포함) 문자열 생성기.
 // 스페이스/탭/개행/캐리지리턴 문자만으로 구성하며 minLength 기본값(0)으로 빈 문자열도 포함한다.
-const whitespaceOnlyArb = fc.stringOf(
-  fc.constantFrom(" ", "\t", "\n", "\r"),
-  { maxLength: 10 }
-);
+const whitespaceOnlyArb = fc.string({
+  unit: fc.constantFrom(" ", "\t", "\n", "\r"),
+  maxLength: 10,
+});
 
 describe("VaultIndexer 빈/공백 쿼리 검증", () => {
   // Feature: graph-rag-knowledge-base, Property 13: 빈 또는 공백 전용 쿼리는 무효 표시와 함께 빈 결과를 반환한다

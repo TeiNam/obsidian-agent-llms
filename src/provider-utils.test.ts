@@ -56,18 +56,19 @@ describe("provider-utils base URL 정규화", () => {
 		// base URL의 실제 입력 공간을 반영한 "정제된 코어" 생성기.
 		// URL-safe 문자만 사용하므로 앞뒤 공백·후행 슬래시를 포함하지 않는다.
 		// (빈 문자열도 허용하여 fallback 분기를 함께 검증한다.)
-		const cleanCore = fc.stringOf(
-			fc.constantFrom(
+		const cleanCore = fc.string({
+			unit: fc.constantFrom(
 				..."abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.:-_".split("")
 			),
-			{ maxLength: 30 }
-		);
+			maxLength: 30,
+		});
 		// 앞뒤에 덧붙일 공백 문자(공백/탭/개행 등) — 임의 개수
-		const whitespace = fc.stringOf(fc.constantFrom(" ", "\t", "\n", "\r", "\f", "\v"), {
+		const whitespace = fc.string({
+			unit: fc.constantFrom(" ", "\t", "\n", "\r", "\f", "\v"),
 			maxLength: 5,
 		});
 		// 후행에 덧붙일 슬래시(/) — 임의 개수
-		const trailingSlashes = fc.stringOf(fc.constant("/"), { maxLength: 5 });
+		const trailingSlashes = fc.string({ unit: fc.constant("/"), maxLength: 5 });
 
 		fc.assert(
 			fc.property(
@@ -115,16 +116,17 @@ describe("provider-utils base URL 검증", () => {
 		// --- 유효 케이스 생성기 ---
 		// 정규화 후 빈 문자열이 되는 입력(공백/탭/개행 + 후행 슬래시만으로 구성).
 		const emptyAfterNormalize = fc.tuple(
-			fc.stringOf(fc.constantFrom(" ", "\t", "\n", "\r", "\f", "\v"), { maxLength: 5 }),
-			fc.stringOf(fc.constant("/"), { maxLength: 5 }),
-			fc.stringOf(fc.constantFrom(" ", "\t", "\n"), { maxLength: 5 })
+			fc.string({ unit: fc.constantFrom(" ", "\t", "\n", "\r", "\f", "\v"), maxLength: 5 }),
+			fc.string({ unit: fc.constant("/"), maxLength: 5 }),
+			fc.string({ unit: fc.constantFrom(" ", "\t", "\n"), maxLength: 5 })
 		).map(([lead, slashes, trail]) => `${lead}${slashes}${trail}`);
 
 		// http:// 또는 https:// scheme으로 시작하는 유효 URL.
-		const hostPart = fc.stringOf(
-			fc.constantFrom(..."abcdefghijklmnopqrstuvwxyz0123456789.-".split("")),
-			{ minLength: 1, maxLength: 20 }
-		);
+		const hostPart = fc.string({
+			unit: fc.constantFrom(..."abcdefghijklmnopqrstuvwxyz0123456789.-".split("")),
+			minLength: 1,
+			maxLength: 20,
+		});
 		const httpUrl = fc
 			.tuple(fc.constantFrom("http", "https"), hostPart)
 			.map(([scheme, host]) => `${scheme}://${host}`);
@@ -142,10 +144,11 @@ describe("provider-utils base URL 검증", () => {
 			.map(([scheme, host]) => `${scheme}://${host}`);
 		// scheme이 없는(://가 없는) 일반 문자열 형식.
 		const noScheme = fc
-			.stringOf(
-				fc.constantFrom(..."abcdefghijklmnopqrstuvwxyz0123456789.-".split("")),
-				{ minLength: 1, maxLength: 20 }
-			)
+			.string({
+				unit: fc.constantFrom(..."abcdefghijklmnopqrstuvwxyz0123456789.-".split("")),
+				minLength: 1,
+				maxLength: 20,
+			})
 			.filter((s) => !/^https?:\/\//.test(s.trim().replace(/\/+$/, "")));
 		// "http" 문자열을 포함하지만 scheme 위치가 아닌 형식 (예: "//http://x", "xhttp://x").
 		const httpNotAtStart = hostPart.map((host) => `x-http://${host}`);
@@ -179,7 +182,7 @@ describe("provider-utils 임베딩 입력 절단", () => {
 	it("Property 10: truncateForEmbedding 결과는 길이가 maxChars 이하이고 입력의 접두사이며, 입력 길이가 maxChars 이하이면 입력을 그대로 반환한다", () => {
 		// 텍스트 생성기: 빈 문자열·경계·긴 입력·유니코드를 모두 포함한다.
 		//  - fc.string: 일반 ASCII 위주의 임의 문자열(빈 문자열 포함)
-		//  - fc.unicodeString / fc.fullUnicodeString: 다국어·이모지 등 유니코드 포함
+		//  - fc.string({ unit: "grapheme" | "binary" }): 다국어·이모지 등 유니코드 포함
 		//    (참고: JS의 .length/.slice는 UTF-16 코드 유닛 기준이므로 서로게이트 쌍이
 		//     포함될 수 있으나, 접두사 검증은 result === input.slice(0, result.length)
 		//     형태로 일관되게 작성하여 코드 유닛 기준에서 항상 성립한다.)
@@ -187,9 +190,9 @@ describe("provider-utils 임베딩 입력 절단", () => {
 		const textArb = fc.oneof(
 			fc.string(),
 			fc.string({ maxLength: 500 }),
-			fc.unicodeString(),
-			fc.fullUnicodeString(),
-			fc.fullUnicodeString({ maxLength: 500 })
+			fc.string({ unit: "grapheme" }),
+			fc.string({ unit: "binary" }),
+			fc.string({ unit: "binary", maxLength: 500 })
 		);
 
 		// maxChars 생성기: 1 이상의 정수. 작은 값(경계 근처)부터 큰 값까지 폭넓게 생성.
@@ -278,7 +281,7 @@ describe("provider-utils OpenAI 임베딩 모델 필터링", () => {
 		// 임의 토큰(접두/접미)에 사용할 문자 집합. "embedding"이 우연히 생성되지 않도록
 		// 일반 모델명 문자(영숫자/하이픈/점)만 사용한다.
 		const tokenChars = "abcdfghijklnopqrstuvwxyz0123456789.-".split("");
-		const tokenArb = fc.stringOf(fc.constantFrom(...tokenChars), { maxLength: 12 });
+		const tokenArb = fc.string({ unit: fc.constantFrom(...tokenChars), maxLength: 12 });
 
 		// "embedding"을 포함하는 modelId (앞뒤에 임의 토큰을 붙여 다양화)
 		const embeddingModelId = fc
