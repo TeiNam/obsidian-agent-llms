@@ -9,12 +9,23 @@
 
 import type { Locale } from "./types";
 
+/** 큰 수에 자릿점을 찍는다(1,234). 세 언어 모두 같은 표기를 쓴다. */
+const formatCount = (value: number): string => value.toLocaleString("en-US");
+
+/** 사용자가 꼭 읽어야 하는 알림(저장 중단, 안전 설정 변경)의 표시 시간. */
+export const IMPORTANT_NOTICE_MS = 15000;
+
 export const NOTICE_I18N = {
   en: {
+    indexerNotReady: "The indexer is not ready yet",
+    toolConfirmEnabled:
+      "For safety, the assistant now asks before it creates, edits, deletes, or moves notes, or runs an MCP tool. You can turn this off in settings.",
+    // ---- 업데이트 안내(1.0.0 이전에서 올라온 사용자에게 한 번). 항목은 쓴 순서대로 보인다 ----
     keychainImportFailed: "Saved API keys could not be moved into Obsidian's keychain. They remain where they were, and the move is retried on the next start. You can also select or create a secret for each key in settings.",
     // ---- 명령 팔레트 ----
     cmdOpenAssistant: "Open assistant",
     cmdIndexVault: "Index vault",
+    cmdStopIndexVault: "Stop vault indexing",
     cmdCreateWikiNote: "Create wiki note",
     cmdUpdateIndex: "Update wiki index",
     cmdSynthesize: "Synthesize topic (synthesize)",
@@ -30,6 +41,7 @@ export const NOTICE_I18N = {
     cmdDecisions: "Extract decisions → ledger (decisions)",
     cmdCanonicalize: "Review duplicate candidates (canonical note and aliases)",
     cmdLinkSuggestions: "Suggest links (connect orphan and stub notes)",
+    cmdWikiLinkSuggestions: "Suggest links across the wiki (connect wiki notes by meaning)",
     cmdReviewQueue: "Review queue (notes to revisit)",
     cmdRunScheduler: "Run Second Brain cleanup (scheduler)",
 
@@ -79,6 +91,7 @@ export const NOTICE_I18N = {
     // ---- 상태바 ----
     statusIndexing: (percent: number) => `Indexing... ${percent}%`,
     statusIndexDone: "Indexing complete ✓",
+    statusIndexStopped: "Indexing stopped",
 
     // ---- Notice: Second Brain ----
     sbDisabled: "Second Brain is turned off. Enable it in settings and try again.",
@@ -96,6 +109,7 @@ export const NOTICE_I18N = {
     dashboardFailed: (reason: string) => `Bases dashboard failed: ${reason}`,
     reviewQueueEmpty: "Nothing to revisit right now.",
     schedulerBusy: "Second Brain cleanup is already running.",
+    schedulerIndexNotReady: "Second Brain cleanup skipped: the vault index is empty or still being built. Index the vault, then run it again.",
     schedulerDone: "Second Brain cleanup ran (catalog, gap report, and Bases dashboard refreshed).",
     schedulerAllFailed: (steps: string) =>
       `Second Brain cleanup failed: every step failed (${steps}). Check the console log.`,
@@ -109,17 +123,43 @@ export const NOTICE_I18N = {
 
     // ---- Notice: 인덱싱 ----
     indexBusy: "Indexing is already running.",
+    indexLoadFailed:
+      "Could not read the index file, so it will not be saved over. Run \"Index vault\" to read it again, or rebuild it if it still fails.",
+    legacyDataCopied: (count: number) =>
+      `Copied ${count} data files to the new plugin ID. The old files (.bedrock-assistant-*, .assistant-kiro-*) are still there, and you can delete them yourself.`,
+    indexSaveFailed:
+      "Could not save the index file. If you close Obsidian now, indexing done since the last save is lost. Check free disk space, and for a very large vault try an embedding model with fewer dimensions.",
     indexCleaned: (removed: number) => `Index cleanup complete: ${removed} removed, no changed files`,
     indexUpToDate: "All files are up to date.",
     indexIncremental: (total: number, skipped: number) =>
       `Incremental indexing: ${total} file(s) (${skipped} skipped)`,
     indexEmbeddingUnavailable: "⚠️ Embedding model unavailable → indexing in keyword search mode",
+    indexStartupDone: (indexed: number, failed: number) =>
+      `Indexed ${indexed} notes that changed while Obsidian was closed${failed > 0 ? `, ${failed} failed` : ""}.`,
+    indexStartupTooMany: (changes: number) =>
+      `${changes} notes changed or disappeared since the last index. To avoid unexpected embedding costs they were not indexed automatically. Run "Index vault" when you are ready.`,
+    indexDone: (summary: string) => `Indexing complete: ${summary}`,
+    indexStopped: (summary: string) =>
+      `Indexing stopped (${summary}). Run "Index vault" again to continue where it stopped.`,
+    indexCountProcessed: (n: number) => `${n} processed`,
+    indexCountUpToDate: (n: number) => `${n} up to date`,
+    indexCountEmpty: (n: number) => `${n} empty`,
+    indexCountRemoved: (n: number) => `${n} removed`,
+    indexCountFailed: (n: number) => `${n} failed`,
+    indexCountIncomplete: (n: number) => `${n} without embeddings (retried on the next indexing)`,
+    indexConfirmTitle: "Index the vault?",
+    indexConfirmBody: (notes: number, requests: number, tokens: number) =>
+      `${formatCount(notes)} notes need indexing. This sends up to ${formatCount(requests)} embedding requests (about ${formatCount(tokens)} tokens) to your embedding provider.`,
+    indexConfirmHint:
+      "Unchanged parts reuse their saved vectors, so the real number is usually lower. You can stop at any time and continue later.",
+    indexConfirmStart: "Start indexing",
+    indexConfirmCancel: "Cancel",
 
     // ---- AI 백엔드 오류 ----
     // 채팅 뷰가 `error(e)`로 감싸 화면에 그대로 띄우므로 사용자에게 보이는 문구다.
     errNoApiKey: (backend: string) => `${backend} API key is not configured. Enter it in settings.`,
     errBedrockProfileAuth: (details: string) => `Bedrock AWS profile authentication failed: ${details}`,
-    bedrockAuthFallback: "⚠️ Bedrock AWS profile authentication failed → using the Bedrock API key",
+    errBedrockNoProfile: "Bedrock AWS profile is empty. Enter a Roles Anywhere or SSO profile, or switch to the API key tab.",
     whatEmbedding: "embedding request",
     whatModelList: "model list lookup",
     whatRequest: "request",
@@ -176,14 +216,18 @@ export const NOTICE_I18N = {
     toolIndexUpdated: (count: number) => `Index catalog updated (${count} note(s))`,
 
     // ---- Notice: 웹 클리퍼 ----
-    clipSummaryFallback: "AI summary failed — saving the original text instead.",
   },
 
   ko: {
+    indexerNotReady: "색인기가 아직 준비되지 않았습니다",
+    toolConfirmEnabled:
+      "안전을 위해 이제 AI 가 노트를 만들거나 고치거나 지우거나 옮기기 전, 그리고 MCP 도구를 실행하기 전에 묻습니다. 설정에서 끌 수 있습니다.",
+    // ---- 업데이트 안내(1.0.0 이전에서 올라온 사용자에게 한 번). 항목은 쓴 순서대로 보인다 ----
     keychainImportFailed: "저장된 API 키를 Obsidian 키체인으로 옮기지 못했습니다. 키는 원래 자리에 그대로 있으며 다음 실행 때 다시 시도합니다. 설정에서 키마다 비밀을 직접 고르거나 만들 수도 있습니다.",
     // ---- 명령 팔레트 ----
     cmdOpenAssistant: "어시스턴트 열기",
     cmdIndexVault: "볼트 인덱싱",
+    cmdStopIndexVault: "볼트 인덱싱 멈추기",
     cmdCreateWikiNote: "위키 노트 생성",
     cmdUpdateIndex: "위키 인덱스 갱신",
     cmdSynthesize: "주제 종합 (synthesize)",
@@ -199,6 +243,7 @@ export const NOTICE_I18N = {
     cmdDecisions: "결정 추출 → 원장 (decisions)",
     cmdCanonicalize: "중복 후보 검토 (정본·별칭 정리)",
     cmdLinkSuggestions: "링크 제안 (고아·스텁 노트 연결)",
+    cmdWikiLinkSuggestions: "위키 전체 링크 제안 (의미가 가까운 위키 노트 연결)",
     cmdReviewQueue: "복습 큐 (다시 볼 노트)",
     cmdRunScheduler: "Second Brain 정리 실행 (스케줄러)",
 
@@ -248,6 +293,7 @@ export const NOTICE_I18N = {
     // ---- 상태바 ----
     statusIndexing: (percent: number) => `인덱싱 중... ${percent}%`,
     statusIndexDone: "인덱싱 완료 ✓",
+    statusIndexStopped: "인덱싱 멈춤",
 
     // ---- Notice: Second Brain ----
     sbDisabled: "Second Brain 기능이 비활성 상태입니다. 설정에서 활성화한 뒤 다시 시도해 주세요.",
@@ -265,6 +311,7 @@ export const NOTICE_I18N = {
     dashboardFailed: (reason: string) => `Bases 대시보드 갱신 실패: ${reason}`,
     reviewQueueEmpty: "지금 다시 볼 노트가 없습니다.",
     schedulerBusy: "Second Brain 정리가 이미 진행 중입니다.",
+    schedulerIndexNotReady: "볼트 색인이 비어 있거나 색인하는 중이라 Second Brain 정리를 건너뛰었습니다. 볼트를 색인한 뒤 다시 실행하세요.",
     schedulerDone: "Second Brain 정리(catalog·공백 리포트·Bases 대시보드 갱신)를 실행했습니다.",
     schedulerAllFailed: (steps: string) =>
       `Second Brain 정리 실패: 모든 단계가 실패했습니다 (${steps}). 콘솔 로그를 확인해 주세요.`,
@@ -278,16 +325,42 @@ export const NOTICE_I18N = {
 
     // ---- Notice: 인덱싱 ----
     indexBusy: "인덱싱이 이미 진행 중입니다.",
+    indexLoadFailed:
+      "색인 파일을 읽지 못해, 덮어쓰지 않도록 저장을 멈췄습니다. \"볼트 인덱싱\"을 실행하면 다시 읽어 보고, 그래도 안 되면 새로 만듭니다.",
+    legacyDataCopied: (count: number) =>
+      `기존 데이터 ${count}건을 새 플러그인 ID로 복사했습니다. 구 파일(.bedrock-assistant-*, .assistant-kiro-*)은 남아 있으니 수동으로 지워도 됩니다.`,
+    indexSaveFailed:
+      "색인 파일을 저장하지 못했습니다. 지금 닫으면 마지막 저장 뒤의 색인 작업이 사라집니다. 저장 공간을 확인하고, 볼트가 아주 크면 차원이 작은 임베딩 모델을 써 보세요.",
     indexCleaned: (removed: number) => `인덱스 정리 완료: ${removed}개 삭제됨, 변경 파일 없음`,
     indexUpToDate: "모든 파일이 최신 상태입니다.",
     indexIncremental: (total: number, skipped: number) =>
       `인크리멘털 인덱싱: ${total}개 파일 (${skipped}개 스킵)`,
     indexEmbeddingUnavailable: "⚠️ 임베딩 모델 접근 불가 → 키워드 검색 모드로 인덱싱",
+    indexStartupDone: (indexed: number, failed: number) =>
+      `Obsidian 이 꺼져 있는 동안 바뀐 노트 ${indexed}개를 색인했습니다${failed > 0 ? ` (${failed}개 실패)` : ""}.`,
+    indexStartupTooMany: (changes: number) =>
+      `지난 색인 뒤 노트 ${changes}개가 바뀌거나 사라졌습니다. 예상하지 못한 임베딩 비용을 막으려고 저절로 색인하지 않았습니다. 준비되면 "볼트 인덱싱"을 실행하세요.`,
+    indexDone: (summary: string) => `인덱싱 완료: ${summary}`,
+    indexStopped: (summary: string) =>
+      `인덱싱을 멈췄습니다 (${summary}). "볼트 인덱싱"을 다시 실행하면 멈춘 곳부터 이어서 합니다.`,
+    indexCountProcessed: (n: number) => `${n}개 처리`,
+    indexCountUpToDate: (n: number) => `${n}개 최신`,
+    indexCountEmpty: (n: number) => `${n}개 빈 파일`,
+    indexCountRemoved: (n: number) => `${n}개 삭제 정리`,
+    indexCountFailed: (n: number) => `${n}개 실패`,
+    indexCountIncomplete: (n: number) => `${n}개 임베딩 미완료(다음 인덱싱에서 재시도)`,
+    indexConfirmTitle: "볼트를 인덱싱할까요?",
+    indexConfirmBody: (notes: number, requests: number, tokens: number) =>
+      `노트 ${formatCount(notes)}개를 인덱싱합니다. 임베딩 요청을 최대 ${formatCount(requests)}번(약 ${formatCount(tokens)}토큰) 보냅니다.`,
+    indexConfirmHint:
+      "바뀌지 않은 부분은 저장된 벡터를 다시 쓰므로 실제 요청은 보통 이보다 적습니다. 도중에 멈추고 나중에 이어서 할 수 있습니다.",
+    indexConfirmStart: "인덱싱 시작",
+    indexConfirmCancel: "취소",
 
     // ---- AI 백엔드 오류 ----
     errNoApiKey: (backend: string) => `${backend} API 키가 설정되지 않았습니다. 설정에서 API 키를 입력하세요.`,
     errBedrockProfileAuth: (details: string) => `Bedrock AWS 프로필 인증 실패: ${details}`,
-    bedrockAuthFallback: "⚠️ Bedrock AWS 프로필 인증 실패 → Bedrock API 키로 전환합니다",
+    errBedrockNoProfile: "Bedrock AWS 프로필이 비어 있습니다. Roles Anywhere 또는 SSO 프로필을 입력하거나 API 키 탭으로 바꾸세요.",
     whatEmbedding: "임베딩 요청",
     whatModelList: "모델 목록 조회",
     whatRequest: "요청",
@@ -342,14 +415,18 @@ export const NOTICE_I18N = {
     toolIndexUpdated: (count: number) => `인덱스 카탈로그 갱신됨 (${count}개 노트)`,
 
     // ---- Notice: 웹 클리퍼 ----
-    clipSummaryFallback: "AI 요약에 실패하여 원본 텍스트로 저장합니다.",
   },
 
   ja: {
+    indexerNotReady: "インデクサーはまだ準備できていません",
+    toolConfirmEnabled:
+      "安全のため、AIがノートを作成・編集・削除・移動する前と、MCPツールを実行する前に確認するようにしました。設定でオフにできます。",
+    // ---- アップデートのお知らせ(1.0.0 より前からの更新時に一度だけ)。項目は書いた順に表示される ----
     keychainImportFailed: "保存済みのAPIキーをObsidianのキーチェーンに移せませんでした。キーは元の場所に残っており、次回の起動時に再試行します。設定でキーごとにシークレットを選択または作成することもできます。",
     // ---- 명령 팔레트 ----
     cmdOpenAssistant: "アシスタントを開く",
     cmdIndexVault: "ボルトをインデックス",
+    cmdStopIndexVault: "ボルトのインデックスを中止",
     cmdCreateWikiNote: "Wikiノートを作成",
     cmdUpdateIndex: "Wikiインデックスを更新",
     cmdSynthesize: "トピックを統合 (synthesize)",
@@ -365,6 +442,7 @@ export const NOTICE_I18N = {
     cmdDecisions: "決定を抽出 → 台帳 (decisions)",
     cmdCanonicalize: "重複候補をレビュー (正本・エイリアス整理)",
     cmdLinkSuggestions: "リンク提案 (孤立・スタブノートの接続)",
+    cmdWikiLinkSuggestions: "Wiki全体のリンク提案 (意味の近いWikiノートを接続)",
     cmdReviewQueue: "復習キュー (見直すノート)",
     cmdRunScheduler: "Second Brain整理を実行 (スケジューラ)",
 
@@ -414,6 +492,7 @@ export const NOTICE_I18N = {
     // ---- 상태바 ----
     statusIndexing: (percent: number) => `インデックス中... ${percent}%`,
     statusIndexDone: "インデックス完了 ✓",
+    statusIndexStopped: "インデックス中止",
 
     // ---- Notice: Second Brain ----
     sbDisabled: "Second Brain機能が無効です。設定で有効にしてから再度お試しください。",
@@ -431,6 +510,7 @@ export const NOTICE_I18N = {
     dashboardFailed: (reason: string) => `Basesダッシュボードの更新に失敗しました: ${reason}`,
     reviewQueueEmpty: "今見直すノートはありません。",
     schedulerBusy: "Second Brain整理はすでに実行中です。",
+    schedulerIndexNotReady: "ボルトのインデックスが空か作成中のため、Second Brain整理をスキップしました。ボルトをインデックスしてから再実行してください。",
     schedulerDone: "Second Brain整理(カタログ・ギャップレポート・Basesダッシュボードの更新)を実行しました。",
     schedulerAllFailed: (steps: string) =>
       `Second Brain整理に失敗しました: すべてのステップが失敗しました (${steps})。コンソールログを確認してください。`,
@@ -444,16 +524,42 @@ export const NOTICE_I18N = {
 
     // ---- Notice: 인덱싱 ----
     indexBusy: "インデックス処理はすでに実行中です。",
+    indexLoadFailed:
+      "インデックスファイルを読み込めなかったため、上書きしないよう保存を止めました。「ボルトをインデックス」を実行すると再度読み込み、それでも失敗した場合は作り直します。",
+    legacyDataCopied: (count: number) =>
+      `既存のデータ${count}件を新しいプラグイン ID にコピーしました。旧ファイル（.bedrock-assistant-*, .assistant-kiro-*）は残っているので、手動で削除してかまいません。`,
+    indexSaveFailed:
+      "インデックスファイルを保存できませんでした。このまま閉じると、最後の保存以降のインデックス作業は失われます。空き容量を確認し、ボールトが非常に大きい場合は次元数の少ない埋め込みモデルを試してください。",
     indexCleaned: (removed: number) => `インデックス整理完了: ${removed}件削除、変更ファイルなし`,
     indexUpToDate: "すべてのファイルが最新です。",
     indexIncremental: (total: number, skipped: number) =>
       `増分インデックス: ${total}件のファイル (${skipped}件スキップ)`,
     indexEmbeddingUnavailable: "⚠️ 埋め込みモデルにアクセスできません → キーワード検索モードでインデックス",
+    indexStartupDone: (indexed: number, failed: number) =>
+      `Obsidian を閉じている間に変更されたノート${indexed}件をインデックスしました${failed > 0 ? `（${failed}件失敗）` : ""}。`,
+    indexStartupTooMany: (changes: number) =>
+      `前回のインデックス以降に${changes}件のノートが変更または削除されました。予期しない埋め込みコストを避けるため自動ではインデックスしていません。準備ができたら「ボルトをインデックス」を実行してください。`,
+    indexDone: (summary: string) => `インデックス完了: ${summary}`,
+    indexStopped: (summary: string) =>
+      `インデックスを中止しました（${summary}）。「ボルトをインデックス」を再実行すると中止したところから続けます。`,
+    indexCountProcessed: (n: number) => `${n}件処理`,
+    indexCountUpToDate: (n: number) => `${n}件最新`,
+    indexCountEmpty: (n: number) => `${n}件空ファイル`,
+    indexCountRemoved: (n: number) => `${n}件削除`,
+    indexCountFailed: (n: number) => `${n}件失敗`,
+    indexCountIncomplete: (n: number) => `${n}件埋め込み未完了（次回のインデックスで再試行）`,
+    indexConfirmTitle: "ボルトをインデックスしますか？",
+    indexConfirmBody: (notes: number, requests: number, tokens: number) =>
+      `${formatCount(notes)}件のノートをインデックスします。埋め込みリクエストを最大${formatCount(requests)}回（約${formatCount(tokens)}トークン）送信します。`,
+    indexConfirmHint:
+      "変更されていない部分は保存済みのベクトルを再利用するため、実際のリクエストは通常これより少なくなります。途中で中止して、後で続きから再開できます。",
+    indexConfirmStart: "インデックスを開始",
+    indexConfirmCancel: "キャンセル",
 
     // ---- AI 백엔드 오류 ----
     errNoApiKey: (backend: string) => `${backend} APIキーが設定されていません。設定でAPIキーを入力してください。`,
     errBedrockProfileAuth: (details: string) => `Bedrock AWSプロファイル認証に失敗しました: ${details}`,
-    bedrockAuthFallback: "⚠️ Bedrock AWSプロファイル認証に失敗 → Bedrock APIキーに切り替えます",
+    errBedrockNoProfile: "Bedrock AWSプロファイルが空です。Roles AnywhereまたはSSOプロファイルを入力するか、APIキータブに切り替えてください。",
     whatEmbedding: "埋め込みリクエスト",
     whatModelList: "モデル一覧の取得",
     whatRequest: "リクエスト",
@@ -508,7 +614,6 @@ export const NOTICE_I18N = {
     toolIndexUpdated: (count: number) => `インデックスカタログを更新しました (${count}件のノート)`,
 
     // ---- Notice: 웹 클리퍼 ----
-    clipSummaryFallback: "AI要約に失敗したため元のテキストで保存します。",
   },
 };
 

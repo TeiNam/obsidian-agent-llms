@@ -8,6 +8,7 @@ import {
   rankGaps,
   collectGaps,
   buildGapReport,
+  describeGap,
   STUB_MAX_CHARS,
   GAP_REPORT_LIMIT,
   type GapCandidate,
@@ -80,7 +81,7 @@ describe("findStubNotes: 링크는 받지만 본문이 거의 없는 노트", ()
     const result = findStubNotes(entries);
     expect(result.map((g) => g.path)).toEqual(["stub.md"]);
     // 참조가 많을수록 우선순위가 높아야 하므로 근거에 개수를 남긴다.
-    expect(result[0].detail).toContain("2");
+    expect(describeGap(result[0])).toContain("2");
   });
 
   it("백링크가 없는 짧은 노트는 스텁이 아니다", () => {
@@ -127,7 +128,7 @@ describe("findOneWayLinks: 한쪽만 참조하는 링크", () => {
     ];
     const result = findOneWayLinks(entries);
     expect(result).toHaveLength(1);
-    expect(result[0].detail).toContain("b.md");
+    expect(describeGap(result[0])).toContain("b.md");
   });
 
   it("양방향으로 연결되면 보고하지 않는다", () => {
@@ -155,7 +156,7 @@ describe("findUnresolvedLinkTargets: 깨진 링크 대상", () => {
     const result = findUnresolvedLinkTargets(unresolved);
     // 여러 곳에서 찾는 대상일수록 만들 가치가 크므로 앞에 온다.
     expect(result[0].path).toBe("없는노트");
-    expect(result[0].detail).toContain("3");
+    expect(describeGap(result[0])).toContain("3");
     expect(result.map((g) => g.path)).toContain("다른노트");
   });
 
@@ -179,7 +180,7 @@ describe("rankGaps: 상위 후보 선별", () => {
     const candidates: GapCandidate[] = Array.from({ length: GAP_REPORT_LIMIT + 5 }, (_, i) => ({
       kind: "orphan",
       path: `n${i}.md`,
-      detail: "",
+      facts: {},
       weight: i,
     }));
     const ranked = rankGaps(candidates);
@@ -190,8 +191,8 @@ describe("rankGaps: 상위 후보 선별", () => {
   it("가중치가 같으면 경로 오름차순으로 결정적 순서를 유지한다", () => {
     // 매 실행마다 순서가 바뀌면 sentinel 블록이 계속 변경돼 diff가 시끄럽다.
     const ranked = rankGaps([
-      { kind: "orphan", path: "b.md", detail: "", weight: 1 },
-      { kind: "orphan", path: "a.md", detail: "", weight: 1 },
+      { kind: "orphan", path: "b.md", facts: {}, weight: 1 },
+      { kind: "orphan", path: "a.md", facts: {}, weight: 1 },
     ]);
     expect(ranked.map((g) => g.path)).toEqual(["a.md", "b.md"]);
   });
@@ -204,11 +205,20 @@ describe("rankGaps: 상위 후보 선별", () => {
 describe("buildGapReport: 마크다운 렌더", () => {
   it("종류별로 묶어 렌더하고 위키링크를 쓴다", () => {
     const report = buildGapReport([
-      { kind: "orphan", path: "고아.md", detail: "연결 없음", weight: 3 },
-      { kind: "stub", path: "스텁.md", detail: "백링크 2개, 본문 12자", weight: 5 },
+      { kind: "orphan", path: "고아.md", facts: {}, weight: 3 },
+      { kind: "stub", path: "스텁.md", facts: { backlinks: 2, chars: 12 }, weight: 5 },
     ]);
     expect(report).toContain("[[고아]]");
-    expect(report).toContain("백링크 2개, 본문 12자");
+    expect(report).toContain("2 backlinks, but the body is only 12 characters.");
+  });
+
+  it("locale 이 ko 면 제목과 근거를 한국어로 쓴다", () => {
+    const report = buildGapReport(
+      [{ kind: "stub", path: "스텁.md", facts: { backlinks: 2, chars: 12 }, weight: 5 }],
+      "ko",
+    );
+    expect(report).toContain("### 참조는 받는데 내용이 부족한 노트");
+    expect(report).toContain("백링크 2개인데 본문이 12자뿐입니다.");
   });
 
   it("후보가 없으면 그렇다고 표시한다", () => {
@@ -218,8 +228,8 @@ describe("buildGapReport: 마크다운 렌더", () => {
 
   it("같은 입력은 같은 출력을 만든다(결정론)", () => {
     const input: GapCandidate[] = [
-      { kind: "stub", path: "a.md", detail: "d1", weight: 2 },
-      { kind: "orphan", path: "b.md", detail: "d2", weight: 1 },
+      { kind: "stub", path: "a.md", facts: { backlinks: 1, chars: 3 }, weight: 2 },
+      { kind: "orphan", path: "b.md", facts: {}, weight: 1 },
     ];
     expect(buildGapReport(input)).toBe(buildGapReport(input));
   });

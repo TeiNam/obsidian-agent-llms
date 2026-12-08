@@ -2,12 +2,27 @@ import { describe, it, expect } from "vitest";
 import { I18N } from "./settings-tab";
 import { VIEW_I18N } from "./chat-view-i18n";
 import { NOTICE_I18N } from "./notice-i18n";
+import { UPDATE_NOTICE_I18N } from "./update-notice-i18n";
 import { TOOL_I18N } from "./tool-result-i18n";
 import { CLIPPER_I18N } from "./web-clipper";
 import { AI_CHANGE_I18N } from "./modals/ai-change-ledger-modal";
 import { PROVENANCE_I18N } from "./second-brain/synthesis-provenance";
 import { DASHBOARD_I18N } from "./second-brain/bases-dashboard";
-import { SKILLS } from "./skills";
+import { DECISIONS_I18N } from "./second-brain/decisions-i18n";
+import { RECONCILE_I18N } from "./second-brain/reconcile-i18n";
+import { SEARCH_ADAPTER_I18N } from "./second-brain/search-adapter";
+import { ARCHITECT_I18N } from "./second-brain/architect";
+import { AI_FIRST_FORMAT_I18N } from "./second-brain/ai-first-format";
+import { KNOWLEDGE_GAPS_I18N } from "./second-brain/knowledge-gaps";
+import { CANONICALIZE_I18N } from "./second-brain/canonicalize";
+import { INBOX_TRIAGE_FLOW_I18N } from "./second-brain/review-flows/inbox-triage-flow";
+import { WIKI_STRUCTURE_I18N } from "./second-brain/wiki-structure";
+import { ENTRY_FILTER_I18N } from "./graph-rag/entry-filter";
+import { SEARCH_RESULT_I18N } from "./obsidian-tools";
+import { VAULT_PATH_GUARD_I18N } from "./second-brain/vault-path-guard";
+import { HARVEST_I18N } from "./conversation-harvest";
+import { AI_CHANGE_LEDGER_I18N } from "./ai-change-ledger";
+import { SKILLS, SKILL_LABELS_I18N } from "./skills";
 import type { Locale } from "./types";
 
 /**
@@ -22,11 +37,27 @@ const DICTS = {
   I18N: I18N as Record<Locale, Record<string, unknown>>,
   VIEW_I18N: VIEW_I18N as Record<Locale, Record<string, unknown>>,
   NOTICE_I18N: NOTICE_I18N as Record<Locale, Record<string, unknown>>,
+  UPDATE_NOTICE_I18N: UPDATE_NOTICE_I18N as unknown as Record<Locale, Record<string, unknown>>,
   TOOL_I18N: TOOL_I18N as Record<Locale, Record<string, unknown>>,
   CLIPPER_I18N: CLIPPER_I18N as unknown as Record<Locale, Record<string, unknown>>,
   AI_CHANGE_I18N: AI_CHANGE_I18N as unknown as Record<Locale, Record<string, unknown>>,
   PROVENANCE_I18N: PROVENANCE_I18N as unknown as Record<Locale, Record<string, unknown>>,
   DASHBOARD_I18N: DASHBOARD_I18N as unknown as Record<Locale, Record<string, unknown>>,
+  DECISIONS_I18N: DECISIONS_I18N as unknown as Record<Locale, Record<string, unknown>>,
+  RECONCILE_I18N: RECONCILE_I18N as unknown as Record<Locale, Record<string, unknown>>,
+  SEARCH_ADAPTER_I18N: SEARCH_ADAPTER_I18N as unknown as Record<Locale, Record<string, unknown>>,
+  ARCHITECT_I18N: ARCHITECT_I18N as unknown as Record<Locale, Record<string, unknown>>,
+  AI_FIRST_FORMAT_I18N: AI_FIRST_FORMAT_I18N as unknown as Record<Locale, Record<string, unknown>>,
+  KNOWLEDGE_GAPS_I18N: KNOWLEDGE_GAPS_I18N as unknown as Record<Locale, Record<string, unknown>>,
+  CANONICALIZE_I18N: CANONICALIZE_I18N as unknown as Record<Locale, Record<string, unknown>>,
+  INBOX_TRIAGE_FLOW_I18N: INBOX_TRIAGE_FLOW_I18N as unknown as Record<Locale, Record<string, unknown>>,
+  WIKI_STRUCTURE_I18N: WIKI_STRUCTURE_I18N as unknown as Record<Locale, Record<string, unknown>>,
+  ENTRY_FILTER_I18N: ENTRY_FILTER_I18N as unknown as Record<Locale, Record<string, unknown>>,
+  SEARCH_RESULT_I18N: SEARCH_RESULT_I18N as unknown as Record<Locale, Record<string, unknown>>,
+  VAULT_PATH_GUARD_I18N: VAULT_PATH_GUARD_I18N as unknown as Record<Locale, Record<string, unknown>>,
+  HARVEST_I18N: HARVEST_I18N as unknown as Record<Locale, Record<string, unknown>>,
+  SKILL_LABELS_I18N: SKILL_LABELS_I18N as unknown as Record<Locale, Record<string, unknown>>,
+  AI_CHANGE_LEDGER_I18N: AI_CHANGE_LEDGER_I18N as unknown as Record<Locale, Record<string, unknown>>,
 };
 
 /**

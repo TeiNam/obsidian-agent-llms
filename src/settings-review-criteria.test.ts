@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { I18N } from "./settings-tab";
 
 /**
@@ -16,7 +16,7 @@ const PROPER_NOUNS = new Set([
   "Styler", "Tasks", "LLM", "LLMs", "Agent", "Inbox", "Wiki", "Markdown",
   "Bases", "Canvas", "Web", "Clipper", "Do", "Documentation", "P.A.R.A",
   // AWS 제품명(Roles Anywhere)과 약어
-  "Anywhere", "SSO", "PC",
+  "Roles", "Anywhere", "SSO", "PC",
 ]);
 
 describe("설정 레이블 Sentence case (심사 기준)", () => {
@@ -47,14 +47,10 @@ describe("설정 레이블 Sentence case (심사 기준)", () => {
 });
 
 describe("리젝 사유 코드 패턴 (심사 기준)", () => {
-  const SOURCES = [
-    "src/main.ts",
-    "src/chat-view.ts",
-    "src/settings-tab.ts",
-    "src/obsidian-tools.ts",
-    "src/vault-indexer.ts",
-    "src/web-clipper.ts",
-  ];
+  // 테스트가 아닌 src 의 모든 .ts 파일. 손으로 적은 목록은 파일을 나누거나 새로 만들면 검사에서 빠진다.
+  const SOURCES = readdirSync("src", { recursive: true, encoding: "utf-8" })
+    .filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts") && !file.startsWith("__mocks__"))
+    .map((file) => `src/${file}`);
 
   /** 발견 시 즉시 리젝되는 패턴. 주석은 제외하고 실제 코드만 본다. */
   const FORBIDDEN: Array<[string, RegExp]> = [

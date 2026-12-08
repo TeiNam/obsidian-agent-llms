@@ -254,6 +254,22 @@ describe("OpenAIClient.converse abort 처리", () => {
     expect(result.stopReason).toBe("end_turn");
   });
 
+  it("응답 헤더가 오지 않아 시간 초과되면 빈 답이 아니라 시간 초과 오류를 던진다", async () => {
+    // 예전에는 연결 시간 초과를 사용자 중지처럼 다뤄, 빈 답을 정상 결과로 돌려줬다.
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", vi.fn((_url: string, init: RequestInit) => new Promise((_resolve, reject) => {
+      init.signal?.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" })));
+    })));
+    const client = new OpenAIClient(makeSettings());
+
+    const pending = client.converse([{ role: "user", content: [{ text: "hi" }] }]);
+    const assertion = expect(pending).rejects.toThrow(
+      new RegExp(escapeRegExp(NOTICE_I18N.en.errTimeout("OpenAI", 0).replace(" after 0s.", "")))
+    );
+    await vi.advanceTimersByTimeAsync(10000);
+    await assertion;
+  });
+
   it("스트림 도중 abort 시 reader.cancel 후 부분 텍스트를 보존하며 정상 종료한다 (Req 9.2~9.4)", async () => {
     const controller = new AbortController();
     let cancelled = false;
@@ -351,10 +367,11 @@ describe("OpenAIClient.listModels", () => {
     status: 200,
     json: {
       data: [
+        { id: "gpt-6-sol" },
+        { id: "gpt-6.1-luna" },
+        { id: "gpt-6-luna" },
         { id: "gpt-5.5" },
-        { id: "gpt-5.4" },
         { id: "gpt-5.4-mini" },
-        { id: "gpt-5.1" },
         { id: "gpt-4o" },
         { id: "text-embedding-3-large" },
         { id: "text-embedding-3-small" },
@@ -363,23 +380,42 @@ describe("OpenAIClient.listModels", () => {
     text: "",
   };
 
-  it("kind='chat'은 gpt-5.4/5.5 계열 채팅 모델만 완전한 필드로 반환한다 (Req 7.1, 7.3)", async () => {
+  it("kind='chat'은 GPT 6 이상 luna·sol·terra·astra 를 모든 버전 완전한 필드로 반환한다 (Req 7.1, 7.3)", async () => {
     requestUrlMock.mockResolvedValue(modelsResponse);
     const client = new OpenAIClient(makeSettings());
     const models = await client.listModels("chat");
 
-    // gpt-5.4 / gpt-5.5 계열만 포함(내림차순 정렬), 그 외(gpt-5.1/gpt-4o/임베딩)는 제외
-    expect(models.map((m) => m.modelId)).toEqual([
-      "gpt-5.5",
-      "gpt-5.4-mini",
-      "gpt-5.4",
-    ]);
+    // 새 버전부터, 같은 버전은 luna 먼저. 6 미만(gpt-5.x/gpt-4o)과 임베딩은 제외
+    expect(models.map((m) => m.modelId)).toEqual(["gpt-6.1-luna", "gpt-6-luna", "gpt-6-sol"]);
     for (const m of models) {
       expect(m.modelId).not.toBe("");
       expect(m.modelName).not.toBe("");
       expect(m.provider).toBe("openai");
       expect(typeof m.isProfile).toBe("boolean");
     }
+  });
+
+  it("OpenAI 공식 주소가 아니면 채팅 목록을 이름으로 거르지 않고 임베딩 모델만 뺀다", async () => {
+    // vLLM·LM Studio·OpenRouter 같은 호환 서버의 모델은 gpt-5.x 가 아니어서 예전에는 목록이 비었다.
+    requestUrlMock.mockResolvedValue({
+      status: 200,
+      json: { data: [{ id: "qwen2.5-7b-instruct" }, { id: "meta-llama/llama-3.1-70b" }, { id: "nomic-embedding-v1.5" }] },
+      text: "",
+    });
+    const client = new OpenAIClient(makeSettings({ openaiBaseUrl: "http://localhost:1234/v1" }));
+
+    const models = await client.listModels("chat");
+
+    expect(models.map((m) => m.modelId)).toEqual(["meta-llama/llama-3.1-70b", "qwen2.5-7b-instruct"]);
+  });
+
+  it("공식 주소를 끝 슬래시와 함께 적어도 같은 기준으로 좁힌다", async () => {
+    requestUrlMock.mockResolvedValue(modelsResponse);
+    const client = new OpenAIClient(makeSettings({ openaiBaseUrl: "https://api.openai.com/v1/" }));
+
+    const models = await client.listModels("chat");
+
+    expect(models.map((m) => m.modelId)).toEqual(["gpt-6.1-luna", "gpt-6-luna", "gpt-6-sol"]);
   });
 
   it("kind='embedding'은 임베딩 모델만 필터링하여 반환한다 (Req 7.2, 7.4)", async () => {

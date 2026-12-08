@@ -5,7 +5,7 @@
 | 기능 | PC | 휴대폰·태블릿 |
 | --- | --- | --- |
 | AI 채팅, 볼트 검색, 노트 읽기·수정, 태그 생성 | 유지 | 공통 코드 사용 |
-| Graph RAG, Second Brain, 할 일 관리 | 유지 | 공통 코드 사용 |
+| Graph RAG, Second Brain | 유지 | 공통 코드 사용 |
 | 로컬 MCP 서버 실행·관리 | 유지 | 설정 숨김, 모듈 로드·서버 실행 제외 |
 | 채팅 창 | 오른쪽 사이드바 | 오른쪽 사이드바 |
 | Enter | 전송 | 줄바꿈 |
@@ -57,4 +57,4 @@ npm run build
 git diff --check
 ```
 
-빌드 결과인 `main.js`와 저장소의 `manifest.json`, `styles.css`가 설치 파일이다. 최소 Obsidian 버전은 1.13.2다.
+빌드 결과인 `main.js`·`styles.css`와 저장소의 `manifest.json`이 설치 파일이다. `styles.css`는 빌드가 `src/styles/`의 파일을 이름 순서대로 이어 붙여 만든다. 최소 Obsidian 버전은 1.13.2다.

@@ -4,14 +4,13 @@
 // 것까지다 — 오병합은 되돌리기 가장 어려운 손실이므로 판단은 사용자에게 남긴다.
 
 import type { App } from "obsidian";
-import type GeminiAssistantPlugin from "../main";
 import type { DuplicateCluster } from "../second-brain/canonicalize";
-import { ApprovalListModal, type ApprovalLabels } from "./approval-list-modal";
+import { ApprovalListModal, type ApprovalLabels, type ApprovalHost } from "./approval-list-modal";
 
 export class CanonicalizeModal extends ApprovalListModal<DuplicateCluster> {
   constructor(
     app: App,
-    plugin: GeminiAssistantPlugin,
+    plugin: ApprovalHost,
     clusters: DuplicateCluster[],
     private onApply: (approved: DuplicateCluster[]) => Promise<{ notes: number; aliases: number }>
   ) {

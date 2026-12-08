@@ -4,9 +4,8 @@
 // 보여주고, 승인한 것만 적용한다.
 
 import type { App } from "obsidian";
-import type GeminiAssistantPlugin from "../main";
 import type { TriagePlan } from "../second-brain/inbox-triage";
-import { ApprovalListModal, type ApprovalLabels } from "./approval-list-modal";
+import { ApprovalListModal, type ApprovalLabels, type ApprovalHost } from "./approval-list-modal";
 
 export interface TriageResult {
   moved: number;
@@ -17,7 +16,7 @@ export interface TriageResult {
 export class TriageReviewModal extends ApprovalListModal<TriagePlan> {
   constructor(
     app: App,
-    plugin: GeminiAssistantPlugin,
+    plugin: ApprovalHost,
     plans: TriagePlan[],
     private onApply: (approved: TriagePlan[]) => Promise<TriageResult>
   ) {

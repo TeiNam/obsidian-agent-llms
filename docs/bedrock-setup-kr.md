@@ -1,17 +1,17 @@
 # Bedrock 인증 설정 가이드
 
-이 가이드는 **0.8.0** 기준입니다. [설치와 기본 사용법](../README-KR.md)도 함께 참고하세요.
+이 가이드는 **1.0.0** 기준입니다. [설치와 기본 사용법](../README-KR.md)도 함께 참고하세요.
 
-Agent LLMs의 Bedrock 백엔드는 PC에서 아래 순서로 인증합니다. 모바일은 Bedrock API 키만 씁니다.
+PC에서는 Bedrock 설정의 **인증 방식** 줄에서 두 탭 중 하나를 고릅니다. 모바일에는 탭이 없고 Bedrock API 키만 씁니다.
 
-| 순서 | 방식 | 설정 칸 | 플랫폼 |
+| 탭 | 방식 | 설정 칸 | 플랫폼 |
 |---|---|---|---|
-| 1 | IAM Roles Anywhere | **Roles Anywhere 프로필** — `credential_process`로 `aws_signing_helper`를 실행하는 `~/.aws/config` 프로필 이름 | PC |
-| 2 | IAM Identity Center(SSO) | **SSO 프로필** — `~/.aws/config`의 SSO 프로필 이름. 미리 `aws sso login --profile <이름>` 필요 | PC |
-| 3 | Bedrock API 키(베어러 토큰) | **Bedrock API 키** | PC·모바일 |
+| **SSO / Roles Anywhere (PC)** | IAM Roles Anywhere, 그다음 IAM Identity Center(SSO) | **Roles Anywhere 프로필** — `credential_process`로 `aws_signing_helper`를 실행하는 `~/.aws/config` 프로필 이름<br>**SSO 프로필** — `~/.aws/config`의 SSO 프로필 이름. 미리 `aws sso login --profile <이름>` 필요 | PC |
+| **API 키** | Bedrock API 키(베어러 토큰) | **Bedrock API 키** | PC·모바일 |
 
-- 요청마다 앞 순서부터 시도합니다. 프로필 인증이 실패하면(인증서·helper 오류, SSO 세션 만료 등) 다음 방식으로 넘어가고, API 키로 넘어갈 때는 알림을 한 번 띄웁니다. 앞 방식이 다시 동작하면 자동으로 돌아옵니다.
-- 프로필이 동작하면 API 키는 고르지 않아도 됩니다.
+- 고른 탭의 칸만 보입니다. 플러그인은 고른 방식으로만 인증합니다. 실패해도 다른 탭의 방식으로 넘어가지 않으므로, 사용자가 고르지 않은 계정으로 요청이 나가지 않습니다.
+- 프로필 탭에서는 Roles Anywhere 프로필을 먼저 시도합니다. Roles Anywhere 프로필이 비었거나 실패하면 SSO 프로필을 시도합니다.
+- 탭을 한 번도 고르지 않았다면, 프로필을 이미 입력해 둔 경우 프로필 탭으로, 아니면 API 키 탭으로 시작합니다.
 - 권한 거부·스로틀링처럼 요청 자체의 오류는 다른 방식으로 재시도하지 않습니다.
 - 설정 칸에 적은 프로필만 씁니다. `[default]` 프로필·환경변수·IAM 역할 같은 SDK 기본 자격증명 체인으로는 넘어가지 않습니다.
 
@@ -81,9 +81,9 @@ AWS 콘솔 → Bedrock → **API keys**에서 발급합니다.
 
 1. 설정 → **Agent LLMs**를 엽니다
 2. **AI 백엔드**를 `Bedrock`으로 선택합니다
-3. PC에서 프로필을 쓰려면 **Roles Anywhere 프로필**·**SSO 프로필**에 `~/.aws/config` 프로필 이름을 입력합니다. 둘 중 하나만 넣어도 됩니다
-4. 모바일이나 대체 수단이 필요하면 **Bedrock API 키**에서 발급받은 키를 담은 비밀을 고르거나 새로 만듭니다
-5. **AWS 리전**에 사용할 리전을 입력합니다 (예: `ap-northeast-2`). 단기 키는 발급한 리전에서만 사용할 수 있습니다
+3. PC에서는 **인증 방식**에서 탭을 고릅니다. 모바일에는 탭이 없고 API 키만 쓸 수 있습니다
+4. **SSO / Roles Anywhere (PC)** 탭에서는 **Roles Anywhere 프로필**·**SSO 프로필**에 `~/.aws/config` 프로필 이름을 입력합니다. 둘 중 하나만 넣어도 됩니다. **API 키** 탭에서는 **Bedrock API 키**에서 발급받은 키를 담은 비밀을 고르거나 새로 만듭니다
+5. **AWS 리전**에 사용할 리전을 입력합니다 (예: `ap-northeast-2`). 단기 키는 발급한 리전에서만 사용할 수 있습니다. GPT Sol 모델을 쓰려면 `us-east-1`을 고릅니다
 6. **Bedrock 채팅 모델**과 **Bedrock 임베딩 모델**을 드롭다운에서 고릅니다
 
 모델 드롭다운이 비어 있으면 아래 문제 해결을 참고하세요. Obsidian 1.13 이상에서는 설정 검색으로 현재 백엔드의 설정 항목을 찾을 수도 있습니다.
@@ -111,7 +111,9 @@ API 키는 PC·모바일 모두 Obsidian 키체인(설정 → 키체인)에 보�
 
 ### 볼트 인덱스는 기기 간 공유됩니다
 
-볼트를 동기화하면 `.agent-llms-index.json`도 함께 옮겨집니다. 임베딩 벡터가 들어 있어 수십 MB가 될 수 있습니다.
+볼트를 동기화하면 `.agent-llms-index.json`과 백업 `.agent-llms-index.json.bak`도 함께 옮겨집니다. 임베딩 벡터가 들어 있어 각각 수십 MB가 될 수 있습니다.
+
+플러그인은 백업을 먼저 쓰고 색인을 나중에 써서, 저장이 중간에 끊겨도 온전한 한 벌이 남습니다. 두 파일을 모두 읽지 못하면(예: 동기화가 아직 받는 중) 빈 색인으로 덮어쓰지 않도록 저장을 멈추고 알림을 띄웁니다. **볼트 인덱싱**을 실행하면 다시 읽어 보고, 그래도 안 될 때만 새로 만듭니다.
 
 **임베딩 모델이 같으면** 새 기기에서 재인덱싱 없이 검색이 바로 동작합니다. 플러그인은 `{프로바이더}:{모델 ID}` 형태의 시그니처로 판단합니다(예: `bedrock:amazon.titan-embed-text-v2:0`).
 
@@ -123,15 +125,19 @@ API 키는 PC·모바일 모두 Obsidian 키체인(설정 → 키체인)에 보�
 
 ### `Bedrock AWS 프로필 인증 실패: [프로필] …`
 
-PC에서 지정한 프로필이 모두 자격증명을 주지 못했고 API 키도 없을 때 나옵니다. 대괄호 안의 프로필별 원인을 확인하세요.
+**SSO / Roles Anywhere (PC)** 탭을 골랐는데 지정한 프로필이 모두 자격증명을 주지 못했을 때 나옵니다. 대괄호 안의 프로필별 원인을 확인하세요.
 
 - `Could not resolve credentials using profile` — `~/.aws/config`에 그 이름의 프로필이 없습니다
 - Roles Anywhere — `credential_process`의 `aws_signing_helper` 경로, 인증서·개인 키 경로, ARN을 확인하세요. 터미널에서 `aws sts get-caller-identity --profile <이름>`이 성공해야 합니다
 - SSO — 세션이 만료되었으면 `aws sso login --profile <이름>`을 다시 실행하세요
 
+### `Bedrock AWS 프로필이 비어 있습니다. …`
+
+**SSO / Roles Anywhere (PC)** 탭을 골랐는데 두 프로필 칸이 모두 비어 있을 때 나옵니다. Roles Anywhere 또는 SSO 프로필을 입력하거나 **API 키** 탭으로 바꾸세요.
+
 ### `Bedrock API 키가 설정되지 않았습니다`
 
-PC에서는 프로필을 설정하거나, 설정에서 키를 담은 비밀을 고르세요. 플러그인은 인증값이 모두 비어 있을 때 **의도적으로 실패합니다** — AWS SDK의 기본 자격증명 체인으로 폴백하면 `~/.aws/credentials`의 `[default]` 프로필이나 환경변수, IAM 역할이 조용히 집혀 사용자가 선택하지 않은 계정으로 노트가 전송되고 과금될 수 있습니다.
+**API 키** 탭을 골랐거나 모바일인데 비밀을 고르지 않았을 때 나옵니다. 키를 담은 비밀을 고르거나, PC라면 프로필 탭으로 바꾸세요. 플러그인은 고른 방식의 인증값이 비어 있을 때 **의도적으로 실패합니다** — AWS SDK의 기본 자격증명 체인으로 폴백하면 `~/.aws/credentials`의 `[default]` 프로필이나 환경변수, IAM 역할이 조용히 집혀 사용자가 선택하지 않은 계정으로 노트가 전송되고 과금될 수 있습니다.
 
 비밀을 골랐는데도 이 오류가 나오면 그 이름의 비밀이 이 기기·볼트의 키체인에 있는지 확인하세요. 동기화되는 것은 비밀의 이름뿐이고 값은 기기·볼트마다 따로입니다.
 

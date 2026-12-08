@@ -1,0 +1,30 @@
+import { describe, expect, it, vi } from "vitest";
+import { lastAssistantIndex, renderLoopLimit } from "./chat-message-render";
+import { MAX_TOOL_ROUNDS } from "./agent-loop";
+import { VIEW_I18N } from "./chat-view-i18n";
+
+describe("lastAssistantIndex", () => {
+  it("마지막 메시지가 어시스턴트일 때만 그 인덱스를 준다", () => {
+    expect(lastAssistantIndex([{ role: "user" }, { role: "assistant" }])).toBe(1);
+    // 질문으로 끝난 세션에서 앞선 답에 재생성 버튼을 붙이면 눌러도 아무 일이 없다.
+    expect(lastAssistantIndex([{ role: "assistant" }, { role: "user" }])).toBe(-1);
+    expect(lastAssistantIndex([])).toBe(-1);
+  });
+});
+
+describe("renderLoopLimit", () => {
+  it("도구 한도로 끝났을 때만 알림을 붙이고 붙였는지 알려준다", () => {
+    const createDiv = vi.fn();
+    const contentEl = { createDiv } as unknown as HTMLElement;
+    const t = VIEW_I18N.en;
+
+    expect(renderLoopLimit(contentEl, "round-limit", t)).toBe(true);
+    expect(renderLoopLimit(contentEl, "tool-failures", t)).toBe(true);
+    expect(renderLoopLimit(contentEl, "done", t)).toBe(false);
+    expect(renderLoopLimit(contentEl, "aborted", t)).toBe(false);
+    expect(createDiv.mock.calls).toEqual([
+      [{ cls: "ba-error", text: t.toolRoundLimit(MAX_TOOL_ROUNDS) }],
+      [{ cls: "ba-error", text: t.toolConsecutiveFailures }],
+    ]);
+  });
+});

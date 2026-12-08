@@ -6,6 +6,7 @@ import type { SearchHit } from "./search-adapter";
 import { formatAnchorLink, formatNoteLink, pathWithoutExtension } from "./wiki-link";
 import { getGeneratedBlock, upsertGeneratedBlock } from "./sentinel-blocks";
 import { processIfChanged } from "./vault-write";
+import { diffLines } from "../text-diff";
 
 export const SYNTHESIS_PROVENANCE_BLOCK_KEY = "synthesis-provenance";
 const RECORD_PREFIX = "<!-- agent-llms-synthesis-provenance:";
@@ -31,22 +32,26 @@ export const PROVENANCE_I18N = {
     stale: "Outdated synthesis",
     changed: "Changed source chunks:",
     refresh: "Run Synthesize topic again to regenerate it and review the diff.",
+    diffLabel: "Regeneration diff",
   },
   ko: {
     current: (count: number) => `출처 상태: 최신 (${count}개 출처 청크)`,
     stale: "오래된 종합 노트",
     changed: "변경된 출처 청크:",
     refresh: "주제 종합을 다시 실행하면 재생성 결과와 diff를 확인할 수 있습니다.",
+    diffLabel: "재생성 diff",
   },
   ja: {
     current: (count: number) => `出典状態: 最新 (${count}件の出典チャンク)`,
     stale: "古くなった統合ノート",
     changed: "変更された出典チャンク:",
     refresh: "トピック統合を再実行すると、再生成結果と diff を確認できます。",
+    diffLabel: "再生成 diff",
   },
 } as const;
 
-function labels(locale?: Locale) {
+/** 표시 언어의 출처 문구. locale 이 없으면 영어. */
+export function provenanceI18n(locale?: Locale): (typeof PROVENANCE_I18N)[Locale] {
   return PROVENANCE_I18N[locale ?? "en"] ?? PROVENANCE_I18N.en;
 }
 
@@ -82,7 +87,7 @@ export function formatSynthesisProvenance(
   provenance: SynthesisProvenance,
   locale?: Locale,
 ): string {
-  const t = labels(locale);
+  const t = provenanceI18n(locale);
   const changed = provenance.changedPaths ?? [];
   const lines: string[] = [];
 
@@ -257,34 +262,7 @@ export function refreshAllSynthesisProvenance(
 
 /** 재생성 전후의 한 덩어리 변경 구간을 읽기 쉬운 diff로 만든다. */
 export function buildSynthesisDiff(before: string, after: string, maxLines = 40): string {
-  if (before === after) return "";
-  const oldLines = before.split("\n");
-  const newLines = after.split("\n");
-  let start = 0;
-  while (
-    start < oldLines.length &&
-    start < newLines.length &&
-    oldLines[start] === newLines[start]
-  ) {
-    start++;
-  }
-
-  let oldEnd = oldLines.length;
-  let newEnd = newLines.length;
-  while (
-    oldEnd > start &&
-    newEnd > start &&
-    oldLines[oldEnd - 1] === newLines[newEnd - 1]
-  ) {
-    oldEnd--;
-    newEnd--;
-  }
-
-  // ponytail: 단일 변경 창 diff다. 여러 산발 변경의 정밀 정렬이 필요해질 때 LCS로 교체한다.
-  const lines = [
-    ...oldLines.slice(start, oldEnd).map((line) => `- ${line}`),
-    ...newLines.slice(start, newEnd).map((line) => `+ ${line}`),
-  ];
+  const lines = diffLines(before, after);
   if (lines.length > maxLines) {
     return [...lines.slice(0, maxLines), `… ${lines.length - maxLines} lines omitted`].join("\n");
   }

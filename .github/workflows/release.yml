@@ -20,6 +20,12 @@ on:
           - main
         default: main
 
+# 머지가 몇 분 간격으로 겹치면 두 번째 실행의 버전 커밋 푸시가 실패해 그 변경이 배포되지 않는다.
+# 한 번에 하나씩, 앞 실행이 끝난 뒤에 돌린다(진행 중인 실행은 취소하지 않는다).
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 permissions:
   contents: write
   # 릴리스 자산에 artifact attestation을 붙이기 위해 필요하다.

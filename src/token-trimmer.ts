@@ -8,6 +8,26 @@ export const CHARS_PER_TOKEN = 2.5;
 const DEFAULT_CONTEXT_WINDOW = 200_000;
 // 컨텍스트 윈도우의 80%를 메시지 허용 한도로 설정
 const CONTEXT_USAGE_RATIO = 0.8;
+// 이름으로 한도를 알 수 없는 모델에 쓰는 값. 실제보다 크게 잡으면 요청이 거절된다.
+const FALLBACK_CONTEXT_WINDOW = 128_000;
+// 모델 이름 패턴별 컨텍스트 한도(토큰). 위에서부터 처음 맞는 것을 쓴다.
+const CONTEXT_WINDOWS: ReadonlyArray<readonly [RegExp, number]> = [
+  [/gemini/i, 1_048_576],
+  [/gpt-4\.1/i, 1_047_576],
+  [/gpt-5/i, 400_000],
+  [/claude|\bo[134](-|$)/i, 200_000],
+  [/nova-(pro|lite|premier)/i, 300_000],
+];
+
+/**
+ * 모델의 컨텍스트 한도(토큰) 추정값. 대화 자르기와 사용량 표시에 쓴다.
+ *
+ * shortcut: 모델 이름으로 추정한다. 공급자 API로 한도를 조회하게 되면 그 값으로 바꾼다.
+ * Ollama는 서버 설정(num_ctx)이 실제 한도라 여기서 알 수 없고, 넘치면 서버가 앞쪽을 자른다.
+ */
+export function contextWindowFor(modelId: string): number {
+  return CONTEXT_WINDOWS.find(([pattern]) => pattern.test(modelId))?.[1] ?? FALLBACK_CONTEXT_WINDOW;
+}
 // 시스템 프롬프트 등 기본 예약 토큰 수
 const BASE_RESERVED_TOKENS = 3000;
 // 최소 유지할 메시지 수 (마지막 user + assistant 쌍)

@@ -1,6 +1,6 @@
 {
   "name": "obsidian-agent-llms",
-  "version": "0.8.0",
+  "version": "1.0.0",
   "description": "Obsidian sidebar agentic LLM assistant with four backends (AWS Bedrock, Google Gemini, OpenAI, Ollama)",
   "main": "main.js",
   "scripts": {
@@ -14,20 +14,25 @@
   "author": "teinam",
   "license": "MIT",
   "devDependencies": {
-    "@types/node": "^20.0.0",
+    "@types/node": "^26.6.11",
     "esbuild": "^0.28.2",
-    "eslint": "^9.39.5",
-    "eslint-plugin-obsidianmd": "^0.5.1",
-    "fast-check": "^3.23.2",
-    "obsidian": "1.14.4",
-    "tslib": "2.6.2",
+    "eslint": "^10.16.0",
+    "eslint-plugin-obsidianmd": "^0.6.0",
+    "fast-check": "^4.11.0",
+    "obsidian": "1.16.0",
+    "tslib": "2.9.1",
     "typescript": "6.0.3",
-    "typescript-eslint": "^8.72.2",
-    "vitest": "^4.0.18"
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@aws-sdk/client-bedrock": "^3.997.0",
-    "@aws-sdk/client-bedrock-runtime": "^3.997.0",
-    "@aws-sdk/credential-provider-ini": "^3.973.27"
+    "@aws-sdk/client-bedrock": "^3.1187.0",
+    "@aws-sdk/client-bedrock-runtime": "^3.1187.0",
+    "@aws-sdk/credential-provider-ini": "^3.973.34"
+  },
+  "overrides": {
+    "@microsoft/eslint-plugin-sdl": {
+      "eslint-plugin-n": "^17.24.0"
+    }
   }
 }

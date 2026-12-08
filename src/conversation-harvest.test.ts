@@ -4,6 +4,7 @@ import {
   buildHarvestPrompt,
   buildHarvestNote,
   harvestSession,
+  HARVEST_I18N,
   buildHarvestNotePath,
   sanitizeTitleForFilename,
   serializeConversation,
@@ -144,9 +145,9 @@ describe("buildHarvestPrompt: 결론 추출 프롬프트", () => {
   });
 
   it("언어 설정을 반영한다", () => {
-    expect(buildHarvestPrompt(makeSession(), "ko")).toContain("한국어");
+    expect(buildHarvestPrompt(makeSession(), "ko")).toContain("Korean");
     expect(buildHarvestPrompt(makeSession(), "en")).toContain("English");
-    expect(buildHarvestPrompt(makeSession(), "ja")).toContain("日本語");
+    expect(buildHarvestPrompt(makeSession(), "ja")).toContain("Japanese");
   });
 
   it("알 수 없는 언어는 영어로 폴백한다", () => {
@@ -253,6 +254,18 @@ describe("harvestSession: 저장과 방어", () => {
 
     expect(result.success).toBe(false);
     expect(env.aiClient.converseLight).not.toHaveBeenCalled();
+  });
+
+  it("안내 문구는 language 설정을 따른다", async () => {
+    const env = makeHarvestEnv();
+    const run = (language: string) =>
+      harvestSession(
+        { app: env.app, aiClient: env.aiClient, wikiFolder: WIKI, language, now: NOW },
+        makeSession({ messages: [] })
+      );
+
+    expect((await run("en")).message).toBe(HARVEST_I18N.en.empty);
+    expect((await run("ko")).message).toBe(HARVEST_I18N.ko.empty);
   });
 
   it("LLM 응답이 비면 노트를 만들지 않는다", async () => {

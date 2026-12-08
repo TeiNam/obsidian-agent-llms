@@ -1,4 +1,4 @@
-import type { GeminiAssistantSettings } from "./types";
+import type { BedrockAuthMode, GeminiAssistantSettings } from "./types";
 
 /** AWS SDK가 서명에 쓰는 임시 자격증명. @aws-sdk/types의 AwsCredentialIdentity와 같은 모양. */
 export interface AwsCredentials {
@@ -19,8 +19,7 @@ export interface ProfileFailure {
 
 /**
  * 지정한 AWS 프로필이 모두 자격증명을 주지 못했을 때 던지는 오류.
- * BedrockClient가 이 타입일 때만 베어러 토큰으로 넘어간다 — 권한 거부·스로틀링 같은
- * 요청 오류에서 다른 계정으로 재시도하면 안 되기 때문이다.
+ * 다른 인증 방식으로 넘어가지 않는다 — 사용자가 고르지 않은 계정으로 과금되면 안 된다.
  */
 export class ProfileAuthError extends Error {
   readonly failures: readonly ProfileFailure[];
@@ -88,20 +87,15 @@ export const loadIniProfile: ProfileLoader = async (profile) => {
 };
 
 /**
- * 기본 클라이언트로 실행하고, 프로필 인증 자체가 실패했을 때만 대체 클라이언트로 다시 실행한다.
- * 자격증명 해석은 요청 전송 전에 일어나므로 재실행해도 요청이 두 번 나가지 않는다.
+ * 실제로 쓸 Bedrock 인증 방식. 모바일에는 `~/.aws` 가 없으므로 항상 API 키다.
+ * 탭을 고른 적 없는 1.0.0 이전 설정은 예전 동작(프로필 우선)을 따라 프로필 유무로 정한다.
  */
-export async function runWithAuthFallback<C, T>(
-  primary: C,
-  fallback: C | null,
-  run: (client: C) => Promise<T>,
-  onFallback: (error: ProfileAuthError) => void
-): Promise<T> {
-  try {
-    return await run(primary);
-  } catch (error) {
-    if (!fallback || !(error instanceof ProfileAuthError)) throw error;
-    onFallback(error);
-    return run(fallback);
-  }
+export function resolveBedrockAuthMode(
+  settings: Pick<GeminiAssistantSettings, "bedrockAuthMode" | "bedrockRolesAnywhereProfile" | "bedrockSsoProfile">,
+  isDesktop: boolean
+): BedrockAuthMode {
+  if (!isDesktop) return "apiKey";
+  const mode = settings.bedrockAuthMode;
+  if (mode === "profile" || mode === "apiKey") return mode;
+  return profileCandidates(settings, true).length > 0 ? "profile" : "apiKey";
 }

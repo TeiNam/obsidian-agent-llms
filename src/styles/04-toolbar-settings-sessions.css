@@ -1,0 +1,313 @@
+/* ============================================
+   인덱싱 라벨 아이콘
+   ============================================ */
+.ba-index-label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* 볼트 색인 멈추기 버튼: 진행 레이블 오른쪽 끝 */
+.ba-index-stop {
+  margin-inline-start: auto;
+  font-size: var(--font-ui-smaller);
+}
+
+.ba-index-label-icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.ba-index-label-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* ============================================
+   드래그 앤 드롭 파일 첨부
+   ============================================ */
+.ba-input-wrapper.ba-drag-over {
+  border-color: var(--ba-brand);
+  background: rgba(var(--ba-brand-rgb), 0.05);
+}
+
+/* ============================================
+   웹 서치 토글 버튼
+   ============================================ */
+.ba-web-search-btn.is-active {
+  color: var(--ba-brand);
+  background: rgba(var(--ba-brand-rgb), 0.12);
+}
+
+/* ============================================
+   툴바 오른쪽 그룹 (링 + 전송)
+   ============================================ */
+.ba-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 설정 최상단 설명 문단. 감싸는 박스 없이 단독으로 놓이므로 여백을 직접 갖는다. */
+.ba-about-desc {
+  font-size: 13px;
+  color: var(--text-muted);
+  line-height: 1.5;
+  margin: 0 0 12px;
+  padding: 0;
+  border-bottom: 1px solid var(--background-modifier-border);
+  padding-bottom: 12px;
+}
+
+/* 설정 하단 후원 배너 */
+.ba-about-sponsor {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 18px 0 6px;
+  margin-top: 12px;
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.ba-about-sponsor span {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.ba-about-sponsor a {
+  flex-shrink: 0;
+  line-height: 0;
+}
+
+.ba-sponsor-img {
+  border-radius: 6px;
+  transition: opacity 0.15s ease;
+}
+
+.ba-sponsor-img:hover {
+  opacity: 0.85;
+}
+
+/* ============================================
+   MCP 모달 연결 상태
+   ============================================ */
+.ba-mcp-status {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--background-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.ba-mcp-status-title {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.ba-mcp-status-item {
+  color: var(--text-muted);
+}
+
+/* ============================================
+   하단 바 (모델 선택 + MCP 상태)
+   ============================================ */
+.ba-bottom-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 0 0 0;
+}
+
+/* ============================================
+   MCP 연결 상태 인디케이터
+   ============================================ */
+.ba-mcp-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  cursor: default;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.ba-mcp-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.ba-mcp-dot.connected {
+  background: #22c55e;
+  box-shadow: 0 0 4px rgba(34, 197, 94, 0.5);
+}
+
+.ba-mcp-dot.disconnected {
+  background: #ef4444;
+  box-shadow: 0 0 4px rgba(239, 68, 68, 0.5);
+}
+
+.ba-mcp-indicator-label {
+  white-space: nowrap;
+}
+
+/* 세션 목록 모달 */
+.ba-session-search {
+  margin-bottom: 12px;
+}
+
+.ba-session-search-input {
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  background: var(--background-primary);
+  color: var(--text-normal);
+  font-size: 14px;
+  outline: none;
+}
+
+.ba-session-search-input:focus {
+  border-color: var(--interactive-accent);
+  box-shadow: 0 0 0 2px rgba(var(--interactive-accent-rgb), 0.2);
+}
+
+.ba-session-search-input::placeholder {
+  color: var(--text-muted);
+}
+
+.ba-session-list {
+  max-height: 400px;
+  overflow-y: auto;
+}
+
+.ba-session-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  gap: 8px;
+}
+
+.ba-session-row:last-child {
+  border-bottom: none;
+}
+
+.ba-session-info {
+  flex: 1;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.ba-session-info:hover {
+  opacity: 0.7;
+}
+
+.ba-session-title {
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ba-session-date {
+  font-size: 0.8em;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.ba-session-delete {
+  cursor: pointer;
+  color: var(--text-muted);
+  flex-shrink: 0;
+  padding: 4px;
+  border-radius: 4px;
+}
+
+.ba-session-delete:hover {
+  color: var(--text-error);
+  background: var(--background-modifier-hover);
+}
+
+/* 결론 수확 버튼 — 삭제 버튼과 같은 크기/정렬을 쓰되 강조색만 다르다. */
+.ba-session-harvest {
+  cursor: pointer;
+  color: var(--text-muted);
+  flex-shrink: 0;
+  padding: 4px;
+  border-radius: 4px;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.ba-session-harvest:hover {
+  color: var(--text-accent);
+  background: var(--background-modifier-hover);
+}
+
+/* 수확 진행 중: 중복 클릭이 안 된다는 것을 시각적으로 알린다. */
+.ba-session-harvest.is-busy {
+  cursor: progress;
+  opacity: 0.5;
+}
+
+/* 검색 하이라이트 */
+.ba-search-highlight {
+  background: var(--text-highlight-bg);
+  color: var(--text-normal);
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+/* 세션 첫 메시지 미리보기 */
+.ba-session-preview {
+  font-size: 0.78em;
+  color: var(--text-muted);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* MCP 서버 상태 리스트 (설정 탭, 관리 버튼 아래 들여쓰기) */
+.ba-mcp-status-list {
+  margin-left: 18px;
+  padding: 6px 0 2px 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.ba-mcp-status-list > div {
+  padding: 2px 0;
+}
+
+/* ============================================
+   어시스턴트 메시지 라벨 (아이콘 + 이름)
+   ============================================ */
+.ba-assistant-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.ba-assistant-label-icon {
+  display: flex;
+  align-items: center;
+  color: var(--ba-brand);
+  flex-shrink: 0;
+}
+
+.ba-assistant-label-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.ba-assistant-label-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+}

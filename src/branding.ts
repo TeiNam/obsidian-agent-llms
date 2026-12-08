@@ -17,6 +17,7 @@ export interface BrandingConfig {
   viewType: string;
   files: {
     index: string;
+    indexBackup: string;
     chatHistory: string;
     sessions: string;
     sessionsBackup: string;
@@ -130,6 +131,7 @@ export let BRANDING: BrandingConfig = {
    */
   files: {
     index: ".agent-llms-index.json",
+    indexBackup: ".agent-llms-index.json.bak",
     chatHistory: ".agent-llms-chat.json",
     sessions: ".agent-llms-sessions.json",
     sessionsBackup: ".agent-llms-sessions.json.bak",

@@ -1,6 +1,6 @@
 import type { GeminiAssistantSettings } from "./types";
 import { buildSkillsPrompt } from "./skills";
-import { buildDateStr } from "./planner-paths";
+import { buildDateStr } from "./date-utils";
 
 /**
  * 항상 사용되는 내장 기본 시스템 프롬프트 (Obsidian PKM 보정본).
@@ -31,8 +31,7 @@ export const LEGACY_DEFAULT_SYSTEM_PROMPTS: string[] = [
  * 곧 사용자의 시계다 — 외부 프로세스가 필요 없다.
  *
  * 요일과 타임존까지 넣는 이유는 날짜만으로는 상대 표현을 풀 수 없기 때문이다.
- * 날짜 포맷은 planner-paths의 buildDateStr을 그대로 쓴다 — To-Do·회고 노트 경로가
- * 같은 YYYY-MM-DD를 쓰므로, 모델이 경로 포맷을 추측하지 않게 된다.
+ * 날짜는 YYYY-MM-DD 로 준다. search_vault 의 날짜 필터가 같은 형식을 받는다.
  *
  * 로케일을 "en-US"로 고정하고 toTimeString을 쓰는 것은 의도된 선택이다. 사용자가
  * 읽을 문구가 아니라 모델이 파싱할 문구이므로, 기기 로케일에 따라 표기가 흔들리지
@@ -50,8 +49,7 @@ function buildDateTimeContext(now: Date): string {
     "This is the user's local time, refreshed on every message. Resolve relative dates" +
       ' ("today", "yesterday", "this Friday", "last month") against it instead of guessing,' +
       " then pass the computed YYYY-MM-DD to `search_vault`'s modifiedAfter/modifiedBefore" +
-      " rather than searching the whole vault. To-do and retrospective note paths use the" +
-      " same YYYY-MM-DD format.",
+      " rather than searching the whole vault.",
   ].join("\n");
 }
 

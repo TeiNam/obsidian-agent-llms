@@ -24,12 +24,24 @@ import { processIfChanged } from "./vault-write";
 import { formatNoteLink, pathWithoutExtension } from "./wiki-link";
 import { toolI18n } from "../tool-result-i18n";
 import type { Locale } from "../types";
+import { isDashboardItemPath } from "../dashboard-artifacts";
+import { GAP_REPORT_FILE } from "./knowledge-gaps";
 
 /** Wiki_Folder 하위에 두는 기본 카테고리 폴더 목록. 이 목록에 없는 카테고리는 "기타"로 분류된다. */
 export const WIKI_CATEGORIES = ["entities", "concepts", "projects"] as const;
 
-/** 알 수 없거나 미분류 노트를 모으는 그룹 이름 (Req 4.6). */
-const UNCATEGORIZED = "기타";
+/** 알 수 없거나 미분류 노트를 모으는 그룹의 내부 키 (Req 4.6). 화면 이름은 WIKI_STRUCTURE_I18N 이 정한다. */
+const UNCATEGORIZED = "other";
+
+/**
+ * index.md 카탈로그 문구. 카탈로그 블록은 통째로 다시 쓰고 되읽지 않으므로,
+ * 옛 `## 기타` 블록도 다음 갱신 때 사용자 언어 제목으로 바뀐다.
+ */
+export const WIKI_STRUCTURE_I18N = {
+  en: { uncategorized: "Other" },
+  ko: { uncategorized: "기타" },
+  ja: { uncategorized: "その他" },
+} as const;
 
 /** Index_Catalog의 한 항목 — 노트의 경로·제목·카테고리. */
 export interface CatalogEntry {
@@ -62,6 +74,43 @@ function resolveCategory(category: string): string {
   return (WIKI_CATEGORIES as readonly string[]).includes(trimmed)
     ? trimmed
     : UNCATEGORIZED;
+}
+
+/** 목록에 넣지 않는 플러그인 생성 파일 (위키 폴더 기준 상대 경로) */
+const GENERATED_WIKI_FILES = new Set(["index.md", "log.md", GAP_REPORT_FILE]);
+
+/**
+ * 플러그인이 만든 목록·기록·공백 리포트인지. 다른 노트를 나열하기만 하므로 목록에도, 색인에도 넣지 않는다.
+ * 색인에 두면 검색에 걸려 실제 근거 대신 인용되고, 바뀔 때마다 다시 임베딩된다.
+ */
+export function isGeneratedListFile(path: string, wikiFolder: string): boolean {
+  const prefix = `${normalizePath(wikiFolder)}/`;
+  return path.startsWith(prefix) && GENERATED_WIKI_FILES.has(path.slice(prefix.length));
+}
+
+/**
+ * 위키 폴더의 노트를 목록(index.md) 항목으로 모은다. 스케줄러와 update_index 도구가 같이 쓴다.
+ *
+ * 두 곳이 다른 규칙(색인 vs 볼트, 제목 vs 파일 이름)으로 만들면 어느 쪽이 마지막에 돌았느냐에
+ * 따라 index.md 가 바뀌고 그때마다 다시 임베딩된다. 색인이 아니라 볼트를 기준으로 삼아, 색인이
+ * 비었거나 낡아도 목록이 틀리지 않게 한다.
+ * - 플러그인이 만드는 목록·로그·공백 리포트와 대시보드 항목은 넣지 않는다.
+ * - 카테고리는 위키 폴더 바로 아래 첫 폴더가 표준 카테고리면 그 이름, 아니면 빈 값이다
+ *   (buildIndexCatalog가 "기타"로 분류한다, Req 4.6).
+ */
+export function collectCatalogEntries(app: App, wikiFolder: string): CatalogEntry[] {
+  const prefix = `${normalizePath(wikiFolder)}/`;
+  const entries: CatalogEntry[] = [];
+  for (const file of app.vault.getMarkdownFiles()) {
+    if (!file.path.startsWith(prefix) || isDashboardItemPath(file.path)) continue;
+    if (isGeneratedListFile(file.path, wikiFolder)) continue;
+    const rel = file.path.slice(prefix.length);
+    const slashIdx = rel.indexOf("/");
+    const firstSeg = slashIdx >= 0 ? rel.slice(0, slashIdx) : "";
+    const category = (WIKI_CATEGORIES as readonly string[]).includes(firstSeg) ? firstSeg : "";
+    entries.push({ path: file.path, title: file.basename, category });
+  }
+  return entries;
 }
 
 /**
@@ -102,7 +151,11 @@ export function buildIndexCatalog(entries: CatalogEntry[], locale?: Locale): str
     // 그룹 내 항목을 제목 오름차순(동일 시 경로)으로 정렬 (Req 4.2)
     const sorted = [...bucket].sort(compareEntries);
     const lines = sorted.map((e) => `- ${formatNoteLink(pathWithoutExtension(e.path), e.title)}`);
-    sections.push(`## ${category}\n${lines.join("\n")}`);
+    const label =
+      category === UNCATEGORIZED
+        ? (WIKI_STRUCTURE_I18N[locale ?? "en"] ?? WIKI_STRUCTURE_I18N.en).uncategorized
+        : category;
+    sections.push(`## ${label}\n${lines.join("\n")}`);
   }
 
   return `${heading}\n\n${sections.join("\n\n")}\n`;
@@ -134,7 +187,7 @@ const CATALOG_BLOCK_KEY = "catalog";
 
 /**
  * 폴더가 없으면 생성하고, 이미 존재하면 그대로 둔다.
- * 기존 obsidian-tools/todo-manager의 폴더 보장 패턴(getAbstractFileByPath → createFolder)을 따른다.
+ * obsidian-tools 의 폴더 보장 패턴(getAbstractFileByPath → createFolder)을 따른다.
  */
 async function ensureFolder(app: App, folderPath: string): Promise<void> {
   const normalized = normalizePath(folderPath);
@@ -169,7 +222,7 @@ export async function writeIndexCatalog(
   app: App,
   wikiFolder: string,
   catalog: string,
-): Promise<void> {
+): Promise<boolean> {
   const indexPath = normalizePath(`${wikiFolder}/${INDEX_FILE}`);
   const existing = app.vault.getAbstractFileByPath(indexPath);
 
@@ -177,15 +230,15 @@ export async function writeIndexCatalog(
     // 기존 문서: catalog 블록만 교체(User_Region 보존, Req 4.4).
     // 내용이 같으면 쓰지 않고, 쓸 때는 원자적으로 쓴다 — 스케줄러와 사용자 편집이
     // 겹칠 수 있다(vault-write 주석 참고).
-    await processIfChanged(app, existing, (content) =>
+    return processIfChanged(app, existing, (content) =>
       upsertGeneratedBlock(content, CATALOG_BLOCK_KEY, catalog)
     );
-    return;
   }
 
   // 신규 문서: 빈 문서에 catalog 블록을 추가하여 생성한다.
   const content = upsertGeneratedBlock("", CATALOG_BLOCK_KEY, catalog);
   await app.vault.create(indexPath, content);
+  return true;
 }
 
 /**

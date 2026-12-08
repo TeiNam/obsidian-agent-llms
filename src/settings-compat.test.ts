@@ -139,16 +139,9 @@ const existingSettingsWithoutAiBackendArb = fc.record({
   persistChat: fc.boolean(),
   templateFolder: fc.string({ minLength: 1, maxLength: 50 }),
   chatFontSize: fc.integer({ min: 8, max: 32 }),
-  todoFolder: fc.string({ minLength: 1, maxLength: 50 }),
-  todoTemplateName: fc.string({ minLength: 1, maxLength: 50 }),
-  todoArchiveFolder: fc.string({ minLength: 1, maxLength: 50 }),
-  todoArchiveDays: fc.integer({ min: 1, max: 365 }),
   confirmToolExecution: fc.boolean(),
   mcpTimeout: fc.integer({ min: 5, max: 120 }),
   webClipFolder: fc.string({ minLength: 1, maxLength: 50 }),
-  webClipModel: fc.string({ minLength: 1, maxLength: 30 }),
-  archiveCleanDays: fc.integer({ min: 1, max: 365 }),
-  archiveCleanFolder: fc.string({ minLength: 1, maxLength: 50 }),
 });
 
 describe("Property 5: 기존 설정 하위 호환성", () => {

@@ -23,10 +23,11 @@ describe("DEFAULT_SETTINGS Graph RAG 기본값 (Req 9.1, 9.3)", () => {
 });
 
 describe("CURRENT_INDEX_SCHEMA_VERSION 상수 (Req 8.1)", () => {
-  it("현재 인덱스 스키마 버전은 2이다", () => {
+  it("현재 인덱스 스키마 버전은 3이다", () => {
     // v2: IndexChunk에 heading/charStart 추가. 두 필드가 optional이므로 v1 인덱스는
     // 재인덱싱 없이 로드되고 출처 기능만 해당 청크에서 비활성된다.
-    expect(CURRENT_INDEX_SCHEMA_VERSION).toBe(2);
+    // v3: 벡터를 Float32 base64 로 적는다. 숫자 배열(v2 이하)도 그대로 읽어 다시 임베딩하지 않는다.
+    expect(CURRENT_INDEX_SCHEMA_VERSION).toBe(3);
   });
 
   it("버전을 올릴 때 optional 필드만 추가했는지 확인한다", () => {

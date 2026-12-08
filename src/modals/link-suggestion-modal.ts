@@ -1,21 +1,19 @@
-// 링크 제안 검토 모달 — 고아·스텁 노트에 붙일 링크 후보를 승인받는다.
+// 링크 제안 검토 모달 — 고아·스텁 노트나 위키 노트에 붙일 링크 후보를 승인받는다.
 //
-// 지식 공백 리포트는 "연결되지 않은 노트"를 찾아주지만 무엇에 연결할지는 말하지 않는다.
 // 후보 계산은 link-suggestions.ts(순수 함수, LLM 호출 없음)가 하고, 이 모달은 승인만 받는다.
 //
 // 링크는 그래프를 영구히 바꾸고 이후 모든 검색의 이웃 확장에 영향을 준다. 그래서
 // 기본 해제 상태이고, 승인한 것만 적용한다.
 
 import type { App } from "obsidian";
-import type GeminiAssistantPlugin from "../main";
 import type { LinkSuggestion } from "../second-brain/link-suggestions";
 import { formatSuggestionLink, groupBySource } from "../second-brain/link-suggestions";
-import { ApprovalListModal, type ApprovalLabels } from "./approval-list-modal";
+import { ApprovalListModal, type ApprovalLabels, type ApprovalHost } from "./approval-list-modal";
 
 export class LinkSuggestionModal extends ApprovalListModal<LinkSuggestion> {
   constructor(
     app: App,
-    plugin: GeminiAssistantPlugin,
+    plugin: ApprovalHost,
     suggestions: LinkSuggestion[],
     private onApply: (approved: LinkSuggestion[]) => Promise<{ notes: number; links: number }>
   ) {
@@ -35,6 +33,8 @@ export class LinkSuggestionModal extends ApprovalListModal<LinkSuggestion> {
       cancel: t.linkSuggestCancel,
       applying: t.linkSuggestApplying,
       failed: t.linkSuggestFailed,
+      // 위키 전체 제안은 수백 건이 나온다. 켜는 것도 사용자가 직접 한다.
+      selectAll: t.linkSuggestSelectAll,
     };
   }
 

@@ -21,9 +21,14 @@ export interface SessionSearchResult {
   previewSegments: HighlightSegment[];
 }
 
+/** 미리보기 길이(자) */
+const PREVIEW_MAX_CHARS = 80;
+/** 일치한 곳 앞에 남길 글자 수. 미리보기만 보고도 어떤 맥락인지 알 수 있게 한다. */
+const PREVIEW_LEAD_CHARS = 20;
+
 /**
  * 검색어로 세션 목록을 필터링하고 하이라이트 정보를 반환하는 함수
- * 세션 제목과 첫 번째 메시지 내용을 기준으로 필터링
+ * 세션 제목과 모든 메시지(질문·답변) 내용을 기준으로 필터링
  *
  * @param sessions - 전체 세션 목록
  * @param query - 검색어 (빈 문자열이면 전체 반환)
@@ -47,28 +52,41 @@ export function filterSessions(
   const results: SessionSearchResult[] = [];
 
   for (const session of sessions) {
-    const titleLower = session.title.toLowerCase();
-    const firstMsg = getFirstMessageText(session);
-    const firstMsgLower = firstMsg.toLowerCase();
+    // 제목 또는 어느 메시지에든 검색어가 있으면 매칭
+    const titleMatch = session.title.toLowerCase().includes(trimmed);
+    const messageMatch = findMessageMatch(session, trimmed);
 
-    // 제목 또는 첫 메시지에 검색어가 포함되어 있으면 매칭
-    const titleMatch = titleLower.includes(trimmed);
-    const msgMatch = firstMsgLower.includes(trimmed);
-
-    if (titleMatch || msgMatch) {
+    if (titleMatch || messageMatch) {
       results.push({
         session,
         titleSegments: titleMatch
           ? buildHighlightSegments(session.title, trimmed)
           : [{ text: session.title, highlight: false }],
-        previewSegments: msgMatch
-          ? buildHighlightSegments(truncateText(firstMsg, 80), trimmed)
+        previewSegments: messageMatch
+          ? buildHighlightSegments(excerptAround(messageMatch.text, messageMatch.index, trimmed.length), trimmed)
           : getFirstMessagePreviewSegments(session),
       });
     }
   }
 
   return results;
+}
+
+/** 검색어가 처음 나오는 메시지와 그 위치. 없으면 null */
+function findMessageMatch(session: ChatSession, query: string): { text: string; index: number } | null {
+  for (const message of session.messages ?? []) {
+    const index = message.content.toLowerCase().indexOf(query);
+    if (index >= 0) return { text: message.content, index };
+  }
+  return null;
+}
+
+/** 일치한 곳 앞뒤를 잘라 미리보기로 쓴다. 긴 메시지 뒤쪽의 일치도 미리보기에 보이게 한다. */
+function excerptAround(text: string, index: number, matchLength: number): string {
+  // 처음부터 잘라도 일치가 미리보기 안에 다 들어가면 앞부분을 그대로 보여 준다.
+  const start = index + matchLength <= PREVIEW_MAX_CHARS ? 0 : Math.max(0, index - PREVIEW_LEAD_CHARS);
+  const excerpt = truncateText(text.slice(start), PREVIEW_MAX_CHARS);
+  return start > 0 ? `…${excerpt}` : excerpt;
 }
 
 /**
@@ -86,7 +104,7 @@ function getFirstMessageText(session: ChatSession): string {
 function getFirstMessagePreviewSegments(session: ChatSession): HighlightSegment[] {
   const text = getFirstMessageText(session);
   if (!text) return [];
-  return [{ text: truncateText(text, 80), highlight: false }];
+  return [{ text: truncateText(text, PREVIEW_MAX_CHARS), highlight: false }];
 }
 
 /**

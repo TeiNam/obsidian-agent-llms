@@ -47,6 +47,11 @@ export const TOOL_I18N = {
     noteCreated: (path: string) => `Note created: ${path}`,
     notePatched: (path: string, count: number) => `Note partially updated: ${path} (${count} replaced)`,
     noteEdited: (path: string) => `Note updated: ${path}`,
+    noteUnchanged: (path: string) => `No changes made. The note already has this content: ${path}`,
+    llmReplyCutOff:
+      "The AI reply was cut off at its length limit and could not be read. Nothing was changed, and this does not mean nothing was found. Narrow the topic or the notes to check, then run it again.",
+    llmReplyInvalid:
+      "The AI reply was not in the expected format and could not be read. Nothing was changed, and this does not mean nothing was found. Run it again.",
     noteAppended: (path: string) => `Content appended: ${path}`,
     noteOpened: (path: string) => `Note opened: ${path}`,
     findEmpty: "The text to replace (find) is empty. Specify the string to look for.",
@@ -116,12 +121,15 @@ export const TOOL_I18N = {
       `${text}\n\n---\n(Analyzed only the ${analyzed} most recent of ${total} notes. Narrow the period for a more precise result.)`,
     gapsNone: "No structural gaps found.",
     wikiEmpty: (heading: string) => `${heading}\n\n_No wiki notes yet._\n`,
+    cleanupLogged: (steps: string) => `Scheduled cleanup updated: ${steps}`,
     ledgerEmpty: "No decisions recorded.",
     ledgerHeading: "# Decision ledger\n",
 
     // ---- MCP 도구 경로 ----
     mcpToolFailed: (tool: string, detail: string) => `MCP ${tool}: ${detail}`,
     mcpToolFailedNoDetail: "execution failed",
+    mcpResultTruncated: (total: number, kept: number) =>
+      `[Result truncated: only the first ${kept.toLocaleString("en")} of ${total.toLocaleString("en")} characters are included]`,
     mcpBadToolName: (name: string) => `Invalid MCP tool name: ${name}`,
     mcpNotConnectedTo: (server: string) => `Not connected to MCP server: ${server}`,
     mcpNotConnected: "Not connected to the MCP server",
@@ -155,6 +163,11 @@ export const TOOL_I18N = {
     noteCreated: (path: string) => `노트가 생성되었습니다: ${path}`,
     notePatched: (path: string, count: number) => `노트가 부분 수정되었습니다: ${path} (${count}곳)`,
     noteEdited: (path: string) => `노트가 수정되었습니다: ${path}`,
+    noteUnchanged: (path: string) => `바뀐 것이 없습니다. 노트가 이미 이 내용입니다: ${path}`,
+    llmReplyCutOff:
+      "AI 응답이 길이 한도에서 잘려 해석하지 못했습니다. 아무것도 바꾸지 않았고, 찾은 것이 없다는 뜻도 아닙니다. 주제나 검토할 노트를 줄여 다시 실행하세요.",
+    llmReplyInvalid:
+      "AI 응답 형식이 올바르지 않아 해석하지 못했습니다. 아무것도 바꾸지 않았고, 찾은 것이 없다는 뜻도 아닙니다. 다시 실행하세요.",
     noteAppended: (path: string) => `내용이 추가되었습니다: ${path}`,
     noteOpened: (path: string) => `노트를 열었습니다: ${path}`,
     findEmpty: "교체할 텍스트(find)가 비어 있습니다. 찾을 문자열을 지정해 주세요.",
@@ -220,11 +233,14 @@ export const TOOL_I18N = {
       `${text}\n\n---\n(최근 노트 ${total}건 중 최신 ${analyzed}건만 분석했습니다. 기간을 좁히면 더 정확한 결과를 얻을 수 있습니다.)`,
     gapsNone: "발견된 구조적 공백이 없습니다.",
     wikiEmpty: (heading: string) => `${heading}\n\n_아직 위키 노트가 없습니다._\n`,
+    cleanupLogged: (steps: string) => `스케줄 정리로 갱신: ${steps}`,
     ledgerEmpty: "기록된 결정이 없습니다.",
     ledgerHeading: "# 결정 원장\n",
 
     mcpToolFailed: (tool: string, detail: string) => `MCP ${tool}: ${detail}`,
     mcpToolFailedNoDetail: "실행 실패",
+    mcpResultTruncated: (total: number, kept: number) =>
+      `[결과가 길어 ${total.toLocaleString("ko")}자 중 앞 ${kept.toLocaleString("ko")}자만 담았습니다]`,
     mcpBadToolName: (name: string) => `잘못된 MCP 도구 이름: ${name}`,
     mcpNotConnectedTo: (server: string) => `MCP 서버에 연결되지 않음: ${server}`,
     mcpNotConnected: "MCP 서버에 연결되지 않음",
@@ -258,6 +274,11 @@ export const TOOL_I18N = {
     noteCreated: (path: string) => `ノートを作成しました: ${path}`,
     notePatched: (path: string, count: number) => `ノートを部分更新しました: ${path} (${count}箇所)`,
     noteEdited: (path: string) => `ノートを更新しました: ${path}`,
+    noteUnchanged: (path: string) => `変更はありません。ノートはすでにこの内容です: ${path}`,
+    llmReplyCutOff:
+      "AIの応答が長さの上限で途切れたため、読み取れませんでした。何も変更しておらず、何も見つからなかったという意味でもありません。トピックや確認するノートを絞ってから、もう一度実行してください。",
+    llmReplyInvalid:
+      "AIの応答が想定した形式ではなかったため、読み取れませんでした。何も変更しておらず、何も見つからなかったという意味でもありません。もう一度実行してください。",
     noteAppended: (path: string) => `内容を追記しました: ${path}`,
     noteOpened: (path: string) => `ノートを開きました: ${path}`,
     findEmpty: "置換するテキスト(find)が空です。検索する文字列を指定してください。",
@@ -322,11 +343,14 @@ export const TOOL_I18N = {
       `${text}\n\n---\n(最近のノート${total}件のうち最新${analyzed}件のみを分析しました。期間を絞るとより正確な結果が得られます。)`,
     gapsNone: "構造的なギャップは見つかりませんでした。",
     wikiEmpty: (heading: string) => `${heading}\n\n_まだWikiノートがありません。_\n`,
+    cleanupLogged: (steps: string) => `スケジュール整理で更新: ${steps}`,
     ledgerEmpty: "記録された決定がありません。",
     ledgerHeading: "# 決定台帳\n",
 
     mcpToolFailed: (tool: string, detail: string) => `MCP ${tool}: ${detail}`,
     mcpToolFailedNoDetail: "実行失敗",
+    mcpResultTruncated: (total: number, kept: number) =>
+      `[結果が長いため、${total.toLocaleString("ja")}文字のうち先頭${kept.toLocaleString("ja")}文字のみ含めました]`,
     mcpBadToolName: (name: string) => `不正なMCPツール名: ${name}`,
     mcpNotConnectedTo: (server: string) => `MCPサーバーに接続されていません: ${server}`,
     mcpNotConnected: "MCPサーバーに接続されていません",

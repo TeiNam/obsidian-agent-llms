@@ -15,6 +15,7 @@ import {
   AiFirstNoteInput,
   Confidence,
   Recency,
+  AI_FIRST_FORMAT_I18N,
 } from "./ai-first-format";
 
 // --- 구현과 동일한 정규화 로직을 재현(replicate)하여 기대값을 계산한다 ---
@@ -216,5 +217,26 @@ describe("ai-first-format - Property 9", () => {
       }),
       { numRuns: 100 }
     );
+  });
+});
+
+describe("AI-first 프리앰블 언어", () => {
+  const meta: AiFirstMeta = { title: "T", recency: "evergreen", confidence: "high" };
+
+  it("locale 이 없으면 영어, ko 면 한국어 안내문을 쓴다", () => {
+    expect(buildAiFirstNote({ meta, body: "B" }, "2026-01-01")).toContain(AI_FIRST_FORMAT_I18N.en.preamble);
+    expect(buildAiFirstNote({ meta, body: "B", locale: "ko" }, "2026-01-01")).toContain(
+      AI_FIRST_FORMAT_I18N.ko.preamble,
+    );
+  });
+
+  it("이전 버전이 만든 한국어 프리앰블 노트도 본문을 무손실 복원한다", () => {
+    const legacy =
+      '---\ntitle: "T"\nrecency: evergreen\nconfidence: high\nlearned_at: 2026-01-01\n---\n' +
+      "\n## For future AI\n\n" +
+      "이 노트는 미래의 AI 및 검색이 활용하기 좋도록 작성된 구조화 노트다. " +
+      "프론트매터의 recency·confidence·bi-temporal 메타데이터를 신뢰도 판단에 사용하고, " +
+      "다른 노트를 참조할 때는 wikilink(`[[노트명]]`) 형식을 따른다.\n\n본문";
+    expect(parseAiFirstNote(legacy).body).toBe("본문");
   });
 });

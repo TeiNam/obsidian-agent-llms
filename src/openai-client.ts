@@ -12,14 +12,17 @@ import type {
 import {
   resolveBaseUrl,
   truncateForEmbedding,
+  buildEffortParams,
+  curateChatModels,
+  supportsEffort,
+} from "./provider-utils";
+import {
   mapStopReason,
   filterEmbeddingModels,
   toOpenAITools,
   openAIToolCallsToBlocks,
   toOpenAIMessages,
-  buildEffortParams,
-  supportsEffort,
-} from "./provider-utils";
+} from "./openai-compatible-format";
 import { isAbortError } from "./abort-utils";
 import { buildSystemPrompt } from "./system-prompt";
 import { noticeI18n } from "./notice-i18n";
@@ -50,7 +53,7 @@ interface ToolCallAccumulator {
  * IAiClient의 5개 메서드를 기존 Gemini/Bedrock 클라이언트와 동일 시그니처로 구현한다(Req 14.5).
  * - 스트리밍 converse는 SSE 수신을 위해 fetch를 사용한다.
  * - 비스트리밍 호출(converseLight/getEmbedding/listModels)은 Obsidian requestUrl을 사용한다.
- * 공급자별 매핑/정규화는 provider-utils의 순수 함수에 위임한다.
+ * 공급자별 매핑/정규화는 openai-compatible-format·provider-utils의 순수 함수에 위임한다.
  */
 
 /**
@@ -225,10 +228,16 @@ export class OpenAIClient implements IAiClient {
       // 채팅/임베딩 혼합 목록에서 임베딩 모델만 좁힌다(Req 7.2, 7.4).
       return filterEmbeddingModels(all);
     }
-    // 채팅 목록은 gpt-5.4 / gpt-5.5 계열만 노출한다(드롭다운 큐레이션).
-    return all
-      .filter((m) => /^gpt-5\.(4|5)/.test(m.modelId))
-      .sort((a, b) => b.modelId.localeCompare(a.modelId));
+    if (this.baseUrl() !== OPENAI_DEFAULT_BASE) {
+      // 호환 서버(vLLM·LM Studio·OpenRouter)는 모델 이름이 제각각이라 이름으로 거르면 목록이 빈다.
+      // 임베딩 모델만 빼고 모두 보인다.
+      const embeddingIds = new Set(filterEmbeddingModels(all).map((m) => m.modelId));
+      return all
+        .filter((m) => !embeddingIds.has(m.modelId))
+        .sort((a, b) => a.modelId.localeCompare(b.modelId));
+    }
+    // OpenAI 공식 API 는 GPT 6 이상 luna·sol·terra·astra 만 모든 버전 보인다(Bedrock 과 같은 기준).
+    return curateChatModels(all);
   }
 
   /**
@@ -296,9 +305,15 @@ export class OpenAIClient implements IAiClient {
 
       return await this.readStream(response, onTextDelta, abortSignal);
     } catch (error) {
-      // 사용자 abort 또는 연결 타임아웃에 의한 중단은 부분 결과로 정상 종료한다(Req 9.3, 9.4).
-      if (isAbortError(error, abortSignal) || controller.signal.aborted) {
+      // 사용자 중지는 부분 결과로 정상 종료한다(Req 9.3, 9.4). 받은 텍스트는 이미 onTextDelta 로 넘겼다.
+      if (abortSignal?.aborted) {
         return { contentBlocks: [], stopReason: "end_turn" };
+      }
+      // 연결 시간 초과는 오류다. 빈 답으로 돌려주면 사용자는 요청이 실패한 줄 모른다.
+      if (controller.signal.aborted) {
+        throw new Error(noticeI18n(this.settings.language).errTimeout("OpenAI", LIST_TIMEOUT_MS / 1000), {
+          cause: error,
+        });
       }
       // 그 외 스트림/네트워크 오류는 부분 응답을 정상 반환하지 않고 전파한다(Req 4.7, 10.6).
       throw error;

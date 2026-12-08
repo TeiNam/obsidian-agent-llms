@@ -69,7 +69,7 @@ describe("B3: MCP 도구 이름 라우팅 (toolServerMap 기반)", () => {
 
     // 올바른 도구 이름으로 callTool이 호출되었는지 확인
     const server = (manager as any).servers.get("my_server");
-    expect(server.callTool).toHaveBeenCalledWith("get_data", {});
+    expect(server.callTool).toHaveBeenCalledWith("get_data", {}, undefined);
   });
 
   it("서버 이름에 _가 여러 개 포함된 경우에도 정확히 라우팅된다", async () => {
@@ -81,7 +81,7 @@ describe("B3: MCP 도구 이름 라우팅 (toolServerMap 기반)", () => {
     expect(result).toBe("ok");
 
     const server = (manager as any).servers.get("my_custom_server");
-    expect(server.callTool).toHaveBeenCalledWith("run_query", {});
+    expect(server.callTool).toHaveBeenCalledWith("run_query", {}, undefined);
   });
 
   it("도구 이름에도 _가 포함된 복합 케이스가 정확히 동작한다", async () => {
@@ -93,7 +93,7 @@ describe("B3: MCP 도구 이름 라우팅 (toolServerMap 기반)", () => {
     expect(result).toBe("ok");
 
     const server = (manager as any).servers.get("my_server");
-    expect(server.callTool).toHaveBeenCalledWith("get_user_data", {});
+    expect(server.callTool).toHaveBeenCalledWith("get_user_data", {}, undefined);
   });
 
   it("여러 서버가 있을 때 올바른 서버로 라우팅된다", async () => {
@@ -105,7 +105,7 @@ describe("B3: MCP 도구 이름 라우팅 (toolServerMap 기반)", () => {
     await manager.executeTool("mcp_my_db_server_run_query", { sql: "SELECT 1" });
 
     const dbServer = (manager as any).servers.get("my_db_server");
-    expect(dbServer.callTool).toHaveBeenCalledWith("run_query", { sql: "SELECT 1" });
+    expect(dbServer.callTool).toHaveBeenCalledWith("run_query", { sql: "SELECT 1" }, undefined);
 
     // github 서버는 호출되지 않아야 함
     const githubServer = (manager as any).servers.get("github");

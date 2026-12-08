@@ -16,6 +16,8 @@
 //   포맷터 책임이 아니라 스킬/프롬프트 책임이다.
 // - 손상/부재 입력 파싱 시 예외를 던지지 않고 parseFailed=true + 부분 메타를 반환한다(Req 3.7 / Property 9).
 
+import type { Locale } from "../types";
+
 /** Recency_Marker — 노트 내용의 시의성 */
 export type Recency = "evergreen" | "dated";
 
@@ -39,6 +41,8 @@ export interface AiFirstMeta {
 export interface AiFirstNoteInput {
   meta: AiFirstMeta;
   body: string;
+  /** 프리앰블 언어. 없으면 영어. */
+  locale?: Locale;
 }
 
 /** parseAiFirstNote 결과 */
@@ -52,24 +56,42 @@ export interface ParsedAiFirstNote {
 }
 
 /**
- * `## For future AI` 프리앰블 블록 (고정 상수).
+ * `## For future AI` 프리앰블 안내문 (언어별).
  * 백엔드별 표시 이름을 보간하지 않는다(브랜딩 무관, Req 5.4 동일 제약).
- * build/parse 가 공유하여 본문(body)을 정확히 분리·복원한다.
+ * ko 문구는 이전 버전이 모든 노트에 쓰던 문구와 같아야 한다 — parse 가 옛 노트도 벗겨낸다.
  */
-const AI_FIRST_PREAMBLE =
-  "## For future AI\n" +
-  "\n" +
-  "이 노트는 미래의 AI 및 검색이 활용하기 좋도록 작성된 구조화 노트다. " +
-  "프론트매터의 recency·confidence·bi-temporal 메타데이터를 신뢰도 판단에 사용하고, " +
-  "다른 노트를 참조할 때는 wikilink(`[[노트명]]`) 형식을 따른다.\n" +
-  "\n";
+export const AI_FIRST_FORMAT_I18N = {
+  en: {
+    preamble:
+      "This is a structured note written so that future AI and search can use it well. " +
+      "Use the recency, confidence and bi-temporal metadata in the frontmatter to judge reliability, " +
+      "and refer to other notes with wikilinks (`[[Note name]]`).",
+  },
+  ko: {
+    preamble:
+      "이 노트는 미래의 AI 및 검색이 활용하기 좋도록 작성된 구조화 노트다. " +
+      "프론트매터의 recency·confidence·bi-temporal 메타데이터를 신뢰도 판단에 사용하고, " +
+      "다른 노트를 참조할 때는 wikilink(`[[노트명]]`) 형식을 따른다.",
+  },
+  ja: {
+    preamble:
+      "このノートは、将来の AI と検索が活用しやすいように書かれた構造化ノートです。" +
+      "フロントマターの recency・confidence・bi-temporal メタデータを信頼度の判断に使い、" +
+      "他のノートを参照するときは wikilink(`[[ノート名]]`)形式を使います。",
+  },
+} as const;
 
 /**
  * 프론트매터 닫힘(`---`) 이후 본문 영역의 고정 접두사.
- * note = frontmatter + BODY_PREFIX + body 구조이므로, parse 는 이 접두사를 제거해
+ * note = frontmatter + bodyPrefix + body 구조이므로, parse 는 이 접두사를 제거해
  * 원본 body 를 무손실 복원한다.
  */
-const BODY_PREFIX = "\n" + AI_FIRST_PREAMBLE;
+function bodyPrefix(locale: Locale): string {
+  return `\n## For future AI\n\n${(AI_FIRST_FORMAT_I18N[locale] ?? AI_FIRST_FORMAT_I18N.en).preamble}\n\n`;
+}
+
+/** parse 가 인식하는 모든 접두사 — 노트가 어느 언어로 만들어졌는지 모르기 때문이다. */
+const KNOWN_BODY_PREFIXES = (Object.keys(AI_FIRST_FORMAT_I18N) as Locale[]).map(bodyPrefix);
 
 /** Date 객체를 UTC 기준 YYYY-MM-DD 문자열로 포맷한다. */
 function formatDateUtc(d: Date): string {
@@ -168,7 +190,7 @@ export function buildAiFirstNote(input: AiFirstNoteInput, today?: string): strin
 
   const frontmatter = `---\n${lines.join("\n")}\n---\n`;
   // 본문은 절대 변형하지 않고 그대로 이어 붙인다(Req 3.6).
-  return frontmatter + BODY_PREFIX + input.body;
+  return frontmatter + bodyPrefix(input.locale ?? "en") + input.body;
 }
 
 /** YAML 스칼라 토큰을 문자열로 디코드한다(JSON 이중따옴표 인코딩이면 복원, 아니면 trim). */
@@ -239,9 +261,8 @@ export function parseAiFirstNote(note: string): ParsedAiFirstNote {
   const bodyRegion = afterClose.startsWith("\n") ? afterClose.slice(1) : afterClose;
 
   // 프리앰블 접두사를 제거하여 원본 body 를 복원한다(없으면 best-effort).
-  const body = bodyRegion.startsWith(BODY_PREFIX)
-    ? bodyRegion.slice(BODY_PREFIX.length)
-    : bodyRegion;
+  const prefix = KNOWN_BODY_PREFIXES.find((p) => bodyRegion.startsWith(p));
+  const body = prefix !== undefined ? bodyRegion.slice(prefix.length) : bodyRegion;
 
   const meta: Partial<AiFirstMeta> = {};
   for (const line of fmInner.split("\n")) {

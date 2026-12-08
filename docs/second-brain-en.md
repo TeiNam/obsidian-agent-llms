@@ -4,7 +4,7 @@
 
 [English](second-brain-en.md) | [한국어](second-brain-kr.md) | [日本語](second-brain-ja.md)
 
-This guide describes **0.8.0**.
+This guide describes **1.0.0**.
 
 This document covers the vault search (Graph RAG) and knowledge-writing (Second Brain) layers in detail. For installation and basic usage, see the README.
 
@@ -22,11 +22,11 @@ Search combines vector similarity with the link graph instead of ranking whole n
 - **Dimension mismatch** — Notes whose vectors have a different dimension are treated as "not comparable" instead of being scored, so they cannot tie with everything else.
 - **Hybrid search** — A keyword pass runs alongside the vector pass, and the two rankings are merged by reciprocal rank fusion (`k = 60`). The keyword list carries half the weight of the vector list, because embeddings are the primary signal here; on its own, a note that merely repeats a word could outrank a note that actually answers the question. Two result slots are reserved for candidates that only the keyword pass found, so exact strings — error codes, function names, version numbers — are not lost to embedding similarity.
 - **Matched text** — Results carry the text of the chunk that actually matched (capped at 2,000 characters), not the opening of the note. A note found through a passage near its end would otherwise hand the model an excerpt that does not contain the reason it was found.
-- **Incremental indexing** — File create, modify, rename, and delete events update the index with a 2-second debounce. Up to two files are indexed at a time, but repeated events for the *same* path stay in order, so a create-then-delete cannot land backwards. Bulk changes such as moving a folder are therefore throttled rather than fired at the embedding API all at once.
+- **Incremental indexing** — File create, modify, rename, and delete events update the index with a 2-second debounce. Up to two files are indexed at a time, but repeated events for the *same* path stay in order, so a create-then-delete cannot land backwards. Bulk changes such as moving a folder are therefore throttled rather than fired at the embedding API all at once. A renamed or moved note keeps its vectors, and an edited note keeps them for every chunk whose text did not change, so only new text is sent to the embedding API. A note where some chunks failed to embed stays marked as incomplete; a full index run waits a second and retries those chunks once, and the next run picks up whatever is still missing.
 
 The embedding model is chosen from a dropdown under Settings → Agent LLMs → **Model Settings**. On the Bedrock backend it has no default, so pick one before indexing.
 
-The embedding signature follows the format `{provider}:{model ID}`. Examples: `bedrock:amazon.titan-embed-text-v2:0`, `openai:text-embedding-3-large`, `ollama:nomic-embed-text`, `gemini:text-embedding-004`
+The embedding signature follows the format `{provider}:{model ID}`. Examples: `bedrock:amazon.titan-embed-text-v2:0`, `openai:text-embedding-3-large`, `ollama:nomic-embed-text`, `gemini:gemini-embedding-2`
 
 Settings → Agent LLMs → **Graph RAG Search**:
 
@@ -98,12 +98,14 @@ Block keys currently in use: `synthesis` (synthesize), `overview` / `modules` / 
 #### Additional safeguards
 
 - Writes outside the Wiki Folder are rejected, including `..` traversal, absolute paths, and drive letters.
-- Enable **Confirm note changes and MCP tools** in settings to confirm tools that create, edit, delete, or move notes, including the generating tools above, and every external MCP tool. This option is off by default.
+- **Confirm note changes and MCP tools** (on by default) asks before tools that create, edit, delete, or move notes, including the generating tools above, and before every external MCP tool.
 - If a result is produced while the index is stale (embedding model changed), a warning is appended telling you to re-index and re-run.
 
 #### Scheduler
 
-The cleanup pipeline runs five non-destructive steps in order: ensure the wiki folders exist → refresh the `index.md` catalog → write the knowledge gap report → refresh the Bases dashboard → append to the activity log.
+The cleanup pipeline runs five non-destructive steps in order: ensure the wiki folders exist → refresh the `index.md` catalog → write the knowledge gap report → refresh the Bases dashboard → append to the activity log. The catalog lists the notes in the Wiki Folder by file name, the same way `update_index` does, and leaves out the plugin's own `index.md`, `log.md`, gap report, and dashboard items. The activity log gets a line only when an earlier step actually changed a file.
+
+The pipeline is skipped while the vault index is empty or still being built, so a new device or an index that failed to load cannot overwrite the gap report and the dashboard with empty results. A skipped automatic run does not start the failure cooldown; it runs at the next check once the index is ready.
 
 Step failures are isolated, so the remaining steps still run. If every step fails, the last-run timestamp is not updated. Automatic retries wait for a one-hour cooldown within the current app session, then run at the next eligible check.
 
@@ -111,17 +113,20 @@ With both Second Brain and the scheduler enabled, the plugin checks on startup a
 
 ### Approval-Based Cleanup
 
-Five commands propose changes and then wait. Each opens a list you tick item by item; nothing is written until you approve, and what gets written goes into a sentinel block, so your own text in the same file survives.
+Six commands propose changes and then wait. Each opens a list you tick item by item; nothing is written until you approve, and what gets written goes into a sentinel block, so your own text in the same file survives.
 
 | Command | What it proposes | LLM calls to apply |
 |---------|------------------|--------------------|
 | Review and apply contradictions (reconcile → apply) | Corrections for statements that conflict across notes on one topic | 0 — the check already ran |
 | Suggest links (connect orphan and stub notes) | Links from orphan and stub notes to related notes | 0 |
+| Suggest links across the wiki (connect wiki notes by meaning) | Links from every note in the wiki folder to related notes, wiki notes included | 0 |
 | Review duplicate candidates (canonical note and aliases) | A canonical note plus aliases for notes covering the same subject | 0 |
 | Extract decisions → ledger (decisions) | Decisions with rationale, owner, deadline, and sources | 0 — extraction already ran |
 | Inbox triage (title, move, tag suggestions) | A title, target folder, and tags for newly captured notes | 0 — the suggestions already ran |
 
-**Link suggestions** require a similarity of at least 0.82 and propose at most three links per note. The approved links are appended in a `related-links` block, and re-running replaces that block rather than appending duplicates.
+**Link suggestions** require a similarity of at least 0.82 and propose at most three links per note. The approved links are appended in a `related-links` block, and re-running replaces that block rather than appending duplicates. Each note is compared as a whole: its chunk vectors are averaged into one vector, so a single shared chunk, such as a template header, does not produce a link. In a large vault the search can take a while. A progress notice appears, and clicking it cancels the search.
+
+The orphan-and-stub command leaves the wiki folder out on both ends. **Suggest links across the wiki** starts from every Markdown note in the wiki folder and may link to any indexed note, wiki notes included, so the wiki connects in the graph. It writes only into wiki notes, never into your own notes. The list can be long, so the approval screen has a **Select all** box; nothing is selected until you tick it.
 
 **Duplicate candidates** require a similarity of at least 0.9, and a cluster holds at most 8 notes. **Nothing is deleted or merged.** The canonical note gets `aliases` in its frontmatter plus a `canonical-candidates` block listing the rest, so you can merge them yourself — or decide they were not duplicates after all.
 
@@ -174,8 +179,9 @@ Dates are parsed in **local time.** `new Date("2026-09-01")` is UTC midnight, wh
 
 Every note-changing AI action is recorded with a before/after snapshot. The last 20 are kept.
 
-- **Undo restores the snapshot only if you have not edited the file since.** If you have, that file is skipped rather than overwritten — your edit is never the thing that gets lost.
-- Snapshots cover created, modified, and deleted paths, including folders.
+- **Undo restores the snapshot only if you have not edited its files since.** If you have, nothing is overwritten: you can skip that record and undo the change before it, and your files stay as they are.
+- A file that still exists gets its old content back in place, so open tabs stay open. A move is undone by renaming back, so the links Obsidian updated in other notes follow it.
+- Snapshots cover created, modified, deleted, and moved paths, including folders. Only the content needed to undo is kept. An action on more than 20 MB of files runs without a record.
 - Paths are validated before restore: absolute paths, `..` traversal, and empty segments are rejected.
 - The ledger lives in the plugin folder, not your vault.
 
@@ -261,12 +267,3 @@ Open the chat history (session list) and click the sprout icon on a session. The
 
 **Cost:** 1 LLM call per harvest.
 
-### Retrospective Chain
-
-Retrospectives are triggered from the chat input: type "회고", "retrospective", or "振り返り" and send it. There is no toolbar button for it.
-
-When a daily retrospective is generated, the retrospective sections from the last 7 days are included as input, so recurring problems and whether they improved stay visible instead of resetting each day.
-
-Only the retrospective section of each past day is used, truncated to 1,000 characters per day — not the whole daily note. If there are no past retrospectives, behavior is unchanged.
-
-**Cost:** no additional LLM calls. It is still the single call the retrospective always made.

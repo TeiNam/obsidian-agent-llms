@@ -142,3 +142,39 @@ describe("buildHighlightSegments", () => {
     expect(segments.some(s => s.highlight)).toBe(true);
   });
 });
+
+describe("filterSessions: 대화 전체 검색", () => {
+  // 제목과 첫 질문만 보면, 답변이나 뒤쪽 질문에서 나온 내용으로는 지난 대화를 다시 찾을 수 없다.
+  it("뒤쪽 질문이나 답변에만 있는 말로도 찾는다", () => {
+    const sessions = [
+      makeSession("a", "정리", [
+        { role: "user", content: "회의록 정리해줘" },
+        { role: "assistant", content: "벡터 색인을 다시 만들면 됩니다" },
+      ]),
+      makeSession("b", "다른 대화", [{ role: "user", content: "날씨 알려줘" }]),
+    ];
+
+    const results = filterSessions(sessions, "벡터 색인");
+
+    expect(results.map((r) => r.session.id)).toEqual(["a"]);
+    expect(results[0].previewSegments.some((s) => s.highlight && s.text === "벡터 색인")).toBe(true);
+  });
+
+  it("일치한 곳이 앞부분에 없으면 그 주변을 미리보기로 보여 준다", () => {
+    const long = `${"가".repeat(150)} 임베딩 모델 ${"나".repeat(150)}`;
+    const results = filterSessions([makeSession("c", "긴 질문", [{ role: "user", content: long }])], "임베딩");
+
+    const preview = results[0].previewSegments;
+    expect(preview.some((s) => s.highlight && s.text === "임베딩")).toBe(true);
+    expect(preview[0].text.startsWith("…")).toBe(true);
+  });
+
+  it("미리보기 끝에 걸치는 검색어는 잘리지 않게 앞을 줄인다", () => {
+    // 59자 뒤에서 시작하는 25자 검색어는 앞에서부터 80자로 자르면 끝이 잘린다.
+    const query = "embedding-model-settings!";
+    const content = `${"a".repeat(59)}${query}${"b".repeat(30)}`;
+    const results = filterSessions([makeSession("d", "질문", [{ role: "user", content }])], query);
+
+    expect(results[0].previewSegments.some((s) => s.highlight && s.text === query)).toBe(true);
+  });
+});

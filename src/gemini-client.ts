@@ -8,11 +8,23 @@ import type {
   ModelInfo,
 } from "./types";
 import { isAbortError } from "./abort-utils";
-import { buildEffortParams, attachmentMimeType, bytesToBase64 } from "./provider-utils";
+import { buildEffortParams, attachmentMimeType, bytesToBase64, compareModelVersion } from "./provider-utils";
 import { buildSystemPrompt } from "./system-prompt";
 import { noticeI18n } from "./notice-i18n";
 
 const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";
+
+/** Gemini 가 돌려준 HTTP 오류. 4xx(키·할당량·요청 형식)는 다시 보내도 결과가 같다. */
+class GeminiHttpError extends Error {
+  constructor(readonly status: number, body: string) {
+    super(`Gemini API error ${status}: ${body}`);
+    this.name = "GeminiHttpError";
+  }
+}
+
+function isClientError(error: unknown): boolean {
+  return error instanceof GeminiHttpError && error.status >= 400 && error.status < 500;
+}
 
 /**
  * Gemini REST 응답 중 이 클라이언트가 실제로 읽는 부분만 선언한다.
@@ -57,13 +69,21 @@ export class GeminiClient {
     this.settings = settings;
   }
 
+  /**
+   * 요청 헤더. 키는 URL 쿼리가 아니라 x-goog-api-key 헤더로 보낸다 —
+   * URL 에 넣으면 개발자 도구의 네트워크 기록과 오류 로그에 키가 그대로 남는다.
+   */
+  private headers(): Record<string, string> {
+    return { "Content-Type": "application/json", "x-goog-api-key": this.settings.geminiApiKey };
+  }
+
   // 사용 가능한 모델 목록 반환
   // kind 인자는 IAiClient 인터페이스 호환을 위한 것이며, Gemini는 본 기능의 임베딩
   // 드롭다운 범위 밖이므로 kind 값과 무관하게 항상 채팅 모델만 반환한다(기존 동작 보존).
   async listModels(_kind: "chat" | "embedding" = "chat"): Promise<ModelInfo[]> {
     try {
-      const url = `${GEMINI_BASE}/models?key=${this.settings.geminiApiKey}`;
-      const resp = await requestUrl({ url, method: "GET" });
+      const url = `${GEMINI_BASE}/models`;
+      const resp = await requestUrl({ url, method: "GET", headers: this.headers() });
       const data = resp.json as GeminiModelsResponse;
       if (!data.models) return [];
 
@@ -84,20 +104,12 @@ export class GeminiClient {
         });
       }
 
-      // Gemini 3.x 채팅 모델(pro / flash / flash-lite)만 남긴다.
-      // 이미지 생성(nano banana, *-image), 오디오/TTS/live, 임베딩 등 비채팅 모델은 제외한다.
-      const NON_CHAT = /(image|nano|imagen|tts|audio|live|vision|embedding|aqa|learnlm)/;
+      // Gemini 3 이상 채팅 모델만 남긴다. Gemini 4 는 pro/flash 대신 carbon·neon 같은 이름을 쓰므로
+      // 이름 대신 세대로 거르고, 이미지·오디오·TTS·live·전사·번역·임베딩 등 비채팅 모델은 뺀다.
+      const NON_CHAT = /(image|nano|imagen|tts|audio|live|transcribe|translate|vision|embedding|aqa|learnlm)/;
       return models
-        .filter((m) => {
-          const id = m.modelId;
-          // 3.x 계열만 (gemini-3-...)
-          if (!/^gemini-3/.test(id)) return false;
-          // 이미지/오디오/임베딩 등 비채팅 모델 제외
-          if (NON_CHAT.test(id)) return false;
-          // pro / flash / flash-lite 계열만 (flash-lite는 flash에 포함됨)
-          return /(pro|flash)/.test(id);
-        })
-        .sort((a, b) => b.modelId.localeCompare(a.modelId));
+        .filter((m) => /^gemini-(?:[3-9]|\d{2,})/.test(m.modelId) && !NON_CHAT.test(m.modelId))
+        .sort((a, b) => compareModelVersion(b.modelId, a.modelId));
     } catch (e) {
       console.error("모델 목록 조회 실패:", e);
       return [];
@@ -272,6 +284,8 @@ export class GeminiClient {
     } catch (error) {
       // 사용자 중지(abort)는 폴백(nonStreamGenerate)으로 흘려보내지 않고 즉시 전파
       if (isAbortError(error, abortSignal)) throw error;
+      // 4xx(잘못된 키·할당량 초과)는 다시 보내도 같다. 다시 보내면 진짜 오류 메시지가 가려진다.
+      if (isClientError(error)) throw error;
       // 이미 화면에 일부 텍스트를 보낸 뒤 전체 응답을 다시 요청하면 같은 답이 중복된다.
       if (streamedText) throw error;
       return await this.nonStreamGenerate(model, body, onTextDelta);
@@ -287,21 +301,20 @@ export class GeminiClient {
     onTextDelta?: (text: string) => void,
     abortSignal?: AbortSignal
   ): Promise<ConverseResult> {
-    const url = `${GEMINI_BASE}/models/${model}:streamGenerateContent?alt=sse&key=${this.settings.geminiApiKey}`;
+    const url = `${GEMINI_BASE}/models/${model}:streamGenerateContent?alt=sse`;
 
     // requestUrl 대신 fetch를 쓰는 이유: streamGenerateContent(alt=sse)는 SSE
     // 스트림이고 아래에서 body.getReader()로 점진적으로 읽는다. requestUrl은 응답을
     // 전부 버퍼링하므로 스트리밍이 불가능하다.
     const response = await window.fetch(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: this.headers(),
       body: JSON.stringify(body),
       signal: abortSignal,
     });
 
     if (!response.ok) {
-      const errText = await response.text();
-      throw new Error(`Gemini API error ${response.status}: ${errText}`);
+      throw new GeminiHttpError(response.status, await response.text());
     }
 
     const contentBlocks: ContentBlock[] = [];
@@ -406,12 +419,12 @@ export class GeminiClient {
     body: Record<string, unknown>,
     onTextDelta?: (text: string) => void
   ): Promise<ConverseResult> {
-    const url = `${GEMINI_BASE}/models/${model}:generateContent?key=${this.settings.geminiApiKey}`;
+    const url = `${GEMINI_BASE}/models/${model}:generateContent`;
 
     const resp = await requestUrl({
       url,
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: this.headers(),
       body: JSON.stringify(body),
     });
 
@@ -471,12 +484,12 @@ export class GeminiClient {
     // 텍스트 길이 제한
     const truncated = text.slice(0, 20000);
     const model = this.settings.embeddingModel;
-    const url = `${GEMINI_BASE}/models/${model}:embedContent?key=${this.settings.geminiApiKey}`;
+    const url = `${GEMINI_BASE}/models/${model}:embedContent`;
 
     const resp = await requestUrl({
       url,
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: this.headers(),
       body: JSON.stringify({
         model: `models/${model}`,
         content: { parts: [{ text: truncated }] },
@@ -501,7 +514,7 @@ export class GeminiClient {
     maxTokens = 1024
   ): Promise<{ text: string }> {
     const model = this.settings.chatModel;
-    const url = `${GEMINI_BASE}/models/${model}:generateContent?key=${this.settings.geminiApiKey}`;
+    const url = `${GEMINI_BASE}/models/${model}:generateContent`;
 
     // 분류·요약은 짧고 결정적인 출력이 바람직하므로 최저 강도를 쓴다.
     const lightGenConfig: Record<string, unknown> = {
@@ -512,7 +525,7 @@ export class GeminiClient {
     const resp = await requestUrl({
       url,
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: this.headers(),
       body: JSON.stringify({
         contents: [{ role: "user", parts: [{ text: userText }] }],
         systemInstruction: { parts: [{ text: systemText }] },

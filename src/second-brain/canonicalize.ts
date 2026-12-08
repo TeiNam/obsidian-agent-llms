@@ -7,7 +7,7 @@
 // 제안만 한다. 노트를 지우거나 합치지 않는다 — 오병합은 되돌리기 가장 어려운 손실이다.
 // 적용 단계는 정본 노트에 별칭과 후보 목록을 기록하는 것까지다.
 
-import type { VaultIndexEntry } from "../types";
+import type { Locale, VaultIndexEntry } from "../types";
 import { maxEmbeddingSimilarity } from "./link-suggestions";
 import { formatNoteLink, pathWithoutExtension } from "./wiki-link";
 
@@ -351,6 +351,31 @@ export function findDuplicateClusters(
   });
 }
 
+/**
+ * 중복 후보 블록 문구. 블록은 키로 통째로 교체되고 되읽을 때는 링크만 보므로,
+ * 옛 한국어 블록도 언어와 무관하게 갱신된다.
+ */
+export const CANONICALIZE_I18N = {
+  en: {
+    heading: "Duplicate candidates",
+    intro: "The following notes appear to cover the same subject as this note.",
+    similarity: (percent: string) => `similarity ${percent}%`,
+    outro: "Review them and merge by hand, or delete this block if you don't need it.",
+  },
+  ko: {
+    heading: "중복 후보",
+    intro: "다음 노트가 이 노트와 같은 대상을 다루는 것으로 보입니다.",
+    similarity: (percent: string) => `유사도 ${percent}%`,
+    outro: "확인 후 직접 합치거나, 필요 없으면 이 블록을 지우세요.",
+  },
+  ja: {
+    heading: "重複候補",
+    intro: "次のノートはこのノートと同じ対象を扱っているようです。",
+    similarity: (percent: string) => `類似度 ${percent}%`,
+    outro: "確認して手動で統合するか、不要ならこのブロックを削除してください。",
+  },
+} as const;
+
 /** 정규화 제안을 기록할 Sentinel_Block 키. */
 export const CANONICAL_BLOCK_KEY = "canonical-candidates";
 
@@ -360,15 +385,16 @@ export const CANONICAL_BLOCK_KEY = "canonical-candidates";
  * 노트를 지우거나 합치지 않는다. 무엇이 중복 후보인지 정본 노트에 남겨 사용자가 직접
  * 판단하게 한다 — 오병합은 되돌리기 가장 어려운 손실이다.
  */
-export function buildCanonicalBlock(cluster: DuplicateCluster): string {
-  const lines = ["## 중복 후보", "", "다음 노트가 이 노트와 같은 대상을 다루는 것으로 보입니다.", ""];
+export function buildCanonicalBlock(cluster: DuplicateCluster, locale?: Locale): string {
+  const t = CANONICALIZE_I18N[locale ?? "en"] ?? CANONICALIZE_I18N.en;
+  const lines = [`## ${t.heading}`, "", t.intro, ""];
   for (const d of cluster.duplicates) {
     // 링크 대상은 경로다. title은 인덱서가 뽑은 첫 H1이라 `[[제목]]`이 그 파일을
     // 가리키지 않는다 — 같은 제목의 노트가 여러 개인 것이 바로 이 군집의 전제다.
     const link = formatNoteLink(pathWithoutExtension(d.path), d.title);
-    lines.push(`- ${link} — \`${d.path}\` (유사도 ${(d.similarity * 100).toFixed(1)}%)`);
+    lines.push(`- ${link} — \`${d.path}\` (${t.similarity((d.similarity * 100).toFixed(1))})`);
   }
-  lines.push("", "확인 후 직접 합치거나, 필요 없으면 이 블록을 지우세요.");
+  lines.push("", t.outro);
   return lines.join("\n");
 }
 

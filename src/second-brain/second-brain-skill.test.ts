@@ -9,7 +9,7 @@
 // id === "second-brain" 항목으로 접근한다.
 
 import { describe, it, expect } from "vitest";
-import { SKILLS, buildSkillsPrompt, type Skill } from "../skills";
+import { SKILLS, buildSkillsPrompt, skillDisplay, type Skill } from "../skills";
 
 // SKILLS 배열에서 second-brain 스킬 항목을 찾는다.
 const secondBrain: Skill | undefined = SKILLS.find((s) => s.id === "second-brain");
@@ -18,8 +18,8 @@ const secondBrain: Skill | undefined = SKILLS.find((s) => s.id === "second-brain
 // (스킬 본문 헤더 + AI-first 안내 문구에서 유래)
 const DISTINCTIVE_PHRASES = [
   "# Second Brain (LLM Wiki)",
-  "능동적으로 정리·진화시키는",
-  '"## For future AI" 프리앰블',
+  "actively organizes and evolves",
+  '"## For future AI" preamble',
 ] as const;
 
 // (Req 5.4) 본문에 정적으로 보간되어서는 안 되는 백엔드/에디션 표시 이름.
@@ -91,6 +91,15 @@ describe("Second_Brain_Skill 브랜딩 무관 (Req 5.4)", () => {
   it("백엔드 무관한 표현('이 플러그인의 Second Brain 기능')을 사용한다", () => {
     expect(secondBrain).toBeDefined();
     // 특정 백엔드 이름 대신 중립적 주체 표현을 쓰는지 확인한다.
-    expect(secondBrain!.content).toContain("이 플러그인의 Second Brain 기능");
+    expect(secondBrain!.content).toContain("This plugin's Second Brain feature");
+  });
+});
+
+describe("skillDisplay: 설정 화면 스킬 라벨", () => {
+  it("en 과 ko 는 다른 이름·설명을 보인다", () => {
+    const korean = SKILLS.find((s) => s.id === "korean-writing")!;
+    expect(skillDisplay(korean, "en").name).toBe("Human-like writing (Korean)");
+    expect(skillDisplay(korean, "ko").name).toBe("사람처럼 글쓰기 (한국어)");
+    expect(skillDisplay(korean, undefined)).toEqual(skillDisplay(korean, "en"));
   });
 });

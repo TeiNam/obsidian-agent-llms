@@ -5,17 +5,16 @@
 // 오염된 원장은 "왜 X를 선택했나"에 잘못 답한다.
 
 import type { App } from "obsidian";
-import type GeminiAssistantPlugin from "../main";
 import type { DecisionEntry } from "../second-brain/decisions";
 import { effectiveStatus } from "../second-brain/decisions";
-import { ApprovalListModal, type ApprovalLabels } from "./approval-list-modal";
+import { ApprovalListModal, type ApprovalLabels, type ApprovalHost } from "./approval-list-modal";
 
 
 
 export class DecisionReviewModal extends ApprovalListModal<DecisionEntry> {
   constructor(
     app: App,
-    plugin: GeminiAssistantPlugin,
+    plugin: ApprovalHost,
     decisions: DecisionEntry[],
     private onApply: (approved: DecisionEntry[]) => Promise<{ merged: number; total: number }>
   ) {

@@ -129,6 +129,9 @@ export type EffortLevel = "minimal" | "low" | "medium" | "high" | "xhigh" | "max
 /** UI 표시 언어. 모든 i18n 딕셔너리(I18N, VIEW_I18N, NOTICE_I18N)가 이 키를 갖는다. */
 export type Locale = "en" | "ko" | "ja";
 
+/** Bedrock 인증 방식: AWS 프로필(SSO·Roles Anywhere, PC 전용) 또는 API 키(베어러 토큰). */
+export type BedrockAuthMode = "profile" | "apiKey";
+
 
 // 플러그인 설정 타입
 export interface GeminiAssistantSettings {  language: Locale;
@@ -157,30 +160,14 @@ export interface GeminiAssistantSettings {  language: Locale;
   templateFolder: string;
   // 채팅 영역 폰트 크기 (px)
   chatFontSize: number;
-  // To-Do 리스트 저장 폴더 경로 (Legacy 평면 구조 해석 + 마이그레이션 원천)
-  todoFolder: string;
-  // To-Do 템플릿 파일명 (템플릿 폴더 내, .md 제외)
-  todoTemplateName: string;
-  // To-Do 아카이브 폴더 경로
-  todoArchiveFolder: string;
-  // To-Do 아카이브 기준 일수
-  todoArchiveDays: number;
-  // Daily Planner 루트 폴더 경로 (Legacy, 미사용 — 하위호환 유지)
-  plannerFolder: string;
-  // TimeBox 템플릿 파일명 (Legacy, 미사용 — 하위호환 유지)
-  timeboxTemplateName: string;
   // 파괴적 도구 실행 전 확인 모달 표시 여부
   confirmToolExecution: boolean;
+  // 저장된 설정의 버전 (settings-migration.ts SETTINGS_VERSION)
+  settingsVersion: number;
   // MCP 도구 요청 타임아웃 (초)
   mcpTimeout: number;
   // 웹 클리퍼 저장 폴더 경로
   webClipFolder: string;
-  // 웹 클리퍼 전용 모델 ID
-  webClipModel: string;
-  // 아카이브 비우기 기준 일수
-  archiveCleanDays: number;
-  // 아카이브 비우기 대상 폴더
-  archiveCleanFolder: string;
 
   // === AI 백엔드 통합 필드 ===
   /** AI 백엔드 선택 ("bedrock" | "gemini" | "openai" | "ollama" 4값 union) */
@@ -189,6 +176,11 @@ export interface GeminiAssistantSettings {  language: Locale;
   bedrockApiKey: string;
   /** Bedrock API 키를 담은 비밀의 이름 */
   bedrockApiKeySecret: string;
+  /**
+   * 설정 탭에서 고른 Bedrock 인증 방식(PC). 고른 방식으로만 인증하고 다른 방식으로 넘어가지 않는다.
+   * 1.0.0 이전 설정에는 없다 — resolveBedrockAuthMode 가 프로필 유무로 정한다.
+   */
+  bedrockAuthMode?: BedrockAuthMode;
   /** Roles Anywhere용 `~/.aws/config` 프로필 이름 (PC 전용, 1순위) */
   bedrockRolesAnywhereProfile: string;
   /** SSO용 `~/.aws/config` 프로필 이름 (PC 전용, 2순위) */
@@ -205,7 +197,7 @@ export interface GeminiAssistantSettings {  language: Locale;
   openaiApiKey: string;
   /** OpenAI API 키를 담은 비밀의 이름 */
   openaiApiKeySecret: string;
-  /** OpenAI 채팅 모델 ID (기본 "gpt-5.4-mini") */
+  /** OpenAI 채팅 모델 ID (기본 "gpt-6-luna") */
   openaiChatModel: string;
   /** OpenAI 임베딩 모델 ID (기본 "text-embedding-3-large") */
   openaiEmbeddingModel: string;
@@ -298,12 +290,18 @@ export function filterStaleCredentials(
   return filtered;
 }
 
+/**
+ * 저장된 설정(data.json)의 버전. 값만으로는 구별할 수 없는 1회 마이그레이션을 표시한다.
+ * 1: 1.0.0 — 노트를 바꾸는 도구와 MCP 도구의 실행 확인을 기본으로 켰다.
+ */
+export const SETTINGS_VERSION = 1;
+
 export const DEFAULT_SETTINGS: GeminiAssistantSettings = {
   language: "en",
   geminiApiKey: "",
   geminiApiKeySecret: "",
-  chatModel: "gemini-3.1-flash-lite",
-  embeddingModel: "text-embedding-004",
+  chatModel: "gemini-4-neon",
+  embeddingModel: "gemini-embedding-2",
   maxTokens: 32000,
   // effort 기본값: 품질과 지연시간의 균형점
   effort: "medium",
@@ -317,18 +315,10 @@ export const DEFAULT_SETTINGS: GeminiAssistantSettings = {
   persistChat: true,
   templateFolder: "Templates",
   chatFontSize: 14,
-  todoFolder: "ToDo",
-  todoTemplateName: "Daily To-Do",
-  todoArchiveFolder: "ToDo/Archive",
-  todoArchiveDays: 7,
-  plannerFolder: "Daily Planner",
-  timeboxTemplateName: "TimeBox Daily",
-  confirmToolExecution: false,
+  confirmToolExecution: true,
+  settingsVersion: SETTINGS_VERSION,
   mcpTimeout: 10,
   webClipFolder: "WebClips",
-  webClipModel: "gemini-3.1-flash-lite",
-  archiveCleanDays: 90,
-  archiveCleanFolder: "ToDo/Archive",
   // AI 백엔드 통합 기본값
   aiBackend: "bedrock",
   bedrockApiKey: "",
@@ -336,12 +326,12 @@ export const DEFAULT_SETTINGS: GeminiAssistantSettings = {
   bedrockRolesAnywhereProfile: "",
   bedrockSsoProfile: "",
   awsRegion: "us-east-1",
-  bedrockChatModel: "",
+  bedrockChatModel: "global.openai.gpt-6-luna",
   bedrockEmbeddingModel: "",
   // OpenAI 백엔드 기본값 (2026-06 기준)
   openaiApiKey: "",
   openaiApiKeySecret: "",
-  openaiChatModel: "gpt-5.4-mini",
+  openaiChatModel: "gpt-6-luna",
   openaiEmbeddingModel: "text-embedding-3-large",
   openaiBaseUrl: "",
   // Ollama 백엔드 기본값 (2026-06 기준)
@@ -357,11 +347,26 @@ export const DEFAULT_SETTINGS: GeminiAssistantSettings = {
 };
 
 
+/** 답 하나에서 쓴 도구 호출의 요약. 다음 턴과 다시 연 대화에서 모델이 이미 한 일을 알게 한다(chat-memory.ts). */
+export interface ToolCallRecord {
+  name: string;
+  /** 입력 요약: 경로 또는 잘린 JSON */
+  input: string;
+  /** 실패한 호출이면 true. 성공이면 생략한다 */
+  failed?: boolean;
+  /** 결과 앞부분 */
+  result: string;
+}
+
 // 채팅 메시지 타입
 export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
   timestamp: number;
+  /** 어시스턴트 답에서 쓴 도구. 없으면 생략한다 — 예전 세션 파일도 그대로 읽힌다 */
+  toolCalls?: ToolCallRecord[];
+  /** 사용자 질문에 붙인 파일 경로. 내용은 남기지 않는다 */
+  attachments?: string[];
 }
 
 // 채팅 세션 타입 (다중 대화 관리)
@@ -441,8 +446,25 @@ export interface VaultIndexEntry {
  * v2: IndexChunk에 heading/charStart를 추가했다. 두 필드 모두 optional이므로 v1 인덱스는
  * 재인덱싱 없이 그대로 로드되고, 출처 기능만 해당 청크에서 비활성된다. 임베딩을 다시
  * 만들 이유가 없는 변경에 전체 재임베딩(= 볼트 크기만큼의 API 비용)을 요구하지 않는다.
+ *
+ * v3: 벡터를 Float32 바이트의 base64 문자열로 적고, 첫 청크 벡터와 같은 노트 벡터는 적지 않는다.
+ * 읽을 때는 숫자 배열(v2 이하)도 받으므로 다시 임베딩하지 않는다.
  */
-export const CURRENT_INDEX_SCHEMA_VERSION = 2;
+export const CURRENT_INDEX_SCHEMA_VERSION = 3;
+
+/** 저장 형식의 벡터. v3 부터 Float32 바이트의 base64 문자열이고, v2 이하 파일은 숫자 배열이다. */
+export type StoredVector = string | number[];
+
+/** 저장 형식의 청크. 벡터만 저장 형식이고 나머지는 IndexChunk 와 같다. */
+export interface StoredChunk extends Omit<IndexChunk, "embedding"> {
+  embedding?: StoredVector;
+}
+
+/** 저장 형식의 항목. 노트 벡터는 청크 벡터가 없을 때만 적는다. */
+export interface StoredEntry extends Omit<VaultIndexEntry, "embedding" | "chunks"> {
+  embedding?: StoredVector;
+  chunks?: StoredChunk[];
+}
 
 // 인덱스 직렬화 스키마 (버전 포함)
 export interface SerializedIndex {
@@ -461,7 +483,7 @@ export interface SerializedIndex {
    */
   embeddingDimension?: number;
   /** chunks/links/tags/frontmatter를 포함한 인덱스 항목 집합 */
-  entries: VaultIndexEntry[];
+  entries: StoredEntry[];
 }
 
 // Obsidian 제어 도구 정의
@@ -473,19 +495,6 @@ export interface ToolDefinition {
   _mcpServer?: string;
   /** MCP 서버가 보고한 원래 도구 이름(접두어 없는 형태). */
   _mcpToolName?: string;
-}
-
-export interface ToolUseBlock {
-  type: "tool_use";
-  id: string;
-  name: string;
-  input: Record<string, unknown>;
-}
-
-export interface ToolResultBlock {
-  type: "tool_result";
-  tool_use_id: string;
-  content: string;
 }
 
 // Converse API 스트리밍 응답의 콘텐츠 블록
@@ -529,6 +538,18 @@ export interface IndexResult {
   processed: number;
   skipped: number;
   errors: IndexFailure[];
+  /** 사용자가 멈췄으면 true. 남은 노트는 다음 색인이 이어 받는다. */
+  isCancelled?: boolean;
+}
+
+/** 볼트 색인을 시작하기 전에 보여 줄 작업량 */
+export interface IndexEstimate {
+  /** 다시 색인할 노트 수 */
+  notes: number;
+  /** 임베딩 요청 수의 위쪽 어림. 내용이 같은 조각은 예전 벡터를 다시 써서 실제로는 더 적다 */
+  requests: number;
+  /** 보낼 글자 수로 어림한 토큰 수(CHARS_PER_TOKEN) */
+  tokens: number;
 }
 
 // 모델 정보 (목록 조회 결과)

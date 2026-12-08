@@ -25,19 +25,18 @@ import type {
 } from "./types";
 import {
   buildEffortParams,
-  chatModelRank,
-  compareModelVersion,
+  curateChatModels,
   inferProviderName,
   supportsPromptCaching,
 } from "./provider-utils";
 import { buildSystemPromptSegments } from "./system-prompt";
 import { noticeI18n } from "./notice-i18n";
-import { Notice, Platform } from "obsidian";
+import { Platform } from "obsidian";
 import {
   createProfileChainProvider,
   loadIniProfile,
   profileCandidates,
-  runWithAuthFallback,
+  resolveBedrockAuthMode,
   type AwsCredentials,
 } from "./bedrock-auth";
 
@@ -55,8 +54,6 @@ const EMBEDDING_MAX_CHARS = 20000;
  */
 const SIGV4_AUTH_SCHEME = "aws.auth#sigv4";
 
-/** 인증 전환 알림 표시 시간(ms). */
-const NOTICE_DURATION_MS = 8000;
 
 /** 베어러 토큰 스킴 식별자. Bedrock API 키 인증에서만 사용한다. */
 const BEARER_AUTH_SCHEME = "httpBearerAuth";
@@ -176,66 +173,37 @@ export function buildBedrockClientConfig(
 // Bedrock API 클라이언트 (IAiClient 인터페이스 구현)
 export class BedrockClient implements IAiClient {
   private client!: BedrockRuntimeClient;
-  /** 프로필 인증이 실패했을 때 쓸 베어러 토큰 클라이언트. 프로필과 키가 모두 있을 때만 존재. */
-  private bearerClient: BedrockRuntimeClient | null = null;
   private settings: GeminiAssistantSettings;
-  /** 베어러 토큰으로 넘어간 상태. 전환 알림을 한 번만 띄우고, 프로필이 다시 성공하면 해제한다. */
-  private isUsingBearerFallback = false;
 
   constructor(settings: GeminiAssistantSettings) {
     this.settings = settings;
-    this.createClients();
+    this.client = new BedrockRuntimeClient(this.buildClientConfig());
   }
 
   // 설정 변경 시 클라이언트 재생성
   updateSettings(settings: GeminiAssistantSettings) {
     this.settings = settings;
-    this.isUsingBearerFallback = false;
-    this.createClients();
+    this.client = new BedrockRuntimeClient(this.buildClientConfig());
   }
 
   /**
-   * 인증 우선순위(PC): Roles Anywhere 프로필 → SSO 프로필 → 베어러 토큰.
-   * 모바일은 프로필이 없으므로 베어러 토큰만 쓴다.
-   * 반환값: [기본 설정, 베어러 대체 설정(없으면 null)]
+   * 설정 탭에서 고른 방식 하나로만 인증한다. 프로필이 실패해도 API 키로 넘어가지 않는다.
+   * 프로필 방식(PC): Roles Anywhere → SSO 순서로 시도한다. 모바일은 항상 API 키다.
    */
-  private buildClientConfigs(): [Record<string, unknown>, Record<string, unknown> | null] {
-    const bearerConfig = buildBedrockClientConfig(this.settings);
-    const profiles = profileCandidates(this.settings, Platform.isDesktopApp);
-    if (profiles.length === 0) return [bearerConfig, null];
-
+  private buildClientConfig(): Record<string, unknown> {
+    if (resolveBedrockAuthMode(this.settings, Platform.isDesktopApp) === "apiKey") {
+      return buildBedrockClientConfig(this.settings);
+    }
     const t = noticeI18n(this.settings.language);
-    const provider = createProfileChainProvider(profiles, loadIniProfile, t.errBedrockProfileAuth);
-    const hasApiKey = bearerConfig.token !== undefined;
-    return [buildBedrockClientConfig(this.settings, provider), hasApiKey ? bearerConfig : null];
+    const profiles = profileCandidates(this.settings, true);
+    const provider = profiles.length > 0
+      ? createProfileChainProvider(profiles, loadIniProfile, t.errBedrockProfileAuth)
+      : () => Promise.reject(new Error(t.errBedrockNoProfile));
+    return buildBedrockClientConfig(this.settings, provider);
   }
 
-  private createClients(): void {
-    const [primary, fallback] = this.buildClientConfigs();
-    this.client = new BedrockRuntimeClient(primary);
-    this.bearerClient = fallback ? new BedrockRuntimeClient(fallback) : null;
-  }
-
-  /** 프로필 인증이 실패하면 베어러 토큰 클라이언트로 한 번 더 실행한다 (런타임 API). */
   private sendRuntime<T>(run: (client: BedrockRuntimeClient) => Promise<T>): Promise<T> {
-    return this.withAuthFallback(this.client, this.bearerClient, run);
-  }
-
-  private async withAuthFallback<C, T>(
-    primary: C,
-    fallback: C | null,
-    run: (client: C) => Promise<T>
-  ): Promise<T> {
-    let isFallback = false;
-    const result = await runWithAuthFallback(primary, fallback, run, () => {
-      isFallback = true;
-      // 인덱싱처럼 동시 요청이 몰려도 알림은 한 번만 — 플래그를 즉시 세운다.
-      if (this.isUsingBearerFallback) return;
-      this.isUsingBearerFallback = true;
-      new Notice(noticeI18n(this.settings.language).bedrockAuthFallback, NOTICE_DURATION_MS);
-    });
-    if (!isFallback) this.isUsingBearerFallback = false;
-    return result;
+    return run(this.client);
   }
 
   /**
@@ -263,39 +231,19 @@ export class BedrockClient implements IAiClient {
 
       if (!resp.inferenceProfileSummaries) return [];
 
-      // 채팅 모델 계열(Claude opus/sonnet/haiku, GPT sol/terra/luna)만 필터.
-      // 계열 판별은 provider-utils.chatModelRank에 위임한다.
-      const models: Array<ModelInfo & { rank: number }> = [];
+      // "global." 접두사가 있는 글로벌 프로파일만, 계열 고르기·정렬은 curateChatModels 에 맡긴다.
+      const models: ModelInfo[] = [];
       for (const p of resp.inferenceProfileSummaries) {
         if (!p.inferenceProfileId || !p.inferenceProfileName) continue;
-        // "global." 접두사가 있는 글로벌 프로파일만
         if (!p.inferenceProfileId.startsWith("global.")) continue;
-
-        const rank = chatModelRank(p.inferenceProfileId);
-        if (rank === null) continue;
-
         models.push({
           modelId: p.inferenceProfileId,
           modelName: p.inferenceProfileName,
           provider: inferProviderName(p.inferenceProfileId),
           isProfile: true,
-          rank,
         });
       }
-
-      // 같은 계열에서 최신 버전만 남기기 (계열 = chatModelRank 그룹)
-      const bestByFamily = new Map<number, ModelInfo & { rank: number }>();
-      for (const m of models) {
-        const existing = bestByFamily.get(m.rank);
-        if (!existing || compareModelVersion(m.modelId, existing.modelId) > 0) {
-          bestByFamily.set(m.rank, m);
-        }
-      }
-
-      // 계열 우선순위 순으로 정렬
-      return Array.from(bestByFamily.values())
-        .sort((a, b) => a.rank - b.rank)
-        .map(({ rank: _rank, ...m }) => m);
+      return curateChatModels(models);
     } catch (e) {
       console.error("모델 목록 조회 실패:", e);
       return [];
@@ -338,12 +286,7 @@ export class BedrockClient implements IAiClient {
 
   // Bedrock 컨트롤 플레인 클라이언트 생성 (모델 목록 조회용)
   private sendControl<T>(run: (client: BedrockControlClient) => Promise<T>): Promise<T> {
-    const [primary, fallback] = this.buildClientConfigs();
-    return this.withAuthFallback(
-      new BedrockControlClient(primary),
-      fallback ? new BedrockControlClient(fallback) : null,
-      run
-    );
+    return run(new BedrockControlClient(this.buildClientConfig()));
   }
 
   // Converse API 입력 구성

@@ -231,16 +231,21 @@ describe("buildTriagePrompt", () => {
 
     expect(prompt).toContain("Projects, Areas");
     expect(prompt).toContain("work, idea");
-    expect(prompt).toContain("새 폴더를 만들지 마세요");
+    expect(prompt).toContain("Do not create new folders");
   });
 
   it("폴더가 없으면 이동 제안을 금지한다", () => {
     const prompt = buildTriagePrompt([{ path: "a.md", excerpt: "x" }], [], []);
-    expect(prompt).toContain("이동 제안 금지");
+    expect(prompt).toContain("do not suggest moves");
   });
 
   it("경로를 지어내지 말라고 지시한다", () => {
-    expect(buildTriagePrompt([], [], [])).toContain("경로를 지어내면 안 됩니다");
+    expect(buildTriagePrompt([], [], [])).toContain("Never invent a path");
+  });
+
+  it("제안 문구를 사용자 언어로 쓰라고 지시한다(기본 영어)", () => {
+    expect(buildTriagePrompt([], [], [])).toContain("Write all prose in English.");
+    expect(buildTriagePrompt([], [], [], "ko")).toContain("Write all prose in Korean.");
   });
 });
 
@@ -441,10 +446,10 @@ describe("resolveTargetPath — 대소문자만 바꾸는 이름 변경", () => 
 describe("sanitizeTitle — 파일시스템 규칙", () => {
   it("윈도우 예약 이름을 피한다", () => {
     // 통과시키면 renameFile이 실패하고 같은 배치의 뒤쪽 항목까지 반영되지 않는다.
-    expect(sanitizeTitle("CON")).toBe("CON 노트");
-    expect(sanitizeTitle("nul")).toBe("nul 노트");
-    expect(sanitizeTitle("COM1")).toBe("COM1 노트");
-    expect(sanitizeTitle("LPT9")).toBe("LPT9 노트");
+    expect(sanitizeTitle("CON")).toBe("CON_");
+    expect(sanitizeTitle("nul")).toBe("nul_");
+    expect(sanitizeTitle("COM1")).toBe("COM1_");
+    expect(sanitizeTitle("LPT9")).toBe("LPT9_");
   });
 
   it("예약 이름이 아닌 유사 이름은 그대로 둔다", () => {
@@ -477,14 +482,14 @@ describe("sanitizeTitle — 파일시스템 규칙", () => {
 describe("sanitizeTitle — 확장자가 붙은 예약 이름", () => {
   it("확장자가 붙어도 예약 이름을 피한다", () => {
     // 윈도우는 확장자와 무관하게 장치 이름을 예약한다. 접미사를 전체 뒤에 붙이면
-    // (`CON.txt 노트`) 첫 점 앞이 여전히 `CON`이라 거부된다 — stem 자체를 바꿔야 한다.
-    expect(sanitizeTitle("CON.txt")).toBe("CON 노트.txt");
-    expect(sanitizeTitle("LPT1.csv")).toBe("LPT1 노트.csv");
-    expect(sanitizeTitle("nul.log")).toBe("nul 노트.log");
+    // (`CON.txt_`) 첫 점 앞이 여전히 `CON`이라 거부된다 — stem 자체를 바꿔야 한다.
+    expect(sanitizeTitle("CON.txt")).toBe("CON_.txt");
+    expect(sanitizeTitle("LPT1.csv")).toBe("LPT1_.csv");
+    expect(sanitizeTitle("nul.log")).toBe("nul_.log");
   });
 
   it("확장자가 없으면 그대로 접미사를 붙인다", () => {
-    expect(sanitizeTitle("CON")).toBe("CON 노트");
+    expect(sanitizeTitle("CON")).toBe("CON_");
   });
 
   it("예약 이름을 포함하기만 한 것은 그대로 둔다", () => {

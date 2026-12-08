@@ -92,10 +92,10 @@ export class SessionListModal extends Modal {
       const dateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")} ${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
       infoEl.createDiv({
         cls: "ba-session-date",
-        text: `${this.t.sessionDate(dateStr)} · ${session.messages.length} messages`,
+        text: `${this.t.sessionDate(dateStr)} · ${this.t.sessionMessageCount(session.messages.length)}`,
       });
 
-      // 검색어가 있고 첫 메시지에서 매칭된 경우 미리보기 표시
+      // 검색어가 메시지에서 매칭됐으면 그 주변을 미리보기로 표시
       if (query.trim() && result.previewSegments.length > 0) {
         const previewEl = infoEl.createDiv({ cls: "ba-session-preview" });
         this.renderSegments(previewEl, result.previewSegments);

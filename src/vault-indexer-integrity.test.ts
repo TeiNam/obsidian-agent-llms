@@ -135,23 +135,151 @@ describe("TOCTOU: 읽은 시점의 mtime을 저장한다", () => {
 });
 
 describe("rename: 구 경로 엔트리가 잔존하지 않는다", () => {
-  it("renameFile은 구 경로를 제거하고 새 경로를 인덱싱한다", async () => {
+  it("moveEntry 는 항목을 새 경로로 옮기고, 다시 색인할 때 같은 내용은 임베딩하지 않는다", async () => {
     const oldFile = makeTFile("old.md", 1000);
-    const contents = new Map([["old.md", "# 내용\n본문"]]);
-    const indexer = new VaultIndexer(makeApp([oldFile], contents), makeClient());
-
+    const contents = new Map([["old.md", "본문"]]);
+    const client = makeClient();
+    const indexer = new VaultIndexer(makeApp([oldFile], contents), client);
     await indexer.indexFile(oldFile);
-    expect(indexer.getEntries().map((e) => e.path)).toEqual(["old.md"]);
+    expect(client.getEmbedding).toHaveBeenCalledTimes(1);
 
-    // 이름 변경: 새 경로로 파일이 이동한다
+    // 이름 변경: 구 경로는 곧바로 사라지고, 새 경로는 다시 색인할 대상으로 남는다
+    indexer.moveEntry("old.md", "new.md");
+    expect(indexer.getEntries().map((e) => [e.path, e.needsReindex])).toEqual([["new.md", true]]);
+
     const newFile = makeTFile("new.md", 1000);
-    contents.set("new.md", "# 내용\n본문");
-    const indexer2 = indexer;
-    await indexer2.renameFile("old.md", newFile);
+    contents.set("new.md", "본문");
+    await indexer.indexFile(newFile);
 
-    const paths = indexer2.getEntries().map((e) => e.path);
-    // 핵심: 존재하지 않는 old.md가 검색 결과에 남아서는 안 된다
-    expect(paths).toEqual(["new.md"]);
+    const [entry] = indexer.getEntries();
+    // 핵심: 내용이 같으면 다시 돈을 내고 임베딩하지 않는다. 제목은 새 이름으로 바뀐다.
+    expect(client.getEmbedding).toHaveBeenCalledTimes(1);
+    expect(entry.path).toBe("new.md");
+    expect(entry.title).toBe("new");
+    expect(entry.needsReindex).toBeUndefined();
+    expect(entry.chunks?.[0].embedding).toHaveLength(3);
+  });
+
+  it("색인에 없던 노트를 옮겨도 새 경로에 빈 항목을 만들지 않는다", () => {
+    const indexer = new VaultIndexer(makeApp([], new Map()), makeClient());
+    indexer.moveEntry("missing.md", "new.md");
+    expect(indexer.size).toBe(0);
+  });
+});
+
+/** 두 문단이 각각 한 조각이 되도록 조각 크기를 줄인 색인기 */
+function twoChunkIndexer(file: TFile, contents: Map<string, string>, client: ReturnType<typeof makeClient>) {
+  const indexer = new VaultIndexer(makeApp([file], contents), client);
+  indexer.setSearchOptions({ chunkMaxSize: 20, chunkOverlap: 0 });
+  return indexer;
+}
+const FIRST = "가".repeat(10);
+const SECOND = "나".repeat(10);
+
+describe("재임베딩: 같은 텍스트의 조각은 예전 벡터를 다시 쓴다", () => {
+  it("수정 시각만 바뀌고 내용이 같으면 다시 임베딩하지 않는다", async () => {
+    const file = makeTFile("note.md", 1000);
+    const contents = new Map([["note.md", "본문"]]);
+    const client = makeClient();
+    const indexer = new VaultIndexer(makeApp([file], contents), client);
+    await indexer.indexFile(file);
+
+    file.stat = { ...file.stat, mtime: 2000 } as TFile["stat"];
+    await indexer.indexFile(file);
+
+    expect(client.getEmbedding).toHaveBeenCalledTimes(1);
+    expect(indexer.getEntries()[0].lastModified).toBe(2000);
+  });
+
+  it("바뀐 조각만 다시 임베딩한다", async () => {
+    const file = makeTFile("note.md", 1000);
+    const contents = new Map([["note.md", `${FIRST}\n\n${SECOND}`]]);
+    const client = makeClient();
+    const indexer = twoChunkIndexer(file, contents, client);
+    await indexer.indexFile(file);
+    expect(client.getEmbedding).toHaveBeenCalledTimes(2);
+
+    contents.set("note.md", `${FIRST}\n\n${"다".repeat(10)}`);
+    file.stat = { ...file.stat, mtime: 2000 } as TFile["stat"];
+    await indexer.indexFile(file);
+
+    expect(client.getEmbedding).toHaveBeenCalledTimes(3);
+    expect(vi.mocked(client.getEmbedding).mock.calls[2][0]).toContain("다");
+  });
+});
+
+describe("부분 실패: 벡터가 없는 조각이 하나라도 있으면 미완료로 남긴다", () => {
+  it("조각 일부만 실패해도 needsReindex 로 표시하고, 다음 색인은 실패한 조각만 다시 보낸다", async () => {
+    const file = makeTFile("note.md", 1000);
+    const contents = new Map([["note.md", `${FIRST}\n\n${SECOND}`]]);
+    // 첫 조각은 성공, 둘째 조각은 실패
+    const indexer = twoChunkIndexer(file, contents, makeClient({ failAfter: 1 }));
+    await indexer.indexFile(file);
+
+    const failed = indexer.getEntries()[0];
+    // 예전에는 첫 조각에 벡터가 있다는 이유로 "완료"가 되어, 둘째 조각은 영영 검색에서 빠졌다.
+    expect(failed.needsReindex).toBe(true);
+    expect(failed.chunks?.map((c) => c.embedFailed ?? false)).toEqual([false, true]);
+
+    const recovered = makeClient();
+    const retry = twoChunkIndexer(file, contents, recovered);
+    retry.deserialize(indexer.serialize());
+    await retry.indexFile(file);
+
+    const entry = retry.getEntries()[0];
+    expect(recovered.getEmbedding).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(recovered.getEmbedding).mock.calls[0][0]).toContain("나");
+    expect(entry.needsReindex).toBeUndefined();
+    expect(entry.chunks?.every((c) => c.embedding.length === 3)).toBe(true);
+  });
+
+  it("전체 색인은 조각 임베딩이 실패한 노트를 잠시 뒤 한 번 더 시도한다", async () => {
+    vi.useFakeTimers();
+    try {
+      const file = makeTFile("note.md", 1000);
+      const contents = new Map([["note.md", "본문"]]);
+      let calls = 0;
+      // 1번은 시험 호출, 2번은 속도 제한으로 실패, 3번은 다시 시도
+      const client = {
+        getEmbedding: vi.fn(async () => {
+          calls++;
+          if (calls === 2) throw new Error("ThrottlingException");
+          return [0.5, 0.5, 0.5];
+        }),
+      } as unknown as ConstructorParameters<typeof VaultIndexer>[1];
+      const indexer = new VaultIndexer(makeApp([file], contents), client);
+
+      const run = indexer.indexVault();
+      await vi.runAllTimersAsync();
+      await run;
+
+      // 예전에는 조각 오류를 안에서 삼켜, 바깥의 재시도가 한 번도 돌지 않았다.
+      expect(client.getEmbedding).toHaveBeenCalledTimes(3);
+      expect(indexer.getEntries()[0].needsReindex).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("다시 해도 실패하면(할당량 소진 등) 그 실행에서는 더 기다리지 않는다", async () => {
+    vi.useFakeTimers();
+    try {
+      const files = [makeTFile("a.md"), makeTFile("b.md"), makeTFile("c.md")];
+      const contents = new Map(files.map((f) => [f.path, `${f.path} 본문`]));
+      // 시험 호출만 성공하고 그 뒤는 모두 실패한다
+      const client = makeClient({ failAfter: 1 });
+      const indexer = new VaultIndexer(makeApp(files, contents), client);
+
+      const run = indexer.indexVault();
+      await vi.runAllTimersAsync();
+      await run;
+
+      // 시험 1 + a 2(첫 시도·재시도) + b 1 + c 1. 노트마다 1초씩 기다리며 다시 보내지 않는다.
+      expect(client.getEmbedding).toHaveBeenCalledTimes(5);
+      expect(indexer.getEntries().every((e) => e.needsReindex)).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

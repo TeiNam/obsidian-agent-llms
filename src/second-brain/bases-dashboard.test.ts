@@ -208,4 +208,19 @@ describe("Bases 대시보드", () => {
       files.get(`${WIKI}/${DASHBOARD_ITEMS_FOLDER_NAME}/review-obsolete.md`)?.content,
     ).toContain("dashboard_active: false");
   });
+
+  it("항목 본문 섹션 제목은 locale 을 따르고 기본은 영어다", async () => {
+    const ko = makeHarness();
+    await refreshBasesDashboard(ko.ctx as never, NOW);
+    const koText = [...ko.files.values()].map((file) => file.content).join("\n");
+    expect(koText).toContain("## 이유");
+    expect(koText).toContain("## 종합 노트");
+
+    const en = makeHarness();
+    await refreshBasesDashboard({ ...en.ctx, locale: undefined } as never, NOW);
+    const enText = [...en.files.values()].map((file) => file.content).join("\n");
+    expect(enText).toContain("## Rationale");
+    expect(enText).toContain("## Synthesis note");
+    expect(enText).toContain("doesn't exist yet");
+  });
 });

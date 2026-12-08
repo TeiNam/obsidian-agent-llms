@@ -1,0 +1,242 @@
+// 1.0.0 업데이트 안내 창 문구 — CHANGELOG 1.0.0 의 전체 변경을 사용자 말로 간추린다.
+import type { Locale } from "./types";
+
+export const UPDATE_NOTICE_I18N = {
+  en: {
+    title: "Agent LLMs 1.0.0 major update",
+    intro: "This is a big update that focuses Agent LLMs on AI chat and the LLM wiki (knowledge base). Here is everything that changed.",
+    sections: {
+      removed: {
+        heading: "Removed",
+        items: {
+          todo: "To-Do notes, daily retrospectives, To-Do archive cleanup, and the recommended plugin suggestions (Code Styler, Tasks).",
+          unused: "Unused settings and leftover code.",
+        },
+        note: "These were removed to focus on AI chat and the LLM wiki. Your existing To-Do notes stay in your vault. Nothing was deleted.",
+      },
+      added: {
+        heading: "New",
+        items: {
+          wikiLinks: "A command suggests links for every wiki note, connecting it to the notes closest in meaning. Only the links you approve are written, and there is a Select all option.",
+          catchUp: "When the app starts, notes changed while it was closed are indexed. If more than 100 changed, you are only notified.",
+          pauseIndex: "Vault indexing can be stopped between notes and later resumes where it left off.",
+          estimate: "Before indexing 100 or more notes, you see the estimated notes, requests, and tokens and can decide.",
+          diff: "The tool confirmation shows a line-by-line preview of what will change.",
+          cancelTools: "The stop button also cancels running tools and MCP calls, and closes an open approval prompt.",
+          memory: "The model remembers the tools it used, their results, and attached file paths in later turns, even in reopened chats.",
+          historySearch: "Chat history search looks through whole conversations, not just titles and first questions.",
+        },
+      },
+      changed: {
+        heading: "Changed",
+        items: {
+          para: "P.A.R.A organization now proposes moves for notes at the vault root and applies only the ones you approve. Moves can be undone, and empty folders are kept.",
+          bedrockAuth: "Bedrock authentication is chosen with tabs (SSO / Roles Anywhere or API key) and uses only the chosen method. A failed profile no longer switches to the API key. Mobile shows the API key only.",
+          chatModels: "The chat model list shows every GPT 6+ version and the latest model of each Claude family. New installs default to GPT-6 Luna, and your chosen model is kept.",
+          gemini: "Gemini 4 and the new 3.x models are listed, Gemini 4 Neon is the new default, and only supported reasoning levels are shown.",
+          embedding: "The retired text-embedding-004 model is switched to gemini-embedding-2 automatically, and you are asked to re-index.",
+          confirm: "Tools that change notes, and MCP tools, ask before they run by default, including for existing users. You can turn this off in settings.",
+          undo: "Undoing AI changes keeps links and open tabs intact, and can skip a conflicting entry to undo earlier ones.",
+          linkSpeed: "Link suggestions no longer freeze large vaults. They show progress and can be canceled.",
+          indexFile: "The index file is stored compressed (about a quarter of the size), with a backup and periodic saves during indexing.",
+          contextLimit: "Chat trimming and the usage display use each model's own context limit.",
+          searchSpeed: "Search is faster.",
+          wikiFiles: "The wiki's index, log, and Knowledge Gaps files are no longer indexed or cited in answers.",
+          language: "Text that used to appear only in Korean, such as reports, notifications, and search results, now follows your language (English, Korean, Japanese).",
+          humanize: "The Korean writing skill was rewritten with clearer rules that avoid over-editing.",
+          libraries: "Libraries were updated and their vulnerabilities fixed.",
+        },
+      },
+      fixed: {
+        heading: "Fixed",
+        items: {
+          tags: "Tag generation no longer erases the note body or text typed in the meantime.",
+          indexFile: "An index file that fails to load is no longer overwritten with an empty index. The backup is used, and save failures are reported.",
+          stop: "Stopping a reply no longer shows an error, and the partial answer is kept.",
+          regenerate: "Regenerate also sends attached and open notes.",
+          errors: "OpenAI timeouts and unreadable AI responses show a clear error, and Gemini no longer retries requests that cannot succeed.",
+          openaiCompat: "Models can be selected on OpenAI-compatible servers (vLLM, LM Studio, OpenRouter, and others), or typed in directly.",
+          reindex: "Renamed or edited notes reuse unchanged parts when re-indexed, and partly failed notes are retried next time.",
+          sync: "Settings changed on another device are reloaded, and keys changed in the keychain take effect right away.",
+          scheduler: "The scheduler no longer overwrites the wiki index with an empty one and logs only real changes.",
+          chatSave: "With chat saving off, sessions are not saved. Reopened chats are updated in place, and failed questions are kept.",
+          mcpText: "Korean and other multi-byte text in MCP results is no longer garbled, and very long results are trimmed.",
+          editNote: "Note edits that change nothing are no longer reported as successful.",
+          synthPath: "Topics with a slash in the name now create the synthesis note directly in the wiki folder.",
+          keyImport: "Importing old API keys is marked done only after settings are saved.",
+        },
+      },
+      security: {
+        heading: "Security",
+        items: {
+          images: "External images and resources in model replies are not loaded, so note content cannot leak through image URLs. Code blocks run by other plugins are shown as plain code.",
+          geminiKey: "The Gemini API key is sent in a request header instead of the URL.",
+          baseUrl: "A base URL is checked and saved only when you finish typing, so no request with your API key goes to a half-typed address.",
+        },
+      },
+    },
+    changelog: "Full changelog",
+    ok: "Got it",
+    sponsor: "If Agent LLMs helps you, please consider supporting its development.",
+  },
+  ko: {
+    title: "Agent LLMs 1.0.0 대규모 업데이트 안내",
+    intro: "AI 채팅과 LLM 위키(지식 베이스)에 집중하도록 크게 바꾼 업데이트입니다. 바뀐 내용을 모두 정리했습니다.",
+    sections: {
+      removed: {
+        heading: "뺀 기능",
+        items: {
+          todo: "To-Do 노트, 일일 회고, To-Do 아카이브 정리와 추천 플러그인 안내(Code Styler, Tasks)를 뺐습니다.",
+          unused: "쓰이지 않던 설정과 코드를 지웠습니다.",
+        },
+        note: "AI 채팅과 LLM 위키에 집중하려고 뺐습니다. 볼트에 있던 To-Do 노트는 그대로 남아 있습니다. 지운 것은 없습니다.",
+      },
+      added: {
+        heading: "새 기능",
+        items: {
+          wikiLinks: "위키 노트마다 의미가 가까운 노트를 찾아 링크를 제안하는 명령이 생겼습니다. 승인한 링크만 쓰며, 모두 선택할 수 있습니다.",
+          catchUp: "앱을 켜면 꺼져 있는 동안 바뀐 노트만 색인합니다. 100개를 넘으면 알리기만 합니다.",
+          pauseIndex: "볼트 색인을 노트 사이에서 멈출 수 있고, 다시 돌리면 남은 노트부터 이어 합니다.",
+          estimate: "노트 100개 이상을 색인할 때는 노트·요청·토큰 수를 먼저 보여 주고 묻습니다.",
+          diff: "도구 실행 확인 창에서 바뀔 내용을 줄 단위로 미리 봅니다.",
+          cancelTools: "중지 버튼이 실행 중인 도구와 MCP 호출도 멈추고, 열린 승인 창을 닫습니다.",
+          memory: "모델이 지난 턴에 쓴 도구와 결과, 첨부 파일 경로를 다음 턴에도 기억합니다. 다시 연 대화에서도 같습니다.",
+          historySearch: "대화 기록 검색이 제목과 첫 질문뿐 아니라 대화 전체를 찾습니다.",
+        },
+      },
+      changed: {
+        heading: "바뀐 점",
+        items: {
+          para: "P.A.R.A 정리는 볼트 루트의 노트만 이동할 곳을 제안하고, 승인한 것만 옮깁니다. 옮긴 것은 되돌릴 수 있고 빈 폴더는 지우지 않습니다.",
+          bedrockAuth: "Bedrock 인증은 탭(SSO / Roles Anywhere 또는 API 키)으로 고르고, 고른 방식으로만 인증합니다. 프로필이 실패해도 더는 API 키로 넘어가지 않습니다. 모바일에서는 API 키만 보입니다.",
+          chatModels: "채팅 모델 목록에 GPT 6 이상의 모든 버전과 Claude 계열별 최신 모델이 보입니다. 새로 설치하면 GPT-6 Luna가 기본이고, 이미 고른 모델은 그대로 둡니다.",
+          gemini: "Gemini 4와 새 3.x 모델이 목록에 보이고, Gemini 4 Neon이 새 기본 모델입니다. 추론 강도는 모델이 허용하는 값만 보입니다.",
+          embedding: "종료된 text-embedding-004 모델은 gemini-embedding-2로 자동으로 바꾸고, 재색인을 안내합니다.",
+          confirm: "노트를 바꾸는 도구와 MCP 도구는 기본으로 실행 전에 묻습니다. 기존 사용자도 켜지며, 설정에서 끌 수 있습니다.",
+          undo: "AI 변경 되돌리기가 링크와 열린 탭을 지키고, 충돌한 기록은 건너뛰고 그 이전 기록을 되돌릴 수 있습니다.",
+          linkSpeed: "링크 제안이 큰 볼트에서도 화면을 멈추지 않습니다. 진행률을 보이며 취소할 수 있습니다.",
+          indexFile: "색인 파일을 압축해 약 4분의 1 크기로 저장하고, 백업을 두며 색인 중에도 중간 저장합니다.",
+          contextLimit: "대화 자르기와 사용량 표시가 모델별 컨텍스트 한도를 씁니다.",
+          searchSpeed: "검색이 빨라졌습니다.",
+          wikiFiles: "위키의 목록·기록·Knowledge Gaps 파일은 색인하지 않아 답변 근거로 인용되지 않습니다.",
+          language: "리포트, 알림, 검색 결과처럼 한국어로만 나오던 문구가 사용자 언어(영어·한국어·일본어)로 나옵니다.",
+          humanize: "\"사람처럼 글쓰기 (한국어)\" 스킬을 더 분명한 규칙으로 다시 썼고, 과하게 고치지 않습니다.",
+          libraries: "라이브러리를 최신으로 올리고 취약점을 고쳤습니다.",
+        },
+      },
+      fixed: {
+        heading: "고친 점",
+        items: {
+          tags: "태그 생성이 본문이나 그사이 입력한 글을 덮어쓰지 않습니다.",
+          indexFile: "색인 파일을 읽지 못해도 빈 색인으로 덮어쓰지 않습니다. 백업에서 읽고, 저장에 실패하면 알립니다.",
+          stop: "답을 멈춰도 오류가 뜨지 않고, 받던 답이 남습니다.",
+          regenerate: "재생성도 첨부한 노트와 열린 노트를 함께 보냅니다.",
+          errors: "OpenAI 시간 초과와 해석하지 못한 AI 응답을 알기 쉬운 오류로 알리고, Gemini는 성공할 수 없는 요청을 다시 보내지 않습니다.",
+          openaiCompat: "OpenAI 호환 서버(vLLM, LM Studio, OpenRouter 등)에서 모델을 고르거나 직접 입력할 수 있습니다.",
+          reindex: "이름을 바꾸거나 고친 노트는 바뀌지 않은 부분을 다시 쓰고, 일부만 실패한 노트는 다음 색인에서 다시 합니다.",
+          sync: "다른 기기에서 바꾼 설정을 다시 읽고, 키체인에서 바꾼 키를 바로 씁니다.",
+          scheduler: "스케줄러가 빈 색인으로 위키 목록을 덮어쓰지 않고, 바뀐 것이 있을 때만 기록합니다.",
+          chatSave: "대화 저장을 끄면 세션도 저장하지 않습니다. 다시 연 대화는 덮어써 저장하고, 실패한 질문도 남깁니다.",
+          mcpText: "MCP 결과의 한글 같은 여러 바이트 글자가 깨지지 않고, 아주 긴 결과는 잘라서 넣습니다.",
+          editNote: "노트 편집에서 바뀐 것이 없으면 성공으로 보고하지 않습니다.",
+          synthPath: "주제에 /가 있어도 종합 노트를 위키 폴더 바로 아래에 만듭니다.",
+          keyImport: "예전 키 가져오기는 설정 저장이 끝난 뒤에 완료로 표시합니다.",
+        },
+      },
+      security: {
+        heading: "보안",
+        items: {
+          images: "모델 답변의 외부 이미지와 자원을 불러오지 않아, 노트 내용이 이미지 주소로 새어 나가지 않습니다. 다른 플러그인이 실행하는 코드 블록은 일반 코드로 보입니다.",
+          geminiKey: "Gemini API 키를 URL이 아니라 요청 헤더로 보냅니다.",
+          baseUrl: "base URL은 입력을 마쳤을 때만 검사하고 저장해, 입력 중인 주소로 API 키가 나가지 않습니다.",
+        },
+      },
+    },
+    changelog: "전체 변경 내역",
+    ok: "확인",
+    sponsor: "Agent LLMs가 도움이 되었다면 개발을 후원해 주세요.",
+  },
+  ja: {
+    title: "Agent LLMs 1.0.0 大型アップデートのお知らせ",
+    intro: "AIチャットとLLM Wiki(ナレッジベース)に集中するための大型アップデートです。変更点をすべてまとめました。",
+    sections: {
+      removed: {
+        heading: "削除した機能",
+        items: {
+          todo: "To-Doノート、日次の振り返り、To-Doアーカイブの整理と、おすすめプラグインの案内(Code Styler、Tasks)を削除しました。",
+          unused: "使われていなかった設定とコードを削除しました。",
+        },
+        note: "AIチャットとLLM Wikiに集中するために削除しました。ボルトにあるTo-Doノートはそのまま残っています。削除したものはありません。",
+      },
+      added: {
+        heading: "新機能",
+        items: {
+          wikiLinks: "Wikiノートごとに意味の近いノートへのリンクを提案するコマンドを追加しました。承認したリンクだけを書き込み、すべて選択もできます。",
+          catchUp: "アプリを起動すると、閉じている間に変わったノートだけをインデックスします。100件を超えるときは通知だけします。",
+          pauseIndex: "ボルトのインデックスをノートの区切りで止められ、再開すると残りのノートから続けます。",
+          estimate: "100件以上のノートをインデックスする前に、ノート数・リクエスト数・トークン数の見積もりを表示して確認します。",
+          diff: "ツール実行の確認画面で、変更内容を行ごとにプレビューできます。",
+          cancelTools: "停止ボタンで実行中のツールとMCP呼び出しも止まり、開いている承認画面も閉じます。",
+          memory: "モデルが前のターンで使ったツールと結果、添付ファイルのパスを次のターンでも覚えています。開き直した会話でも同じです。",
+          historySearch: "会話履歴の検索が、タイトルと最初の質問だけでなく会話全体を対象にします。",
+        },
+      },
+      changed: {
+        heading: "変更点",
+        items: {
+          para: "P.A.R.A整理はボルト直下のノートだけ移動先を提案し、承認したものだけを移動します。移動は元に戻せ、空のフォルダは削除しません。",
+          bedrockAuth: "Bedrock認証はタブ(SSO / Roles AnywhereまたはAPIキー)で選び、選んだ方式だけで認証します。プロファイルが失敗してもAPIキーに切り替えません。モバイルではAPIキーだけを表示します。",
+          chatModels: "チャットモデルの一覧に、GPT 6以降のすべてのバージョンとClaude各系列の最新モデルを表示します。新規インストールではGPT-6 Lunaが既定で、選択済みのモデルはそのまま残ります。",
+          gemini: "Gemini 4と新しい3.xモデルを一覧に表示し、Gemini 4 Neonを新しい既定モデルにしました。推論の強さはモデルが対応する値だけを表示します。",
+          embedding: "提供が終了したtext-embedding-004はgemini-embedding-2に自動で切り替え、再インデックスを案内します。",
+          confirm: "ノートを変更するツールとMCPツールは、既定で実行前に確認します。既存のユーザーにも適用され、設定でオフにできます。",
+          undo: "AIの変更を元に戻すとき、リンクと開いているタブを保ちます。競合した記録は飛ばして、それより前の記録を元に戻せます。",
+          linkSpeed: "リンク提案が大きなボルトでも画面を止めません。進行状況を表示し、キャンセルもできます。",
+          indexFile: "インデックスファイルを約4分の1のサイズに圧縮して保存し、バックアップを残し、インデックス中も途中保存します。",
+          contextLimit: "会話の切り詰めと使用量の表示が、モデルごとのコンテキスト上限を使います。",
+          searchSpeed: "検索が速くなりました。",
+          wikiFiles: "Wikiの一覧・記録・Knowledge Gapsファイルはインデックスせず、回答の根拠として引用しません。",
+          language: "レポート、通知、検索結果など、韓国語だけで表示されていた文言が、設定した言語(英語・韓国語・日本語)で表示されます。",
+          humanize: "韓国語の文章を自然にするスキルを、より明確なルールで書き直しました。直しすぎることもありません。",
+          libraries: "ライブラリを更新し、脆弱性を修正しました。",
+        },
+      },
+      fixed: {
+        heading: "修正点",
+        items: {
+          tags: "タグ生成が本文や待っている間に入力した文章を上書きしなくなりました。",
+          indexFile: "インデックスファイルを読み込めなくても、空のインデックスで上書きしません。バックアップから読み込み、保存に失敗すると通知します。",
+          stop: "応答を止めてもエラーが出ず、受信中の回答が残ります。",
+          regenerate: "再生成でも、添付したノートと開いているノートを一緒に送ります。",
+          errors: "OpenAIのタイムアウトや解釈できないAIの応答を、わかりやすいエラーで知らせます。Geminiは成功しないリクエストを再送しません。",
+          openaiCompat: "OpenAI互換サーバー(vLLM、LM Studio、OpenRouterなど)でモデルを選ぶか、直接入力できます。",
+          reindex: "名前を変えたり編集したりしたノートは変わっていない部分を再利用し、一部だけ失敗したノートは次のインデックスでやり直します。",
+          sync: "ほかのデバイスで変えた設定を読み直し、キーチェーンで変えたキーをすぐに使います。",
+          scheduler: "スケジューラーが空のインデックスでWikiの一覧を上書きせず、変更があるときだけ記録します。",
+          chatSave: "会話の保存をオフにするとセッションも保存しません。開き直した会話は上書き保存し、失敗した質問も残します。",
+          mcpText: "MCPの結果に含まれる日本語や韓国語などのマルチバイト文字が文字化けせず、とても長い結果は切り詰めます。",
+          editNote: "ノートの編集で何も変わらなかったときは、成功として報告しません。",
+          synthPath: "トピック名に/が含まれていても、統合ノートをWikiフォルダの直下に作成します。",
+          keyImport: "以前のキーの取り込みは、設定の保存が終わってから完了と表示します。",
+        },
+      },
+      security: {
+        heading: "セキュリティ",
+        items: {
+          images: "モデルの回答にある外部画像やリソースを読み込まないため、ノートの内容が画像のURLから外に漏れません。ほかのプラグインが実行するコードブロックは通常のコードとして表示します。",
+          geminiKey: "Gemini APIキーをURLではなくリクエストヘッダーで送ります。",
+          baseUrl: "ベースURLは入力を終えたときだけ確認して保存するため、入力途中のアドレスにAPIキーが送られません。",
+        },
+      },
+    },
+    changelog: "すべての変更履歴",
+    ok: "OK",
+    sponsor: "Agent LLMsがお役に立ったら、開発へのご支援をご検討ください。",
+  },
+};
+
+export type UpdateNoticeLabels = typeof UPDATE_NOTICE_I18N.en;
+
+export function updateNoticeI18n(locale: Locale | undefined): UpdateNoticeLabels {
+  return UPDATE_NOTICE_I18N[locale ?? "en"] ?? UPDATE_NOTICE_I18N.en;
+}

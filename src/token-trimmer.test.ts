@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { trimConversationHistory, estimateTokens, CHARS_PER_TOKEN } from "./token-trimmer";
+import { trimConversationHistory, estimateTokens, contextWindowFor, CHARS_PER_TOKEN } from "./token-trimmer";
 import type { ConverseMessage, ToolDefinition } from "./types";
 
 // 테스트용 헬퍼: 지정된 길이의 텍스트를 가진 메시지 생성
@@ -266,5 +266,22 @@ describe("trimConversationHistory() 동작 보존 (Property 2: Preservation)", (
     const withinLimit = currentTokens <= maxTokens;
     const atMinimum = messages.length <= 2;
     expect(withinLimit || atMinimum).toBe(true);
+  });
+});
+
+describe("contextWindowFor", () => {
+  // 모두 200K 로 두면 128K 모델은 긴 대화가 잘리지 않고 요청째 거절된다.
+  it.each([
+    ["gemini-2.5-flash", 1_048_576],
+    ["gpt-4o-mini", 128_000],
+    ["gpt-4.1", 1_047_576],
+    ["gpt-5-mini", 400_000],
+    ["o3-mini", 200_000],
+    ["global.anthropic.claude-sonnet-4-5-20250929-v1:0", 200_000],
+    ["amazon.nova-pro-v1:0", 300_000],
+    ["us.meta.llama3-3-70b-instruct-v1:0", 128_000],
+    ["my-local-model", 128_000],
+  ])("%s 는 %i 토큰", (model, expected) => {
+    expect(contextWindowFor(model)).toBe(expected);
   });
 });

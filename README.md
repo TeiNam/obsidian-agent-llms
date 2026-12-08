@@ -14,7 +14,7 @@
 
 [English](README.md) | [한국어](README-KR.md) | [日本語](README-JA.md)
 
-This documentation describes **0.8.0**. See the [changelog](CHANGELOG.md) for version history.
+This documentation describes **1.0.0**. See the [changelog](CHANGELOG.md) for version history.
 
 An AI assistant sidebar plugin for Obsidian with multi-provider backend support — AWS Bedrock, Google Gemini, OpenAI, and Ollama.
 
@@ -30,13 +30,14 @@ An AI assistant sidebar plugin for Obsidian with multi-provider backend support 
 - **Hybrid Search** — Lexical matches are fused with vector search by reciprocal rank fusion, so exact strings (error codes, function names, versions) are not lost to embedding similarity
 - **Filtered Search** — The AI can narrow vault search by folder, tags, and modification date range
 - **Frontmatter Property Search** — Filter by any frontmatter property with `=`, `!=`, `>`, `>=`, `<`, `<=`, and `~` (substring). Dot notation reaches nested keys, so `project.status = active` works. Invalid filters are reported rather than silently dropped, so a bad condition never masquerades as a whole-vault search
-- **AI Change Ledger & Safe Undo** — Every note-changing AI action is recorded with a before/after snapshot (last 20). Undo restores the snapshot **only if you have not edited the file since** — if you have, that file is skipped rather than overwritten
+- **AI Change Ledger & Safe Undo** — Every note-changing AI action is recorded with a before/after snapshot (last 20). Undo restores the snapshot **only if you have not edited its files since**. If you have, nothing is overwritten, and you can skip that record to undo the one before it. Moves are undone by renaming back, so links stay intact
 - **Attachment RAG** — `.txt`, `.csv`, `.json`, and `.html` files in your vault are indexed and searchable alongside notes, not just read once and discarded
 - **Source Provenance** — Synthesis notes record a content hash per source chunk. When a source changes, the note is marked outdated, and regenerating shows a diff of what changed
 - **Bases Dashboard** — Generates a `.base` file with four views (decision ledger, open questions, outdated knowledge, review queue) from your vault data. Files you wrote yourself are never overwritten
 - **Citation Verification** — Cited note paths and `#heading` anchors are checked against the index; unresolved citations are flagged under the answer
 - **Contradiction Review** — Approve contradiction fixes note by note; only the generated region is replaced (0 LLM calls to apply)
 - **Link Suggestions** — Proposes links for orphan and stub notes from index embeddings (0 LLM calls)
+- **Wiki-wide link suggestions** — Does the same for every note in the wiki folder, so wiki notes connect to each other and to your own notes in the graph. Links are written only into wiki notes, and only the ones you approve
 - **Duplicate Candidates** — Finds notes covering the same subject and proposes a canonical note plus aliases; nothing is deleted or merged (0 LLM calls)
 - **Decision Ledger** — Collects scattered decisions with rationale, owner, deadline, and sources; superseded decisions are marked rather than deleted
 - **Inbox Triage** — Suggests titles, folders, and tags for newly captured notes; renames go through Obsidian's link-preserving API
@@ -45,9 +46,7 @@ An AI assistant sidebar plugin for Obsidian with multi-provider backend support 
 - **Reasoning Effort** — Set reasoning depth per model; omitted on models that do not support it
 - **Auto Tag Generation** — Analyze note content and suggest relevant tags
 - **Templates** — Custom templates with variable substitution
-- **To-Do Management** — Daily to-do, automatic carry-over of incomplete items, archiving
-- **Archive Cleanup** — Clean up old archived files from the settings tab
-- **P.A.R.A Organizer** — Set up the P.A.R.A folder structure (Projects, Areas, Resources, Archives) and use AI to classify existing notes
+- **P.A.R.A Organizer** — Set up the P.A.R.A folder structure (Projects, Areas, Resources, Archives); AI suggests a folder for each note at the vault root and moves only the ones you approve
 - **Web Clipper** — Fetch, translate, and summarize web pages as markdown notes
 - **MCP Server Integration (Desktop Only)** — Model Context Protocol servers (uvx, Docker)
 - **File Management** — Create, edit, move, and delete notes through AI
@@ -55,12 +54,12 @@ An AI assistant sidebar plugin for Obsidian with multi-provider backend support 
 - **File Attachments** — Drag-and-drop, clipboard, file search. Text files such as `.md` and `.txt` work on all four backends; each sends up to its first 8,000 characters, and a cut is marked in the prompt and on the file chip. Images work on all four backends; PDFs on Bedrock and Gemini; Office documents on Bedrock. Unsupported combinations are refused with the list of backends that can handle the format, rather than dropped silently
 - **Chat Session History** — Save and restore past conversations
 - **Obsidian Skills** — Six built-in knowledge modules: `obsidian-markdown`, `obsidian-bases`, `json-canvas`, `korean-writing`, `business-english-writing`, `second-brain`
-- **Chat Retrospective** — Type "회고", "retrospective", or "振り返り" in chat to auto-generate a daily retrospective, chained with the retrospective sections of the last 7 days so recurring problems stay visible
 - **Chat Export** — Export conversations as markdown files
 - **Response Regeneration** — Regenerate the last AI response
 - **Conversation Search** — Search through saved chat sessions
 - **MCP JSON Editor** — Real-time validation, auto-formatting, bracket matching, and templates
-- **Note Change and MCP Tool Confirmation** — Optional approval before file-changing tools and every MCP tool call
+- **Note Change and MCP Tool Confirmation** — Approval before file-changing tools and every MCP tool call (on by default)
+- **Answers Load Nothing From the Web** — Images and embeds in an answer show as links, HTML that loads resources shows as text, and code blocks that other plugins run (such as `dataviewjs`) show as plain code. A hidden instruction cannot send note content out through an image address
 - **Context Window Management** — Automatic token trimming
 
 ## Installation
@@ -110,7 +109,7 @@ The sidebar icon, model list, and branding update dynamically when you switch.
 
 ### 2. Configure Credentials
 
-**Bedrock:** Set the AWS Region and configure authentication. On PC the plugin tries **Roles Anywhere profile → SSO profile → Bedrock API key** in that order (enter `~/.aws/config` profile names); mobile uses only the **Bedrock API key** (AWS Console → Bedrock → API keys). If a profile works, the API key can stay unselected. The plugin does not refresh the API key automatically; replace the secret's value when it expires.
+**Bedrock:** Set the AWS Region and configure authentication. On PC, choose a tab under **Authentication**: **SSO / Roles Anywhere (PC)** (enter `~/.aws/config` profile names; Roles Anywhere is tried first, then SSO) or **API key** (AWS Console → Bedrock → API keys). The plugin uses only the selected method and does not switch to the other one when it fails. Mobile uses only the **Bedrock API key**. The plugin does not refresh the API key automatically; replace the secret's value when it expires.
 
 Key issuance, model access, and using multiple machines: [Bedrock setup guide](docs/bedrock-setup-en.md)
 
@@ -126,7 +125,7 @@ Required IAM permissions:
 
 **Gemini:** Select or create a secret that holds your API key from [Google AI Studio](https://aistudio.google.com/).
 
-**OpenAI:** Select or create a secret that holds your API key. To use an OpenAI-compatible endpoint, set the base URL including `/v1`; leave it empty for the official API.
+**OpenAI:** Select or create a secret that holds your API key. To use an OpenAI-compatible endpoint, set the base URL including `/v1`; leave it empty for the official API. With the official API the model list shows the GPT-5.4/5.5 family; with a compatible endpoint it shows every model the server lists. If your model is not listed, type its ID in the field next to the list.
 
 **Ollama:** Enter the server base URL, or leave it empty to use `http://localhost:11434`. No API key is needed.
 
@@ -189,20 +188,13 @@ Click the globe icon (🌐) in the action toolbar above the chat input → enter
 
 The generated frontmatter has four fields: `source` (the URL), `created` (the date), `type: web-clip`, and `tags: [web-clip]`.
 
-### To-Do & Archive
-
-- **To-Do**: Generates a daily note from a template with `{{date}}` / `{{prevDate}}` variables
-- **Carry-over**: Incomplete tasks from the previous day are carried over with hierarchy preserved
-- **Auto archive**: Old to-do files move to the archive folder
-- **Archive cleanup**: Delete old archived files from the settings tab (configurable folder and day threshold)
-
 ### P.A.R.A Organizer
 
 1. Open Settings → Agent LLMs and scroll to the **Vault** section
-2. Click the **Set Up P.A.R.A** button, directly below the Template Folder setting
-3. The plugin creates four root folders: `01. Projects`, `02. Areas`, `03. Resources`, `04. Archives`
-4. If existing notes are found, the currently configured AI model classifies each note into the appropriate folder
-5. A progress modal shows real-time status and a summary when complete
+2. Click **Set up P.A.R.A**. The dialog shows how many notes sit at the vault root and changes nothing until you click **Start**
+3. **Start** creates any missing root folders (`01. Projects`, `02. Areas`, `03. Resources`, `04. Archives`), then the configured AI model suggests a folder for each note at the vault root. Notes inside folders are never touched, and no note moves yet
+4. Click **Review suggestions**, check the notes to move (or **Select all**), and confirm. Links are updated according to your Obsidian settings
+5. To revert the moves, run the **Undo last AI change** command
 
 ### MCP Server (Desktop Only)
 
@@ -219,11 +211,11 @@ Settings → MCP Servers → Edit Config:
 }
 ```
 
-Both `uvx` (Python) and `docker` are supported.
+Both `uvx` (Python) and `docker` are supported. A tool result longer than 100,000 characters is cut, and the cut is marked in the result.
 
 Declare API keys, proxies, `DOCKER_HOST`, and other server-specific values in that server's `env`; the full parent environment is no longer inherited. These values are stored in the vault's `.obsidian/plugins/agent-llms/mcp.json`, so manage that file's sync scope when it contains secrets. This is separate from local encrypted storage of AI backend keys.
 
-Enable **Confirm note changes and MCP tools** to review the tool name and input before every MCP call (off by default). **Stop all** also cancels servers that are still initializing.
+**Confirm note changes and MCP tools** shows the tool name and input before every MCP call (on by default). Text the assistant reads, such as a clipped web page, can hide instructions, so keep it on unless you trust every source. Checking **Execute without asking from now on** turns it off only when you approve, not when you deny. **Stop all** also cancels servers that are still initializing.
 
 ## Network Usage
 
@@ -235,7 +227,7 @@ This plugin makes network requests to the following external services:
 - **Ollama** — When using the Ollama backend, requests are sent to your Ollama server (default `http://localhost:11434`), which is local unless you point it elsewhere.
 - **Web Clipper** — When using the Web Clipper feature, the plugin fetches the target URL to retrieve page content for summarization.
 - **MCP Servers (Desktop Only)** — When MCP servers are configured, the plugin communicates with locally spawned MCP server processes via stdio.
-- **Sponsor banner** — Opening the settings screen loads the sponsor button image from `cdn.buymeacoffee.com`.
+- **Sponsor banner** — Opening the settings screen, or the one-time 1.0.0 update notice, loads the sponsor button image from `cdn.buymeacoffee.com`.
 
 No data is sent to any third-party analytics or tracking services.
 
@@ -249,7 +241,7 @@ Process execution, filesystem access outside the vault, and MCP environment vari
 - **Vault enumeration** — Search, Graph RAG indexing, Second Brain, and file selection use Obsidian's file-list APIs. Indexing splits notes and supported text attachments into chunks and **sends them to the configured embedding API**. Attached files and notes, and tool-read content, can also enter model requests. Remote endpoints receive this content; local Ollama keeps these requests on the device.
 - **Clipboard** — Written when you press a message's copy button and read when you paste into chat. Success appears only after the write completes; failures show a notice.
 
-See the [mobile support guide (Korean)](docs/mobile-support.md) for mobile behavior and validation, and the [0.7.14 review record (Korean)](docs/review-0.7.14.md) for earlier editing and attachment changes.
+See the [mobile support guide (Korean)](docs/mobile-support.md) for mobile behavior and validation, and the [changelog](CHANGELOG.md) for earlier changes.
 
 ### Verifying a release
 

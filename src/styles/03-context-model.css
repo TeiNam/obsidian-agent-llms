@@ -1,0 +1,344 @@
+/* ============================================
+   컨텍스트 행 (파일 칩)
+   ============================================ */
+.ba-context-row {
+  display: none;
+  align-items: flex-start;
+  flex-shrink: 0;
+  padding: 6px 10px 0 10px;
+  gap: 8px;
+}
+
+.ba-context-row.has-content {
+  display: flex;
+}
+
+.ba-file-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ba-file-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px 3px 8px;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 12px;
+  font-size: 12px;
+  line-height: 1;
+  max-width: 200px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.ba-file-chip:hover {
+  background: var(--background-modifier-hover);
+}
+
+.ba-file-chip-icon {
+  display: flex;
+  align-items: center;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.ba-file-chip-icon svg {
+  width: 12px;
+  height: 12px;
+}
+
+.ba-file-chip-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-normal);
+}
+
+.ba-file-chip-remove {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  cursor: pointer;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.ba-file-chip-remove:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+/* ============================================
+   인덱싱 실패 목록
+   ============================================ */
+.ba-index-failures {
+  margin-top: 10px;
+  border-top: 1px solid var(--background-modifier-border);
+  padding-top: 8px;
+}
+
+.ba-fail-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  padding: 4px 0;
+  user-select: none;
+  transition: opacity 0.15s ease;
+}
+
+.ba-fail-header:hover {
+  opacity: 0.8;
+}
+
+.ba-fail-toggle-icon {
+  font-size: 10px;
+  color: var(--text-muted);
+  width: 14px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.ba-fail-header-text {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-error);
+}
+
+.ba-fail-list {
+  max-height: 300px;
+  overflow-y: auto;
+  margin-top: 6px;
+}
+
+.ba-fail-list.collapsed {
+  display: none;
+}
+
+.ba-fail-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  margin-bottom: 4px;
+  background: rgba(220, 53, 69, 0.05);
+  border-left: 3px solid rgba(220, 53, 69, 0.4);
+}
+
+.ba-fail-path {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-normal);
+  word-break: break-all;
+}
+
+.ba-fail-reason {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-family: var(--font-monospace);
+  word-break: break-word;
+}
+
+/* ============================================
+   MCP 설정 모달
+   ============================================ */
+.ba-mcp-modal {
+  padding: 0;
+}
+
+.ba-mcp-status {
+  margin-bottom: 12px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.ba-mcp-desc {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin: 0 0 8px 0;
+}
+
+.ba-mcp-editor {
+  width: 100%;
+  min-height: 300px;
+  resize: vertical;
+  font-family: var(--font-monospace);
+  font-size: 13px;
+  line-height: 1.5;
+  padding: 10px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  background: var(--background-primary);
+  color: var(--text-normal);
+  tab-size: 2;
+}
+
+.ba-mcp-editor:focus {
+  outline: none;
+  border-color: var(--interactive-accent);
+}
+
+.ba-mcp-btn-row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.ba-mcp-btn-row button {
+  padding: 6px 16px;
+}
+
+/* ============================================
+   모델 선택 바
+   ============================================ */
+.ba-model-selector {
+  padding: 4px 0 0 0;
+}
+
+.ba-model-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  color: var(--text-muted);
+  font-size: 12px;
+  transition: color 0.15s ease, background 0.15s ease;
+  max-width: 100%;
+}
+
+.ba-model-btn:hover {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+}
+
+.ba-model-icon {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.ba-model-icon svg {
+  width: 12px;
+  height: 12px;
+}
+
+.ba-model-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.ba-model-chevron {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.ba-model-chevron svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* ============================================
+   모델 인라인 드롭다운 (위로 열림)
+   ============================================ */
+.ba-model-selector {
+  position: relative;
+}
+
+.ba-model-dropdown {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  min-width: 240px;
+  max-width: 360px;
+  max-height: 240px;
+  overflow-y: auto;
+  margin-bottom: 4px;
+  padding: 4px;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+  z-index: 100;
+  animation: ba-dropdown-in 0.12s ease;
+}
+
+@keyframes ba-dropdown-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.ba-model-dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--text-normal);
+  transition: background 0.1s ease;
+}
+
+.ba-model-dropdown-item:hover {
+  background: var(--background-modifier-hover);
+}
+
+.ba-model-dropdown-item.is-active {
+  color: var(--interactive-accent);
+}
+
+.ba-model-dropdown-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ba-model-dropdown-check {
+  flex-shrink: 0;
+  font-weight: 600;
+  color: var(--interactive-accent);
+}
+
+/* ============================================
+   컨텍스트 사용량 링
+   ============================================ */
+.ba-context-ring-container {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: default;
+  margin-right: 4px;
+}
+
+.ba-context-ring-svg {
+  transform: rotate(-90deg);
+  flex-shrink: 0;
+}
+
+.ba-context-ring-progress {
+  transition: stroke-dashoffset 0.3s ease, stroke 0.3s ease;
+}
+
+.ba-context-ring-label {
+  font-size: 10px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  min-width: 26px;
+}

@@ -1,0 +1,343 @@
+/* ============================================
+   입력 영역
+   ============================================ */
+.ba-input-container {
+  position: relative;
+  padding: 12px 0 0 0;
+}
+
+/* 액션 툴바 (입력창 바로 위) */
+.ba-action-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 0 6px 0;
+}
+
+.ba-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  color: var(--text-muted);
+  font-size: 12px;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.ba-action-btn:hover {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+}
+
+.ba-action-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.ba-input-wrapper {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 140px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  background: var(--background-primary);
+}
+
+.ba-input-wrapper .ba-input {
+  width: 100%;
+  /* 입력 이벤트가 인라인 height를 지우고 내용 높이를 다시 잰다. 그때의 기준값이다. */
+  height: auto;
+  flex: 1 1 0;
+  min-height: 60px;
+  max-height: 200px;
+  resize: none;
+  padding: 8px 10px 10px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-normal);
+  font-family: inherit;
+  font-size: var(--ba-chat-font-size, 14px);
+  line-height: 1.4;
+  box-shadow: none;
+  overflow-y: auto;
+}
+
+.ba-input-wrapper .ba-input:hover,
+.ba-input-wrapper .ba-input:focus {
+  outline: none;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+.ba-input::placeholder {
+  color: var(--text-muted);
+}
+
+/* 모바일 키보드가 열린 좁은 화면에서도 입력 영역과 터치 대상을 유지한다. */
+.is-mobile .ba-input-container {
+  flex-shrink: 0;
+}
+
+.is-mobile .ba-header,
+.is-mobile .ba-input-toolbar {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.is-mobile .ba-header-actions,
+.is-mobile .ba-toolbar-left {
+  gap: 2px;
+}
+
+.is-mobile .ba-header-btn,
+.is-mobile .ba-toolbar-btn,
+.is-mobile .ba-action-btn,
+.is-mobile .ba-send-btn,
+.is-mobile .ba-stop-btn {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.is-mobile .ba-input-wrapper .ba-input {
+  font-size: max(16px, var(--ba-chat-font-size, 14px));
+}
+
+/* 입력 툴바 */
+.ba-input-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  padding: 4px 6px 6px 6px;
+}
+
+.ba-toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ba-toolbar-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: var(--text-faint);
+  transition: color 0.15s ease;
+  padding: 4px;
+  border-radius: 4px;
+}
+
+.ba-toolbar-btn:hover {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+}
+
+.ba-toolbar-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.ba-send-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: var(--ba-brand);
+  transition: color 0.15s ease, opacity 0.15s ease;
+  padding: 4px;
+  border-radius: 4px;
+  border: none;
+  background: none;
+}
+
+.ba-send-btn:hover {
+  opacity: 0.8;
+}
+
+.ba-send-btn.ba-disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.ba-send-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* 중지 버튼 */
+.ba-stop-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: var(--text-error);
+  padding: 4px;
+  border-radius: 4px;
+  border: none;
+  background: none;
+}
+
+.ba-stop-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.ba-stop-btn.visible {
+  display: flex;
+}
+
+/* ============================================
+   에러 표시
+   ============================================ */
+.ba-error {
+  color: var(--text-error);
+  padding: 8px 12px;
+  border: 1px solid rgba(220, 53, 69, 0.3);
+  border-radius: 6px;
+  font-size: 13px;
+  background: rgba(220, 53, 69, 0.05);
+}
+
+/* ============================================
+   인덱싱 프로그레스
+   ============================================ */
+.ba-index-progress {
+  padding: 12px;
+  background: var(--background-secondary);
+  border-radius: 8px;
+  animation: ba-fade-in 0.2s ease;
+}
+
+.ba-index-label {
+  font-size: 14px;
+  font-weight: 500;
+  margin-bottom: 8px;
+}
+
+.ba-progress-bar-outer {
+  width: 100%;
+  height: 8px;
+  background: var(--background-modifier-border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.ba-progress-bar-inner {
+  height: 100%;
+  width: 0%;
+  background: var(--ba-brand);
+  border-radius: 4px;
+  transition: width 0.3s ease;
+}
+
+.ba-progress-bar-inner.ba-progress-done {
+  /* 완료 시 100% 폭은 JS 대신 이 클래스가 담당한다. */
+  width: 100%;
+  background: var(--color-green);
+}
+
+.ba-index-detail {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 6px;
+}
+
+/* ============================================
+   응답 시간 표시
+   ============================================ */
+.ba-response-footer {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ba-duration {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  font-style: italic;
+}
+
+/* 재생성 버튼 (REQ-8) */
+.ba-regenerate-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+}
+
+.ba-regenerate-btn:hover {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+}
+
+.ba-regenerate-btn .svg-icon {
+  width: 14px;
+  height: 14px;
+}
+
+/* ============================================
+   사용자 메시지 액션 버튼
+   ============================================ */
+.ba-user-msg-actions {
+  position: absolute;
+  bottom: -20px;
+  right: 0;
+  display: flex;
+  gap: 12px;
+  opacity: 0;
+  transition: opacity 0.15s;
+  z-index: 1;
+}
+
+.ba-message-user:hover .ba-user-msg-actions {
+  opacity: 1;
+}
+
+.ba-user-msg-actions span {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  color: var(--text-faint);
+  transition: color 0.15s;
+}
+
+.ba-user-msg-actions span svg {
+  width: 16px;
+  height: 16px;
+}
+
+.ba-user-msg-actions span:hover {
+  color: var(--text-normal);
+}
+
+/* ============================================
+   애니메이션
+   ============================================ */
+@keyframes ba-fade-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes ba-pulse {
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 1; }
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}

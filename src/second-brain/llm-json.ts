@@ -8,6 +8,9 @@
 // 이 파싱을 기능마다 따로 구현하면 실패 의미론이 갈린다 — 특히 "빈 배열"과 "해석 실패"를
 // 구분하지 않으면 잘린 응답을 "발견된 것 없음"으로 오보고해서 사용자가 문제를 놓친다.
 
+import { toolI18n } from "../tool-result-i18n";
+import type { Locale } from "../types";
+
 /** 파싱 결과. ok=false는 "응답을 해석하지 못했다"이고, "결과가 없다"와 다르다. */
 export interface JsonArrayParseResult<T> {
   /**
@@ -25,27 +28,6 @@ export interface JsonArrayParseResult<T> {
    * 않는 폴더가 대표적이다. 이를 "발견된 것 없음"으로 보고하면 사용자가 오작동을 놓친다.
    */
   dropped: number;
-}
-
-/**
- * 텍스트에서 JSON 배열 구간을 추출한다.
- * - 코드펜스(```json ... ```)로 감싼 경우 내부만 취한다.
- * - 그 외에는 **JSON 배열로 파싱되는** 최상위 구간을 앞에서부터 찾는다.
- * - 배열 구간을 찾지 못하면 null.
- *
- * 첫 `[`부터 마지막 `]`까지 자르면 안 된다. LLM이 `Result [draft]: [{"path":"a.md"}]`처럼
- * 대괄호가 든 설명을 덧붙이면 `[draft]: [{...}]`가 되어 JSON이 깨지고, "앞뒤 설명을
- * 허용한다"는 이 파서의 계약과 달리 모든 응답이 형식 오류가 된다.
- */
-export function extractJsonArray(text: string): string | null {
-  let t = text;
-  // 코드펜스가 있으면 내부 내용만 사용한다.
-  const fenceMatch = t.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  if (fenceMatch) {
-    t = fenceMatch[1].trim();
-  }
-
-  return extractJsonArrayCandidates(t)[0] ?? null;
 }
 
 /**
@@ -165,6 +147,35 @@ export function parseJsonArray<T>(
 
   // 후보가 하나 이상이므로 best는 반드시 채워진다. 단정 대신 기본값으로 표현한다.
   return { ok: true, items: best?.items ?? [], dropped: best?.dropped ?? 0 };
+}
+
+/**
+ * 응답이 JSON 배열을 쓰다가 끊겼는지. 길이 한도에 걸린 응답은 연 괄호를 닫지 못한 채 끝난다.
+ *
+ * 해석 실패의 안내를 고르는 데 쓴다. 잘린 응답은 같은 범위로 다시 실행해도 같은 길이에서 또 끊긴다.
+ */
+export function isCutOffJsonArray(text: string): boolean {
+  const start = text.indexOf("[");
+  if (start < 0) return false;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (const ch of text.slice(start)) {
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+    } else if (ch === '"') inString = true;
+    else if (ch === "[" || ch === "{") depth++;
+    else if (ch === "]" || ch === "}") depth--;
+  }
+  return depth > 0;
+}
+
+/** 해석하지 못한 응답의 안내. 잘렸으면 범위를 줄이라고, 아니면 다시 실행하라고 한다. */
+export function unreadableReplyMessage(text: string, locale: Locale | undefined): string {
+  const tt = toolI18n(locale);
+  return isCutOffJsonArray(text) ? tt.llmReplyCutOff : tt.llmReplyInvalid;
 }
 
 /** 값이 문자열 배열이면 문자열 원소만 추려 반환하고, 아니면 빈 배열을 반환한다. */

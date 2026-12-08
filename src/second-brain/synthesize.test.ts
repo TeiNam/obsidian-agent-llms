@@ -178,6 +178,17 @@ describe("runSynthesize — 실행 단위 테스트 (Req 7.2, 7.4, 7.6)", () => 
     expect(message).toContain(`${WIKI}/주제.md`);
   });
 
+  it("주제에 경로 구분자가 있어도 위키 폴더 바로 아래에 노트를 만든다", async () => {
+    // "CI/CD" 를 그대로 경로에 쓰면 없는 하위 폴더 CI 를 가리켜, 유료 LLM 호출을 마친 뒤 만들기가 실패한다.
+    const { ctx, vault } = makeContext({ items: [makeItem("a.md", "A", "발췌")] }, "종합 본문");
+
+    await runSynthesize(ctx, "CI/CD");
+
+    const [createdPath, createdContent] = vault.create.mock.calls[0] as [string, string];
+    expect(createdPath).toBe(`${WIKI}/CI-CD.md`);
+    expect(createdContent).toContain('title: "CI/CD"');
+  });
+
   it("검색 결과가 0건이면(hasNoHits) 노트를 생성하지 않고 안내 메시지만 반환한다 (Req 7.6)", async () => {
     const searchResult: GraphRagResult = { items: [] };
     const { ctx, vault, search, converseLight } = makeContext(searchResult, "종합 본문");
@@ -218,5 +229,12 @@ describe("runSynthesize — 실행 단위 테스트 (Req 7.2, 7.4, 7.6)", () => 
     expect(message).toContain("Regeneration diff");
     expect(message).toContain("- 이전 종합");
     expect(message).toContain("+ 새 종합");
+  });
+});
+
+describe("buildSynthesisPrompt — 표시 언어", () => {
+  it("출력 언어 지시를 붙이고, locale 이 없으면 영어다", () => {
+    expect(buildSynthesisPrompt("t", [], "ko")).toContain("Write all prose in Korean");
+    expect(buildSynthesisPrompt("t", [])).toContain("Write all prose in English");
   });
 });

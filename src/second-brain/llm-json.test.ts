@@ -1,6 +1,11 @@
 import { describe, it, expect } from "vitest";
 import fc from "fast-check";
-import { parseJsonArray, extractJsonArray, toStringArray, toTrimmedString } from "./llm-json";
+import { parseJsonArray, extractJsonArrayCandidates, isCutOffJsonArray, toStringArray, toTrimmedString } from "./llm-json";
+
+/** 첫 후보만 보는 테스트용 helper. 균형 잡힌 배열 찾기 규칙을 후보 목록으로 검증한다. */
+function extractJsonArray(text: string): string | null {
+  return extractJsonArrayCandidates(text)[0] ?? null;
+}
 
 /** 문자열만 통과시키는 최소 정규화기. */
 const asString = (raw: unknown): string | null =>
@@ -200,7 +205,6 @@ describe("Property: extractJsonArray", () => {
   });
 
   it("각주 표기가 앞에 있어도 실제 응답을 고른다", () => {
-    // extractJsonArray는 첫 후보를 준다(하위 호환).
     expect(extractJsonArray('[1] 참고 [{"path":"a.md"}]')).toBe("[1]");
     // parseJsonArray는 정규화를 통과한 항목이 가장 많은 후보를 고른다.
     const out = parseJsonArray('[1] 참고 [{"path":"a.md"}]', (raw) =>
@@ -239,5 +243,20 @@ describe("Property: extractJsonArray", () => {
       }),
       { numRuns: 500 }
     );
+  });
+});
+
+describe("isCutOffJsonArray", () => {
+  it("배열을 쓰다가 끊긴 응답이면 true", () => {
+    expect(isCutOffJsonArray('[{"note": "a.md", "reason": "끊긴 설')).toBe(true);
+    expect(isCutOffJsonArray('```json\n[{"note": "a.md"},')).toBe(true);
+  });
+
+  it("배열이 없거나 닫힌 응답이면 false", () => {
+    expect(isCutOffJsonArray("찾은 것이 없습니다.")).toBe(false);
+    expect(isCutOffJsonArray('[{"note": "a.md",}]')).toBe(false);
+    expect(isCutOffJsonArray('[{"note": "a]b"}]')).toBe(false);
+    // 닫힌 배열 뒤 산문의 따옴표는 잘린 것이 아니다.
+    expect(isCutOffJsonArray('[1] "인용')).toBe(false);
   });
 });

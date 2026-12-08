@@ -15,8 +15,10 @@
 
 import { normalizePath, TFile } from "obsidian";
 import type { App } from "obsidian";
-import type { ChatMessage, ChatSession, IAiClient } from "./types";
+import type { ChatMessage, ChatSession, IAiClient, Locale } from "./types";
 import { ensureWithinFolder } from "./second-brain/vault-path-guard";
+import { buildDateStr } from "./date-utils";
+import { outputLanguageInstruction } from "./output-language";
 
 /** 수확 노트를 저장할 위키 폴더 하위 폴더명. */
 export const HARVEST_SUBFOLDER = "Conversations";
@@ -31,12 +33,44 @@ export const HARVEST_MAX_CHARS = 24000;
 /** 파일명으로 쓸 제목의 최대 길이. */
 const TITLE_MAX_LENGTH = 80;
 
-/** 언어별 라벨 (프롬프트의 출력 언어 지정에 사용). */
-const LANGUAGE_LABELS: Record<string, string> = {
-  ko: "한국어",
-  ja: "日本語",
-  en: "English",
+/** 수확 결과 안내 문구. Notice 로 사용자에게 보인다. */
+export const HARVEST_I18N = {
+  en: {
+    disabled: "Second Brain is turned off. Turn it on in settings and try again.",
+    empty: "There is no conversation to harvest.",
+    invalidPath: (reason: string) => `The save path is not valid: ${reason}`,
+    exists: (path: string) => `A harvest note with the same name already exists: ${path}`,
+    extractFailed: (reason: string) => `Failed to extract conclusions: ${reason}`,
+    nothingExtracted: "No conclusions were extracted, so no note was created.",
+    saveFailed: (reason: string) => `Failed to save the note: ${reason}`,
+    created: (path: string) => `Created harvest note: ${path}`,
+  },
+  ko: {
+    disabled: "Second Brain 기능이 비활성화되어 있습니다. 설정에서 활성화한 뒤 다시 시도해 주세요.",
+    empty: "수확할 대화가 없습니다.",
+    invalidPath: (reason: string) => `저장 경로가 유효하지 않습니다: ${reason}`,
+    exists: (path: string) => `이미 같은 이름의 수확 노트가 있습니다: ${path}`,
+    extractFailed: (reason: string) => `결론 추출 실패: ${reason}`,
+    nothingExtracted: "추출된 결론이 없어 노트를 만들지 않았습니다.",
+    saveFailed: (reason: string) => `노트 저장 실패: ${reason}`,
+    created: (path: string) => `수확 노트를 만들었습니다: ${path}`,
+  },
+  ja: {
+    disabled: "Second Brain が無効です。設定で有効にしてから再試行してください。",
+    empty: "収穫する会話がありません。",
+    invalidPath: (reason: string) => `保存先のパスが無効です: ${reason}`,
+    exists: (path: string) => `同じ名前の収穫ノートがすでにあります: ${path}`,
+    extractFailed: (reason: string) => `結論の抽出に失敗しました: ${reason}`,
+    nothingExtracted: "抽出された結論がないため、ノートを作成しませんでした。",
+    saveFailed: (reason: string) => `ノートの保存に失敗しました: ${reason}`,
+    created: (path: string) => `収穫ノートを作成しました: ${path}`,
+  },
 };
+
+/** 설정 문자열을 Locale 로 좁힌다. 모르는 값은 영어. */
+function toLocale(language: string): Locale {
+  return language === "ko" || language === "ja" ? language : "en";
+}
 
 /**
  * 세션 제목을 파일명으로 안전한 문자열로 변환한다 — 순수 함수.
@@ -76,11 +110,8 @@ export function sanitizeTitleForFilename(title: string): string {
  * 이탈하지 않는다.
  */
 export function buildHarvestNotePath(wikiFolder: string, title: string, date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
   const safeTitle = sanitizeTitleForFilename(title);
-  return normalizePath(`${wikiFolder}/${HARVEST_SUBFOLDER}/${year}-${month}-${day} ${safeTitle}.md`);
+  return normalizePath(`${wikiFolder}/${HARVEST_SUBFOLDER}/${buildDateStr(date)} ${safeTitle}.md`);
 }
 
 /**
@@ -125,12 +156,11 @@ export function serializeConversation(messages: ChatMessage[]): string {
  * 억지 결론을 만들지 않도록 명시적으로 허용 출구를 준다.
  */
 export function buildHarvestPrompt(session: ChatSession, language: string): string {
-  const langLabel = LANGUAGE_LABELS[language] || LANGUAGE_LABELS.en;
   const conversation = serializeConversation(session.messages);
 
   return `You are extracting durable knowledge from a past conversation so it can be found later by search. This is not a transcript summary.
 
-Language: Write in ${langLabel}.
+Language: ${outputLanguageInstruction(toLocale(language))}
 
 ## Conversation
 ${conversation}
@@ -208,30 +238,28 @@ export async function harvestSession(
 ): Promise<HarvestResult> {
   const { app, aiClient, wikiFolder, language } = deps;
   const now = deps.now ?? new Date();
+  const t = HARVEST_I18N[toLocale(language)];
 
   // 옵트인 격리: 비활성이면 LLM 호출도 폴더 생성도 하지 않는다.
   if (deps.enabled === false) {
-    return {
-      success: false,
-      message: "Second Brain 기능이 비활성화되어 있습니다. 설정에서 활성화한 뒤 다시 시도해 주세요.",
-    };
+    return { success: false, message: t.disabled };
   }
 
   if (!session || session.messages.length === 0) {
-    return { success: false, message: "수확할 대화가 없습니다." };
+    return { success: false, message: t.empty };
   }
 
   const path = buildHarvestNotePath(wikiFolder, session.title, now);
 
   // 경로 가드: 위키 폴더를 벗어나면 쓰지 않는다(제목 정규화 이후의 이중 방어).
-  const guard = ensureWithinFolder(path, wikiFolder);
+  const guard = ensureWithinFolder(path, wikiFolder, toLocale(language));
   if (!guard.ok) {
-    return { success: false, message: `저장 경로가 유효하지 않습니다: ${guard.reason}` };
+    return { success: false, message: t.invalidPath(guard.reason) };
   }
 
   // 기존 노트를 덮어쓰지 않는다.
   if (app.vault.getAbstractFileByPath(guard.path) instanceof TFile) {
-    return { success: false, message: `이미 같은 이름의 수확 노트가 있습니다: ${guard.path}` };
+    return { success: false, message: t.exists(guard.path) };
   }
 
   let text: string;
@@ -241,12 +269,12 @@ export async function harvestSession(
     text = (response.text ?? "").trim();
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    return { success: false, message: `결론 추출 실패: ${reason}` };
+    return { success: false, message: t.extractFailed(reason) };
   }
 
   if (text === "") {
     // 빈 응답으로 빈 노트를 만들면 인덱스에 잡음만 늘어난다.
-    return { success: false, message: "추출된 결론이 없어 노트를 만들지 않았습니다." };
+    return { success: false, message: t.nothingExtracted };
   }
 
   const note = buildHarvestNote(session, text, now);
@@ -256,17 +284,17 @@ export async function harvestSession(
     await app.vault.create(guard.path, note);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    return { success: false, message: `노트 저장 실패: ${reason}` };
+    return { success: false, message: t.saveFailed(reason) };
   }
 
-  return { success: true, path: guard.path, message: `수확 노트를 만들었습니다: ${guard.path}` };
+  return { success: true, path: guard.path, message: t.created(guard.path) };
 }
 
 /** 수확 LLM 호출의 시스템 프롬프트. */
 const HARVEST_SYSTEM_PROMPT = [
-  "당신은 과거 대화에서 재사용 가능한 지식만 추출하는 보조자입니다.",
-  "대화에 근거가 없는 내용은 절대 만들지 마십시오.",
-  "요약이 아니라 '나중에 검색해서 쓸 수 있는 결론'을 씁니다.",
+  "You are an assistant that extracts only reusable knowledge from past conversations.",
+  "Never invent anything that the conversation does not support.",
+  "Write conclusions that can be found and reused later by search, not a summary.",
 ].join("\n");
 
 /**
@@ -275,9 +303,8 @@ const HARVEST_SYSTEM_PROMPT = [
  * 원문을 인덱싱하면 잡담·시행착오가 RAG 근거가 된다.
  */
 export function buildHarvestNote(session: ChatSession, extracted: string, now: Date): string {
-  const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  const sessionDate = new Date(session.updatedAt);
-  const sessionStamp = `${sessionDate.getFullYear()}-${String(sessionDate.getMonth() + 1).padStart(2, "0")}-${String(sessionDate.getDate()).padStart(2, "0")}`;
+  const stamp = buildDateStr(now);
+  const sessionStamp = buildDateStr(new Date(session.updatedAt));
 
   return [
     "---",
