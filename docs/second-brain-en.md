@@ -123,7 +123,7 @@ Five commands propose changes and then wait. Each opens a list you tick item by 
 | Extract decisions → ledger (decisions) | Decisions with rationale, owner, deadline, and sources | 0 — extraction already ran |
 | Inbox triage (title, move, tag suggestions) | A title, target folder, and tags for newly captured notes | 0 — the suggestions already ran |
 
-**Link suggestions** require a similarity of at least 0.82 and propose at most three links per note. The approved links are appended in a `related-links` block, and re-running replaces that block rather than appending duplicates.
+**Link suggestions** require a similarity of at least 0.82 and propose at most three links per note. The approved links are appended in a `related-links` block, and re-running replaces that block rather than appending duplicates. Each note is compared as a whole: its chunk vectors are averaged into one vector, so a single shared chunk, such as a template header, does not produce a link. In a large vault the search can take a while. A progress notice appears, and clicking it cancels the search.
 
 **Duplicate candidates** require a similarity of at least 0.9, and a cluster holds at most 8 notes. **Nothing is deleted or merged.** The canonical note gets `aliases` in its frontmatter plus a `canonical-candidates` block listing the rest, so you can merge them yourself — or decide they were not duplicates after all.
 

@@ -11,6 +11,7 @@
 // 검색에 영향을 주므로, 임계값을 높게 두고 사용자 승인 없이는 적용하지 않는다.
 
 import type { VaultIndexEntry } from "../types";
+import { sleep } from "../async-utils";
 import { compareVectors } from "../graph-rag/vector-search";
 import {
   formatNoteLink,
@@ -43,19 +44,58 @@ export const MIN_LINK_SIMILARITY = 0.82;
 /** 노트 하나당 제안할 최대 후보 수. 너무 많으면 승인 화면이 판단 불가능해진다. */
 export const MAX_SUGGESTIONS_PER_NOTE = 3;
 
+/** 이만큼 계산하면 한 번 쉬며 화면에 차례를 넘긴다. 큰 볼트에서는 계산이 수십 초 걸린다. */
+const SLICE_MS = 30;
+
 /** 코사인 유사도(-1~1)를 0~1로 정규화한다. score-combiner와 같은 규약이다. */
 function normalize(cosine: number): number {
   return (cosine + 1) / 2;
 }
 
-/** 노트를 대표하는 첫 유효 임베딩. 레거시 호환과 화면 보조에 사용한다. */
-export function representativeEmbedding(entry: VaultIndexEntry): number[] | null {
-  for (const chunk of entry.chunks ?? []) {
-    if (chunk.embedding && chunk.embedding.length > 0) return chunk.embedding;
+function magnitude(vector: ArrayLike<number>): number {
+  let sum = 0;
+  for (let i = 0; i < vector.length; i++) sum += vector[i] * vector[i];
+  return Math.sqrt(sum);
+}
+
+/** 단위 벡터끼리의 내적 = 코사인 유사도. 합을 넷으로 나눠 앞 덧셈을 기다리지 않는다(재 보니 2배 빠르다). */
+function dot(a: Float32Array, b: Float32Array): number {
+  let s0 = 0;
+  let s1 = 0;
+  let s2 = 0;
+  let s3 = 0;
+  let i = 0;
+  for (; i + 3 < a.length; i += 4) {
+    s0 += a[i] * b[i];
+    s1 += a[i + 1] * b[i + 1];
+    s2 += a[i + 2] * b[i + 2];
+    s3 += a[i + 3] * b[i + 3];
   }
-  // 청크가 없는 레거시 엔트리는 노트 단위 임베딩으로 폴백한다.
-  if (entry.embedding && entry.embedding.length > 0) return entry.embedding;
-  return null;
+  for (; i < a.length; i++) s0 += a[i] * b[i];
+  return s0 + s1 + s2 + s3;
+}
+
+/**
+ * 노트 하나를 대표하는 단위 벡터. 청크 벡터를 단위 길이로 맞춰 평균 낸 뒤 다시 단위 길이로 맞춘다.
+ *
+ * 링크 제안은 노트 쌍마다 이 벡터의 내적 한 번으로 비교한다. 청크끼리 모든 쌍을 비교하면 계산량이
+ * "소스 수 × 노트 수 × 청크 수²"라 큰 볼트에서 화면이 멈춘다. 비교할 수 없으면 null.
+ */
+export function noteVector(entry: VaultIndexEntry): Float32Array | null {
+  const vectors = embeddings(entry);
+  const dimension = vectors[0]?.length ?? 0;
+  // 한 노트 안에서 차원이 다르면 임베딩 모델을 바꾼 뒤 다시 색인하는 중이다.
+  if (dimension === 0 || vectors.some((vector) => vector.length !== dimension)) return null;
+
+  const sum = new Float32Array(dimension);
+  for (const vector of vectors) {
+    const length = magnitude(vector);
+    if (!(length > 0)) continue;
+    for (let i = 0; i < dimension; i++) sum[i] += vector[i] / length;
+  }
+  const length = magnitude(sum);
+  if (!(length > 0)) return null;
+  return sum.map((value) => value / length);
 }
 
 /** 청크 임베딩 목록. 청크가 없을 때만 레거시 노트 벡터를 쓴다. */
@@ -95,6 +135,15 @@ export interface SuggestOptions {
   minSimilarity?: number;
   /** 노트당 최대 제안 수. 기본 MAX_SUGGESTIONS_PER_NOTE. */
   maxPerNote?: number;
+  /** 취소 신호. 취소되면 AbortError로 멈춘다. */
+  signal?: AbortSignal;
+  /** 계산 중 쉴 때마다 끝낸 소스 수를 알린다. */
+  onProgress?: (done: number, total: number) => void;
+}
+
+interface Candidate {
+  entry: VaultIndexEntry;
+  vector: Float32Array;
 }
 
 /** 경로가 생성물(위키 폴더 하위)인지. knowledge-gaps의 같은 규약을 따른다. */
@@ -106,41 +155,35 @@ function isGenerated(path: string, wikiFolder?: string): boolean {
 /**
  * 한 노트에 대한 링크 후보를 유사도 내림차순으로 계산한다.
  *
- * 제외 대상: 자기 자신, 이미 연결된 노트, 생성물, 임베딩이 없는 노트,
- * 임베딩 차원이 다른 노트(비교 불가 — 유사도 0으로 취급하지 않는다).
+ * 제외 대상: 자기 자신, 이미 연결된 노트, 임베딩 차원이 다른 노트(비교 불가 — 유사도 0으로
+ * 취급하면 재인덱싱 중인 노트가 조용히 후보 목록에 섞인다). 생성물과 임베딩이 없는 노트는
+ * 후보를 만들 때 이미 빠졌다.
  *
  * 동점은 경로 오름차순으로 깨서 같은 인덱스에 항상 같은 결과가 나오게 한다.
  */
-export function suggestLinksForNote(
+function rankCandidates(
   source: VaultIndexEntry,
-  allEntries: readonly VaultIndexEntry[],
-  options: SuggestOptions = {}
+  vector: Float32Array,
+  candidates: readonly Candidate[],
+  options: SuggestOptions
 ): LinkSuggestion[] {
   const minSimilarity = options.minSimilarity ?? MIN_LINK_SIMILARITY;
-  const maxPerNote = options.maxPerNote ?? MAX_SUGGESTIONS_PER_NOTE;
-
-  if (embeddings(source).length === 0) return [];
-
   const alreadyLinked = linkedPaths(source);
   const scored: LinkSuggestion[] = [];
 
-  for (const candidate of allEntries) {
-    if (candidate.path === source.path) continue;
-    if (alreadyLinked.has(candidate.path)) continue;
-    if (isGenerated(candidate.path, options.wikiFolder)) continue;
+  for (const candidate of candidates) {
+    const { entry } = candidate;
+    if (entry.path === source.path || alreadyLinked.has(entry.path)) continue;
+    if (candidate.vector.length !== vector.length) continue;
 
-    const cosine = maxEmbeddingSimilarity(source, candidate);
-    // null은 "비교 불가"(차원 불일치)다. 0으로 취급하면 재인덱싱 중인 노트가
-    // 조용히 후보 목록에 섞인다.
-    if (cosine === null) continue;
-
-    const similarity = normalize(cosine);
+    // 단위 벡터의 내적도 부동소수점 오차로 1을 조금 넘을 수 있다.
+    const similarity = normalize(Math.min(1, Math.max(-1, dot(vector, candidate.vector))));
     if (similarity < minSimilarity) continue;
 
     scored.push({
       sourcePath: source.path,
-      targetPath: candidate.path,
-      targetTitle: candidate.title || candidate.path,
+      targetPath: entry.path,
+      targetTitle: entry.title || entry.path,
       similarity,
     });
   }
@@ -150,7 +193,7 @@ export function suggestLinksForNote(
     return a.targetPath < b.targetPath ? -1 : a.targetPath > b.targetPath ? 1 : 0;
   });
 
-  return scored.slice(0, maxPerNote);
+  return scored.slice(0, options.maxPerNote ?? MAX_SUGGESTIONS_PER_NOTE);
 }
 
 /**
@@ -158,21 +201,43 @@ export function suggestLinksForNote(
  *
  * 결과는 source 경로 오름차순, 그 안에서 유사도 내림차순이다. 후보가 없는 노트는
  * 결과에 나타나지 않는다 — 승인 화면에 빈 항목을 보여줄 이유가 없다.
+ *
+ * 노트마다 대표 벡터를 한 번만 만든다. 계산이 길어지면 SLICE_MS마다 쉬며 화면에 차례를
+ * 넘기고, 그때 진행률을 알리고 취소를 확인한다.
  */
-export function suggestLinks(
+export async function suggestLinks(
   sources: readonly VaultIndexEntry[],
   allEntries: readonly VaultIndexEntry[],
   options: SuggestOptions = {}
-): LinkSuggestion[] {
-  const out: LinkSuggestion[] = [];
+): Promise<LinkSuggestion[]> {
+  const { signal, onProgress } = options;
+  signal?.throwIfAborted();
+  let sliceStart = performance.now();
+  /** 이번 조각에 쓸 시간이 지났으면 쉰다. 쉬었으면 true. */
+  const pause = async (): Promise<boolean> => {
+    if (performance.now() - sliceStart < SLICE_MS) return false;
+    await sleep(0);
+    signal?.throwIfAborted();
+    sliceStart = performance.now();
+    return true;
+  };
 
-  const ordered = [...sources].sort((a, b) =>
-    a.path < b.path ? -1 : a.path > b.path ? 1 : 0
-  );
-  for (const source of ordered) {
-    out.push(...suggestLinksForNote(source, allEntries, options));
+  const candidates: Candidate[] = [];
+  for (const entry of allEntries) {
+    await pause();
+    if (isGenerated(entry.path, options.wikiFolder)) continue;
+    const vector = noteVector(entry);
+    if (vector) candidates.push({ entry, vector });
   }
+  const vectors = new Map(candidates.map((candidate) => [candidate.entry.path, candidate.vector]));
 
+  const ordered = [...sources].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const out: LinkSuggestion[] = [];
+  for (const [done, source] of ordered.entries()) {
+    if (await pause()) onProgress?.(done, ordered.length);
+    const vector = vectors.get(source.path) ?? noteVector(source);
+    if (vector) out.push(...rankCandidates(source, vector, candidates, options));
+  }
   return out;
 }
 

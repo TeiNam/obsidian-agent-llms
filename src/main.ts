@@ -105,6 +105,8 @@ import {
   RELATED_LINKS_BLOCK_KEY,
 } from "./second-brain/link-suggestions";
 import { upsertGeneratedBlock, getGeneratedBlock } from "./second-brain/sentinel-blocks";
+import { ProgressNotice } from "./progress-notice";
+import { isAbortError } from "./abort-utils";
 import { VIEW_I18N } from "./chat-view-i18n";
 import { noticeI18n } from "./notice-i18n";
 import { toolI18n } from "./tool-result-i18n";
@@ -1221,7 +1223,23 @@ export default class GeminiAssistantPlugin extends Plugin {
     ]);
     const sources = entries.filter((e) => gapPaths.has(e.path));
 
-    const suggestions = suggestLinks(sources, entries, { wikiFolder });
+    // 큰 볼트에서는 계산이 수십 초 걸린다. 길어지면 진행 알림을 띄우고, 알림을 누르면 멈춘다.
+    const controller = new AbortController();
+    const progress = new ProgressNotice(controller);
+    const suggestions = await suggestLinks(sources, entries, {
+      wikiFolder,
+      signal: controller.signal,
+      onProgress: (done, total) => progress.update(t.linkSuggestProgress(Math.round((done / total) * 100))),
+    })
+      .catch((error: unknown) => {
+        if (isAbortError(error, controller.signal)) return null;
+        throw error;
+      })
+      .finally(() => progress.hide());
+    if (suggestions === null) {
+      new Notice(t.linkSuggestCancelled);
+      return;
+    }
     if (suggestions.length === 0) {
       new Notice(t.linkSuggestNone, 8000);
       return;

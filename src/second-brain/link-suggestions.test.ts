@@ -1,8 +1,7 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import {
-  representativeEmbedding,
+  noteVector,
   maxEmbeddingSimilarity,
-  suggestLinksForNote,
   suggestLinks,
   groupBySource,
   MIN_LINK_SIMILARITY,
@@ -11,6 +10,7 @@ import {
   parseRelatedLinksBlock,
   formatSuggestionLink,
   type LinkSuggestion,
+  type SuggestOptions,
 } from "./link-suggestions";
 import { upsertGeneratedBlock, getGeneratedBlock } from "./sentinel-blocks";
 import type { VaultIndexEntry } from "../types";
@@ -37,31 +37,53 @@ const SAME = [1, 0, 0];
 /** 코사인 0 → 정규화 0.5이므로 임계값 미달이다. */
 const ORTHOGONAL = [0, 1, 0];
 
-describe("representativeEmbedding", () => {
-  it("첫 유효 청크 임베딩을 쓴다", () => {
-    const e = entry("a.md", [1, 2, 3]);
-    expect(representativeEmbedding(e)).toEqual([1, 2, 3]);
+describe("noteVector", () => {
+  it("청크 벡터를 단위 길이로 맞춰 평균 내고 다시 단위 길이로 맞춘다", () => {
+    // 길이를 맞추지 않으면 벡터가 긴 청크 하나가 노트를 대표한다.
+    const e = entry("a.md", [], {
+      chunks: [
+        { index: 0, text: "", embedding: [2, 0, 0] },
+        { index: 1, text: "", embedding: [0, 3, 0] },
+      ],
+    });
+
+    expect(Array.from(noteVector(e) ?? [])).toEqual([
+      expect.closeTo(Math.SQRT1_2, 6),
+      expect.closeTo(Math.SQRT1_2, 6),
+      0,
+    ]);
   });
 
-  it("빈 청크 임베딩은 건너뛴다", () => {
+  it("청크가 없으면 노트 단위 임베딩을 쓴다", () => {
+    // 레거시 인덱스 호환 경로다.
+    const e = entry("a.md", [], { chunks: undefined, embedding: [3, 4] });
+    expect(Array.from(noteVector(e) ?? [])).toEqual([expect.closeTo(0.6, 6), expect.closeTo(0.8, 6)]);
+  });
+
+  it("빈 벡터와 영벡터 청크는 건너뛴다", () => {
     const e = entry("a.md", [], {
       chunks: [
         { index: 0, text: "", embedding: [] },
-        { index: 1, text: "", embedding: [4, 5, 6] },
+        { index: 1, text: "", embedding: [0, 0, 0] },
+        { index: 2, text: "", embedding: [0, 5, 0] },
       ],
     });
-    expect(representativeEmbedding(e)).toEqual([4, 5, 6]);
+    expect(Array.from(noteVector(e) ?? [])).toEqual([0, 1, 0]);
   });
 
-  it("청크가 없으면 노트 단위 임베딩으로 폴백한다", () => {
-    // 레거시 인덱스 호환 경로다.
-    const e = entry("a.md", [], { chunks: undefined, embedding: [7, 8, 9] });
-    expect(representativeEmbedding(e)).toEqual([7, 8, 9]);
+  it("한 노트 안에서 청크 차원이 다르면 비교할 수 없다", () => {
+    // 임베딩 모델을 바꾼 뒤 다시 색인하는 중인 노트다. 섞어 평균 내면 뜻 없는 벡터가 된다.
+    const e = entry("a.md", [], {
+      chunks: [
+        { index: 0, text: "", embedding: [1, 0, 0] },
+        { index: 1, text: "", embedding: [1, 0] },
+      ],
+    });
+    expect(noteVector(e)).toBeNull();
   });
 
   it("아무 임베딩도 없으면 null이다", () => {
-    const e = entry("a.md", [], { chunks: [], embedding: [] });
-    expect(representativeEmbedding(e)).toBeNull();
+    expect(noteVector(entry("a.md", [], { chunks: [], embedding: [] }))).toBeNull();
   });
 });
 
@@ -73,125 +95,219 @@ describe("maxEmbeddingSimilarity", () => {
         { index: 1, text: "핵심", embedding: SAME },
       ],
     });
-    const candidate = entry("candidate.md", SAME);
 
-    expect(maxEmbeddingSimilarity(source, candidate)).toBeCloseTo(1);
-    expect(suggestLinksForNote(source, [source, candidate]).map((s) => s.targetPath)).toEqual([
-      "candidate.md",
-    ]);
+    expect(maxEmbeddingSimilarity(source, entry("candidate.md", SAME))).toBeCloseTo(1);
   });
 });
 
-describe("suggestLinksForNote", () => {
+describe("suggestLinks — 노트 하나", () => {
   const orphan = entry("orphan.md", SAME);
+  const suggest = (
+    source: VaultIndexEntry,
+    all: VaultIndexEntry[],
+    options: SuggestOptions = {}
+  ): Promise<LinkSuggestion[]> => suggestLinks([source], all, options);
 
-  it("의미가 가까운 노트를 제안한다", () => {
+  it("의미가 가까운 노트를 제안한다", async () => {
     const all = [orphan, entry("close.md", SAME), entry("far.md", ORTHOGONAL)];
 
-    const out = suggestLinksForNote(orphan, all);
+    const out = await suggest(orphan, all);
 
     expect(out.map((s) => s.targetPath)).toEqual(["close.md"]);
     expect(out[0].similarity).toBeGreaterThanOrEqual(MIN_LINK_SIMILARITY);
     expect(out[0].targetTitle).toBe("close");
   });
 
-  it("자기 자신은 제안하지 않는다", () => {
-    const out = suggestLinksForNote(orphan, [orphan]);
-    expect(out).toEqual([]);
+  it("노트 전체로 비교한다: 청크 하나만 겹치는 노트는 제안하지 않는다", async () => {
+    // 템플릿 머리말 같은 청크 하나가 같다고 노트끼리 잇지 않는다.
+    const source = entry("source.md", SAME, {
+      chunks: [
+        { index: 0, text: "머리말", embedding: [1, 0, 0] },
+        { index: 1, text: "본문", embedding: [0, 1, 0] },
+        { index: 2, text: "본문", embedding: [0, 0, 1] },
+      ],
+    });
+
+    expect(await suggest(source, [source, entry("same-header.md", [1, 0, 0])])).toEqual([]);
   });
 
-  it("이미 연결된 노트는 다시 제안하지 않는다", () => {
+  it("뒤쪽 청크까지 노트 전체가 가까우면 제안한다", async () => {
+    const chunks = [
+      { index: 0, text: "도입", embedding: ORTHOGONAL },
+      { index: 1, text: "핵심", embedding: SAME },
+    ];
+    const source = entry("source.md", SAME, { chunks });
+
+    const out = await suggest(source, [source, entry("twin.md", SAME, { chunks })]);
+    expect(out.map((s) => s.targetPath)).toEqual(["twin.md"]);
+  });
+
+  it("자기 자신은 제안하지 않는다", async () => {
+    expect(await suggest(orphan, [orphan])).toEqual([]);
+  });
+
+  it("이미 연결된 노트는 다시 제안하지 않는다", async () => {
     const linked = entry("orphan.md", SAME, { outlinks: ["close.md"] });
     const all = [linked, entry("close.md", SAME), entry("other.md", SAME)];
 
-    expect(suggestLinksForNote(linked, all).map((s) => s.targetPath)).toEqual(["other.md"]);
+    expect((await suggest(linked, all)).map((s) => s.targetPath)).toEqual(["other.md"]);
   });
 
-  it("백링크로 연결된 노트도 제외한다", () => {
+  it("백링크로 연결된 노트도 제외한다", async () => {
     const linked = entry("orphan.md", SAME, { backlinks: ["close.md"] });
     const all = [linked, entry("close.md", SAME)];
 
-    expect(suggestLinksForNote(linked, all)).toEqual([]);
+    expect(await suggest(linked, all)).toEqual([]);
   });
 
-  it("생성물(위키 폴더 하위)은 후보에서 제외한다", () => {
+  it("생성물(위키 폴더 하위)은 후보에서 제외한다", async () => {
     const all = [orphan, entry("Second Brain/entities/x.md", SAME), entry("real.md", SAME)];
 
-    const out = suggestLinksForNote(orphan, all, { wikiFolder: "Second Brain" });
+    const out = await suggest(orphan, all, { wikiFolder: "Second Brain" });
     expect(out.map((s) => s.targetPath)).toEqual(["real.md"]);
   });
 
-  it("임계값 미달은 제안하지 않는다", () => {
+  it("임계값 미달은 제안하지 않는다", async () => {
     const all = [orphan, entry("far.md", ORTHOGONAL)];
-    expect(suggestLinksForNote(orphan, all)).toEqual([]);
+    expect(await suggest(orphan, all)).toEqual([]);
   });
 
-  it("차원이 다른 노트는 유사도 0이 아니라 비교 불가로 제외한다", () => {
+  it("차원이 다른 노트는 유사도 0이 아니라 비교 불가로 제외한다", async () => {
     // 0으로 취급하면 재인덱싱 중인 노트가 조용히 후보에 섞인다.
     const all = [orphan, entry("mismatched.md", [1, 0])];
-    expect(suggestLinksForNote(orphan, all)).toEqual([]);
+    expect(await suggest(orphan, all)).toEqual([]);
   });
 
-  it("임베딩이 없는 노트는 제외한다", () => {
+  it("임베딩이 없는 노트는 제외한다", async () => {
     const all = [orphan, entry("noembed.md", [], { chunks: [], embedding: [] })];
-    expect(suggestLinksForNote(orphan, all)).toEqual([]);
+    expect(await suggest(orphan, all)).toEqual([]);
   });
 
-  it("소스에 임베딩이 없으면 빈 목록이다", () => {
+  it("소스에 임베딩이 없으면 빈 목록이다", async () => {
     const bare = entry("bare.md", [], { chunks: [], embedding: [] });
-    expect(suggestLinksForNote(bare, [bare, entry("x.md", SAME)])).toEqual([]);
+    expect(await suggest(bare, [bare, entry("x.md", SAME)])).toEqual([]);
   });
 
-  it("노트당 최대 개수를 넘기지 않는다", () => {
+  it("노트당 최대 개수를 넘기지 않는다", async () => {
     const all = [orphan, ...["a", "b", "c", "d", "e"].map((n) => entry(`${n}.md`, SAME))];
 
-    expect(suggestLinksForNote(orphan, all)).toHaveLength(3);
-    expect(suggestLinksForNote(orphan, all, { maxPerNote: 2 })).toHaveLength(2);
+    expect(await suggest(orphan, all)).toHaveLength(3);
+    expect(await suggest(orphan, all, { maxPerNote: 2 })).toHaveLength(2);
   });
 
-  it("동점은 경로 오름차순으로 깨서 결정적이다", () => {
+  it("동점은 경로 오름차순으로 깨서 결정적이다", async () => {
     const all = [orphan, entry("z.md", SAME), entry("a.md", SAME), entry("m.md", SAME)];
 
-    expect(suggestLinksForNote(orphan, all).map((s) => s.targetPath)).toEqual([
-      "a.md",
-      "m.md",
-      "z.md",
-    ]);
+    expect((await suggest(orphan, all)).map((s) => s.targetPath)).toEqual(["a.md", "m.md", "z.md"]);
   });
 
-  it("임계값을 낮추면 더 많이 제안한다", () => {
+  it("임계값을 낮추면 더 많이 제안한다", async () => {
     const all = [orphan, entry("far.md", ORTHOGONAL)];
 
-    expect(suggestLinksForNote(orphan, all, { minSimilarity: 0.4 })).toHaveLength(1);
+    expect(await suggest(orphan, all, { minSimilarity: 0.4 })).toHaveLength(1);
+  });
+
+  it("유사도는 1을 넘지 않는다", async () => {
+    // 단위 벡터의 내적도 부동소수점 오차로 1을 조금 넘을 수 있다. 화면에 100%를 넘겨 보이지 않는다.
+    // [1, 2, 3]을 단위 벡터로 만든 뒤 자기 자신과 내적하면 1.00000001이 된다.
+    const v = [1, 2, 3];
+    const all = [entry("x.md", v), entry("y.md", v)];
+
+    for (const s of await suggestLinks(all, all)) expect(s.similarity).toBeLessThanOrEqual(1);
   });
 });
 
 describe("suggestLinks", () => {
-  it("소스 경로 오름차순으로 모은다", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("소스 경로 오름차순으로 모은다", async () => {
     const b = entry("b.md", SAME);
     const a = entry("a.md", SAME);
     const target = entry("t.md", SAME);
 
-    const out = suggestLinks([b, a], [a, b, target]);
+    const out = await suggestLinks([b, a], [a, b, target]);
 
     expect(out.map((s) => s.sourcePath)).toEqual(["a.md", "a.md", "b.md", "b.md"]);
   });
 
-  it("후보가 없는 노트는 결과에 나타나지 않는다", () => {
+  it("후보가 없는 노트는 결과에 나타나지 않는다", async () => {
     const lonely = entry("lonely.md", ORTHOGONAL);
     const other = entry("other.md", SAME);
 
-    const out = suggestLinks([lonely], [lonely, other]);
-    expect(out).toEqual([]);
+    expect(await suggestLinks([lonely], [lonely, other])).toEqual([]);
   });
 
-  it("원본 배열을 변형하지 않는다", () => {
+  it("원본 배열을 변형하지 않는다", async () => {
     const sources = [entry("b.md", SAME), entry("a.md", SAME)];
     const before = sources.map((s) => s.path);
 
-    suggestLinks(sources, sources);
+    await suggestLinks(sources, sources);
 
     expect(sources.map((s) => s.path)).toEqual(before);
+  });
+
+  it("노트마다 청크 벡터를 한 번만 읽는다", async () => {
+    // 쌍마다 청크를 다시 읽으면 계산량이 "소스 수 × 노트 수 × 청크 수²"가 되어 큰 볼트에서 화면이 멈춘다.
+    let reads = 0;
+    const counted = (path: string): VaultIndexEntry => {
+      const chunks = [
+        { index: 0, text: "", embedding: SAME },
+        { index: 1, text: "", embedding: SAME },
+      ];
+      return {
+        ...entry(path, SAME),
+        get chunks() {
+          reads++;
+          return chunks;
+        },
+      };
+    };
+    const all = Array.from({ length: 20 }, (_, i) => counted(`n${i}.md`));
+
+    await suggestLinks(all.slice(0, 10), all);
+
+    expect(reads).toBeLessThanOrEqual(all.length);
+  });
+
+  it("이미 취소된 신호면 계산하지 않고 AbortError로 멈춘다", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const all = [entry("a.md", SAME), entry("b.md", SAME)];
+
+    await expect(suggestLinks(all, all, { signal: controller.signal })).rejects.toMatchObject({
+      name: "AbortError",
+    });
+  });
+
+  it("오래 걸리면 중간에 쉬면서 진행률을 알린다", async () => {
+    // 부를 때마다 시간이 많이 흐른 것처럼 해서 노트마다 쉬게 한다.
+    let now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => (now += 1000));
+    const all = ["a", "b", "c"].map((n) => entry(`${n}.md`, SAME));
+    const progress: Array<[number, number]> = [];
+
+    await suggestLinks(all, all, { onProgress: (done, total) => progress.push([done, total]) });
+
+    expect(progress.some(([done, total]) => done > 0 && done < total)).toBe(true);
+    expect(progress.every(([, total]) => total === all.length)).toBe(true);
+  });
+
+  it("계산 중에 취소하면 AbortError로 멈춘다", async () => {
+    let now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => (now += 1000));
+    const controller = new AbortController();
+    const all = ["a", "b", "c"].map((n) => entry(`${n}.md`, SAME));
+
+    const run = suggestLinks(all, all, {
+      signal: controller.signal,
+      onProgress: (done) => {
+        if (done === 1) controller.abort();
+      },
+    });
+
+    await expect(run).rejects.toMatchObject({ name: "AbortError" });
   });
 });
 

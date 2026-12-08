@@ -25,6 +25,7 @@ import { filterIndex, isFilterEmpty, type SearchFilter } from "./graph-rag/entry
 import { fuseRanks, reserveSlots } from "./graph-rag/rank-fusion";
 import { isIndexableTextExtension } from "./file-extension-utils";
 import { contentHash } from "./content-hash";
+import { sleep } from "./async-utils";
 import { isDashboardItemPath } from "./dashboard-artifacts";
 
 // === Graph_RAG_Search 결과 타입 (task 8.4) ===
@@ -1484,8 +1485,4 @@ function chunkVectors(entry: VaultIndexEntry | undefined): Map<string, number[]>
     if (chunk.embedding.length > 0) vectors.set(chunk.text, chunk.embedding);
   }
   return vectors;
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => window.setTimeout(resolve, ms));
 }

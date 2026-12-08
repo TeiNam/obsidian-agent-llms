@@ -23,3 +23,8 @@ export function voidAsync<A extends unknown[]>(
     });
   };
 }
+
+/** ms 뒤에 풀리는 Promise. 0이면 화면이 그려질 수 있게 한 번 차례를 넘긴다. */
+export function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}

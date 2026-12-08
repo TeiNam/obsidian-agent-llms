@@ -90,6 +90,8 @@ export const VIEW_I18N = {
     linkSuggestApplied: (notes: number, links: number) =>
       `Added ${links} link(s) across ${notes} note(s).`,
     linkSuggestFailed: (msg: string) => `Failed to apply: ${msg}`,
+    linkSuggestProgress: (percent: number) => `Finding related notes… ${percent}% (click to cancel)`,
+    linkSuggestCancelled: "Link suggestions cancelled.",
     canonicalTitle: "Duplicate candidates",
     canonicalIntro:
       "Nothing is deleted or merged. Approved clusters get aliases plus a candidate list written into the canonical note, so you can merge them yourself.",
@@ -255,6 +257,8 @@ ${content}`,
     linkSuggestApplied: (notes: number, links: number) =>
       `노트 ${notes}개에 링크 ${links}개를 추가했습니다.`,
     linkSuggestFailed: (msg: string) => `반영 실패: ${msg}`,
+    linkSuggestProgress: (percent: number) => `관련 노트를 찾는 중… ${percent}% (누르면 취소)`,
+    linkSuggestCancelled: "링크 제안을 취소했습니다.",
     canonicalTitle: "중복 후보",
     canonicalIntro:
       "아무것도 지우거나 합치지 않습니다. 승인한 군집은 정본 노트에 별칭과 후보 목록으로 기록되며, 병합은 직접 판단해 진행하세요.",
@@ -420,6 +424,8 @@ ${content}`,
     linkSuggestApplied: (notes: number, links: number) =>
       `ノート${notes}件にリンク${links}件を追加しました。`,
     linkSuggestFailed: (msg: string) => `反映に失敗しました: ${msg}`,
+    linkSuggestProgress: (percent: number) => `関連ノートを検索中… ${percent}%（クリックでキャンセル）`,
+    linkSuggestCancelled: "リンク提案をキャンセルしました。",
     canonicalTitle: "重複候補",
     canonicalIntro:
       "何も削除・統合しません。承認したクラスタは正本ノートに別名と候補一覧として記録され、統合はご自身で判断してください。",
