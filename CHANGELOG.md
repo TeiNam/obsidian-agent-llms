@@ -32,6 +32,7 @@
 - 검색이 노트 본문을 질의어마다 한 번만 세어 빨라졌다.
 - 위키 폴더의 목록·기록 파일(index.md·log.md·Knowledge Gaps.md)은 색인하지 않아 답변 근거로 인용되지 않는다.
 - 관련 노트 블록 제목, 색인 완료 알림, 상태 표시줄, P.A.R.A 오류, 대화 기록 목록의 메시지 수를 사용자 언어로 보인다.
+- 한국어로만 나오던 문구를 사용자 언어(영어·한국어·일본어)로 바꿨다. Second Brain이 만드는 리포트·원장·종합 노트, 검색 결과와 도구 오류, 대화 수확 알림, 웹 클리퍼 요약, 설정의 스킬 이름이 대상이다. 이미 볼트에 있는 한국어 결정 원장과 생성 블록은 그대로 읽는다.
 - 심사 린터 `eslint-plugin-obsidianmd`를 0.6.0으로, Obsidian API 타입을 1.16.0으로, AWS SDK를 3.1187.0으로 올렸다. 개발 도구도 최신 안정판(ESLint 10, Vitest 5, fast-check 4, typescript-eslint 8.75, Node 타입 26)으로 올렸다. TypeScript는 typescript-eslint가 받는 6.0.3에 둔다. `npm audit`이 찾은 개발 도구의 취약점도 모두 고쳤다.
 
 ### Fixed
