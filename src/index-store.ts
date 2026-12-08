@@ -7,7 +7,7 @@ import { loadIndexFile, saveIndexFile, type IndexLoadResult } from "./index-pers
 import { IMPORTANT_NOTICE_MS, noticeI18n } from "./notice-i18n";
 import { refreshAllSynthesisProvenance } from "./second-brain/synthesis-provenance";
 import { createSerialWriter } from "./session-recovery";
-import type { GeminiAssistantSettings, IndexResult } from "./types";
+import type { GeminiAssistantSettings, IndexEstimate, IndexResult } from "./types";
 import type { IndexVaultOptions, VaultIndexer } from "./vault-indexer";
 
 const INDEX_FILE = BRANDING.files.index;
@@ -16,6 +16,13 @@ const INDEX_BACKUP_FILE = BRANDING.files.indexBackup;
 const INDEX_CHECKPOINT_FILES = 100;
 /** 시작 후 따라잡기가 묻지 않고 처리하는 변경(바뀐 노트 + 사라진 노트) 수의 한도 */
 export const STARTUP_CATCH_UP_MAX_CHANGES = 100;
+/** 다시 색인할 노트가 이만큼 이상이면 시작하기 전에 작업량을 보여 주고 묻는다 */
+export const INDEX_CONFIRM_MIN_NOTES = 100;
+
+export interface IndexStoreRunOptions extends IndexVaultOptions {
+  /** 노트가 많으면 시작 전에 작업량을 보여 주고 묻는다. false 면 시작하지 않는다 */
+  confirm?: (estimate: IndexEstimate) => Promise<boolean>;
+}
 
 type IndexStoreSettings = Pick<GeminiAssistantSettings, "language" | "secondBrain">;
 
@@ -63,12 +70,12 @@ export class IndexStore {
    */
   async indexVault(
     onProgress?: (current: number, total: number) => void,
-    options?: IndexVaultOptions
+    options: IndexStoreRunOptions = {}
   ): Promise<IndexResult> {
-    if (this.isSaveBlocked) {
-      await this.read();
-      this.isSaveBlocked = false;
-    }
+    if (this.isSaveBlocked) await this.read();
+    // 거절했으면 새로 만들기를 고른 것이 아니다. 저장을 막은 채로 둔다.
+    if (!(await this.isConfirmed(options.confirm))) return { processed: 0, skipped: 0, errors: [], isCancelled: true };
+    this.isSaveBlocked = false;
     let nextCheckpoint = INDEX_CHECKPOINT_FILES;
     const result = await this.indexer.indexVault((current, total) => {
       onProgress?.(current, total);
@@ -81,6 +88,14 @@ export class IndexStore {
     const settings = this.getSettings();
     await refreshAllSynthesisProvenance(this.app, this.indexer, settings.secondBrain.wikiFolder, settings.language);
     return result;
+  }
+
+  /** 다시 색인할 노트가 많으면 작업량을 보여 주고 묻는다. 적거나 이미 색인 중이면 묻지 않는다. */
+  private async isConfirmed(confirm?: (estimate: IndexEstimate) => Promise<boolean>): Promise<boolean> {
+    if (!confirm || this.indexer.isIndexing) return true;
+    const { toIndex } = this.indexer.planIndexVault();
+    if (toIndex.length < INDEX_CONFIRM_MIN_NOTES) return true;
+    return confirm(await this.indexer.estimateIndexWork(toIndex));
   }
 
   /**

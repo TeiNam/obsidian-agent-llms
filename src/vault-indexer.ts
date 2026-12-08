@@ -1,5 +1,5 @@
 import { App, TFile, Notice } from "obsidian";
-import type { IAiClient, Locale, VaultIndexEntry, IndexResult, IndexFailure, IndexChunk, SerializedIndex, StoredEntry } from "./types";
+import type { IAiClient, Locale, VaultIndexEntry, IndexResult, IndexEstimate, IndexFailure, IndexChunk, SerializedIndex, StoredEntry } from "./types";
 import { CURRENT_INDEX_SCHEMA_VERSION } from "./types";
 import { firstChunkVector, fromStoredEntry, toStoredEntry } from "./index-vector-codec";
 import { noticeI18n } from "./notice-i18n";
@@ -27,6 +27,7 @@ import { fuseRanks, reserveSlots } from "./graph-rag/rank-fusion";
 import { isIndexableTextExtension } from "./file-extension-utils";
 import { contentHash } from "./content-hash";
 import { sleep } from "./async-utils";
+import { CHARS_PER_TOKEN } from "./token-trimmer";
 import { isDashboardItemPath } from "./dashboard-artifacts";
 import { isGeneratedListFile } from "./second-brain/wiki-structure";
 
@@ -580,9 +581,14 @@ export class VaultIndexer {
       }
     }
 
-    /** 진행 중인 볼트 색인을 다음 노트 앞에서 멈춘다. 다시 돌리면 증분 색인이라 멈춘 곳부터 이어진다. */
-    cancelIndexVault(): void {
-      if (this.indexing) this.isCancelRequested = true;
+    /**
+     * 진행 중인 볼트 색인을 다음 노트 앞에서 멈춘다. 다시 돌리면 증분 색인이라 멈춘 곳부터 이어진다.
+     * @returns 색인 중이라 받아들였으면 true
+     */
+    cancelIndexVault(): boolean {
+      if (!this.indexing) return false;
+      this.isCancelRequested = true;
+      return true;
     }
 
     /**
@@ -793,9 +799,7 @@ export class VaultIndexer {
         : { outlinks: [], backlinks: [], tags: [], frontmatter: {} };
 
       // 3) 프론트매터 제외 본문 추출 (어댑터 없으면 원문 전체를 본문으로 간주)
-      const body = isMarkdown && this.metadataSource
-        ? stripFrontmatter(content, this.metadataSource, file.path)
-        : content;
+      const body = this.indexBody(file, content);
 
       // 발췌: 프론트매터를 제외한 본문 앞 500자.
       // 원문에서 자르면 YAML 블록이 발췌를 채워 LLM이 본문 내용을 보지 못한다.
@@ -871,6 +875,38 @@ export class VaultIndexer {
         frontmatter: metadata.frontmatter,
       };
     }
+
+  /** 색인할 본문. 마크다운이면 프론트매터를 뺀다(메타데이터 어댑터가 없으면 원문 전체). */
+  private indexBody(file: TFile, content: string): string {
+    return fileExtension(file) === "md" && this.metadataSource
+      ? stripFrontmatter(content, this.metadataSource, file.path)
+      : content;
+  }
+
+  /**
+   * 볼트 색인을 시작하기 전에 보여 줄 작업량. 노트를 읽어 색인과 같은 규칙으로 조각을 나눠 센다.
+   * 읽지 못한 노트는 어림에서만 뺀다 — 노트 하나 때문에 볼트 색인이 막히면 안 된다.
+   */
+  async estimateIndexWork(files: readonly TFile[]): Promise<IndexEstimate> {
+    let requests = 0;
+    let chars = 0;
+    for (const file of files) {
+      let content: string;
+      try {
+        content = await this.readIndexContent(file);
+      } catch (error) {
+        console.error(`색인 작업량 어림: ${file.path} 를 읽지 못했습니다`, error);
+        continue;
+      }
+      // 빈 노트는 색인하지 않는다(runIndexVault 와 같다).
+      if (!content.trim()) continue;
+      for (const { text } of splitIntoChunkSlices(this.indexBody(file, content), this.chunkConfig)) {
+        requests++;
+        chars += text.length;
+      }
+    }
+    return { notes: files.length, requests, tokens: Math.ceil(chars / CHARS_PER_TOKEN) };
+  }
 
   /** 파일 형식별로 영구 인덱스에 넣을 텍스트를 읽고 정규화한다. */
   private async readIndexContent(file: TFile): Promise<string> {

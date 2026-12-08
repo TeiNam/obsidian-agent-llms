@@ -1048,6 +1048,12 @@ body.theme-light .ba-message-content pre {
   gap: 4px;
 }
 
+/* 볼트 색인 멈추기 버튼: 진행 레이블 오른쪽 끝 */
+.ba-index-stop {
+  margin-inline-start: auto;
+  font-size: var(--font-ui-smaller);
+}
+
 .ba-index-label-icon {
   display: inline-flex;
   align-items: center;

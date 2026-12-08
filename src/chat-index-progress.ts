@@ -22,6 +22,13 @@ export async function indexVaultWithProgress(
   const labelIcon = progressLabel.createSpan({ cls: "ba-index-label-icon" });
   setIcon(labelIcon, BRANDING.icon.id);
   const labelText = progressLabel.createSpan({ text: t.checkingChanges });
+  // 색인이 시작되기 전(작업량 어림·확인 창)의 멈춤은 받아들여지지 않는다. 그때는 잠그지 않아 다시 누를 수 있다.
+  const stopButton = progressLabel.createEl("button", { cls: "ba-index-stop", text: t.stopIndexing });
+  stopButton.addEventListener("click", () => {
+    if (!plugin.indexer.cancelIndexVault()) return;
+    stopButton.disabled = true;
+    stopButton.setText(t.stoppingIndexing);
+  });
   const progressBarOuter = progressEl.createDiv({ cls: "ba-progress-bar-outer" });
   const progressBarInner = progressBarOuter.createDiv({ cls: "ba-progress-bar-inner" });
   const progressDetail = progressEl.createDiv({ cls: "ba-index-detail" });
@@ -36,8 +43,18 @@ export async function indexVaultWithProgress(
     scrollToBottom();
   });
 
+  stopButton.remove();
+
   // 결과에 따라 메시지 분기
-  if (result.processed === 0 && result.errors.length === 0) {
+  if (result.isCancelled) {
+    // 멈췄으면 남은 노트는 다음 색인이 이어 받는다. 진행 막대는 멈춘 자리에 둔다.
+    labelText.setText(t.indexStoppedLabel);
+    const parts: string[] = [];
+    if (result.processed > 0) parts.push(t.updated(result.processed));
+    if (result.errors.length > 0) parts.push(t.failed(result.errors.length));
+    parts.push(t.resumeHint);
+    progressDetail.setText(parts.join(" · "));
+  } else if (result.processed === 0 && result.errors.length === 0) {
     // 변경 파일 없음
     labelText.setText(t.allUpToDate);
     progressDetail.setText(t.totalIndexed(plugin.indexer.size));

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TFile } from "obsidian";
-import { IndexStore, STARTUP_CATCH_UP_MAX_CHANGES } from "./index-store";
+import { BRANDING } from "./branding";
+import { INDEX_CONFIRM_MIN_NOTES, IndexStore, STARTUP_CATCH_UP_MAX_CHANGES } from "./index-store";
 import { noticeI18n } from "./notice-i18n";
 import { DEFAULT_SETTINGS } from "./types";
 import { VaultIndexer } from "./vault-indexer";
@@ -79,7 +80,7 @@ function makeVault(paths: string[]) {
       },
     },
   };
-  return { app, files, contents };
+  return { app, files, contents, stored };
 }
 
 /** 앱을 켠다: 색인 파일을 읽은 색인기와 저장소. */
@@ -161,6 +162,51 @@ describe("IndexStore 시작 후 따라잡기", () => {
 
     expect(indexer.hasStaleEmbeddings).toBe(true);
     expect(getEmbedding).not.toHaveBeenCalled();
+    vi.mocked(console.error).mockRestore();
+  });
+});
+
+describe("IndexStore 큰 색인 전 확인", () => {
+  const manyPaths = () => Array.from({ length: INDEX_CONFIRM_MIN_NOTES }, (_, i) => `n-${i}.md`);
+
+  it("다시 색인할 노트가 많으면 시작 전에 작업량을 묻고, 거절하면 임베딩하지 않는다", async () => {
+    const paths = manyPaths();
+    const { app } = makeVault(paths);
+    const { indexer, store, getEmbedding } = await startSession(app);
+    const confirm = vi.fn(async () => false);
+
+    const result = await store.indexVault(undefined, { confirm });
+
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ notes: paths.length, requests: paths.length }));
+    expect(result.isCancelled).toBe(true);
+    expect(getEmbedding).not.toHaveBeenCalled();
+    expect(indexer.size).toBe(0);
+  });
+
+  it("노트가 적으면 묻지 않고 바로 색인한다", async () => {
+    const { app } = makeVault(["a.md"]);
+    const { store, getEmbedding } = await startSession(app);
+    const confirm = vi.fn(async () => false);
+
+    await store.indexVault(undefined, { confirm });
+
+    expect(confirm).not.toHaveBeenCalled();
+    expect(getEmbedding).toHaveBeenCalled();
+  });
+
+  // 색인 파일을 읽지 못하면 저장을 막는다(동기화가 덜 끝났을 수 있다). 볼트 색인을 고르면 다시 쓰기를
+  // 허용하는데, 확인에서 거절했으면 새로 만들기를 고른 것이 아니다.
+  it("색인 파일을 읽지 못한 채 거절하면 남은 색인 파일을 덮어쓰지 않는다", async () => {
+    const { app, files, stored } = makeVault(manyPaths());
+    stored.set(BRANDING.files.index, "{깨진 색인");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { indexer, store } = await startSession(app);
+
+    await store.indexVault(undefined, { confirm: async () => false });
+    await indexer.indexFile(files[0]);
+    await store.save();
+
+    expect(stored.get(BRANDING.files.index)).toBe("{깨진 색인");
     vi.mocked(console.error).mockRestore();
   });
 });

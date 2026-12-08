@@ -10,6 +10,7 @@ import {
 } from "./modals/ai-change-ledger-modal";
 import { noticeI18n } from "./notice-i18n";
 import type { GeminiAssistantSettings, IndexResult } from "./types";
+import type { VaultIndexer } from "./vault-indexer";
 
 /** 색인 완료 표시를 상태바에 남겨 두는 시간. */
 const INDEX_DONE_VISIBLE_MS = 3000;
@@ -18,6 +19,7 @@ export interface CoreCommandHost {
   readonly app: App;
   readonly settings: GeminiAssistantSettings;
   readonly aiChangeLedger: AiChangeLedger;
+  readonly indexer: Pick<VaultIndexer, "isIndexing" | "cancelIndexVault">;
   addCommand(command: Command): Command;
   activateView(): Promise<void>;
   runVaultIndex(onProgress?: (current: number, total: number) => void): Promise<IndexResult>;
@@ -42,15 +44,26 @@ export function registerCoreCommands(host: CoreCommandHost, statusBarItem: HTMLE
       // 상태바에 인덱싱 진행률 표시
       const t = noticeI18n(host.settings.language);
       statusBarItem.setText(t.statusIndexing(0));
-      await host.runVaultIndex((current, total) => {
+      const result = await host.runVaultIndex((current, total) => {
         const percent = Math.round((current / total) * 100);
         statusBarItem.setText(t.statusIndexing(percent));
       });
-      // 완료 표시 후 3초 뒤 텍스트 제거
-      statusBarItem.setText(t.statusIndexDone);
+      // 완료(또는 멈춤) 표시 후 3초 뒤 텍스트 제거
+      statusBarItem.setText(result.isCancelled ? t.statusIndexStopped : t.statusIndexDone);
       window.setTimeout(() => {
         statusBarItem.setText("");
       }, INDEX_DONE_VISIBLE_MS);
+    },
+  });
+
+  // 색인 중일 때만 팔레트에 보인다. 남은 노트는 다음 볼트 색인이 이어 받는다.
+  host.addCommand({
+    id: "stop-vault-index",
+    name: n.cmdStopIndexVault,
+    checkCallback: (checking) => {
+      if (!host.indexer.isIndexing) return false;
+      if (!checking) host.indexer.cancelIndexVault();
+      return true;
     },
   });
 

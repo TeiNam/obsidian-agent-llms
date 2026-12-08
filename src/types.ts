@@ -534,6 +534,16 @@ export interface IndexResult {
   isCancelled?: boolean;
 }
 
+/** 볼트 색인을 시작하기 전에 보여 줄 작업량 */
+export interface IndexEstimate {
+  /** 다시 색인할 노트 수 */
+  notes: number;
+  /** 임베딩 요청 수의 위쪽 어림. 내용이 같은 조각은 예전 벡터를 다시 써서 실제로는 더 적다 */
+  requests: number;
+  /** 보낼 글자 수로 어림한 토큰 수(CHARS_PER_TOKEN) */
+  tokens: number;
+}
+
 // 모델 정보 (목록 조회 결과)
 export interface ModelInfo {
   modelId: string;

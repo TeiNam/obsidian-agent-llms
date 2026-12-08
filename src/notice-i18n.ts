@@ -9,6 +9,9 @@
 
 import type { Locale } from "./types";
 
+/** 큰 수에 자릿점을 찍는다(1,234). 세 언어 모두 같은 표기를 쓴다. */
+const formatCount = (value: number): string => value.toLocaleString("en-US");
+
 /** 사용자가 꼭 읽어야 하는 알림(저장 중단, 안전 설정 변경)의 표시 시간. */
 export const IMPORTANT_NOTICE_MS = 15000;
 
@@ -20,6 +23,7 @@ export const NOTICE_I18N = {
     // ---- 명령 팔레트 ----
     cmdOpenAssistant: "Open assistant",
     cmdIndexVault: "Index vault",
+    cmdStopIndexVault: "Stop vault indexing",
     cmdCreateWikiNote: "Create wiki note",
     cmdUpdateIndex: "Update wiki index",
     cmdSynthesize: "Synthesize topic (synthesize)",
@@ -84,6 +88,7 @@ export const NOTICE_I18N = {
     // ---- 상태바 ----
     statusIndexing: (percent: number) => `Indexing... ${percent}%`,
     statusIndexDone: "Indexing complete ✓",
+    statusIndexStopped: "Indexing stopped",
 
     // ---- Notice: Second Brain ----
     sbDisabled: "Second Brain is turned off. Enable it in settings and try again.",
@@ -139,6 +144,13 @@ export const NOTICE_I18N = {
     indexCountRemoved: (n: number) => `${n} removed`,
     indexCountFailed: (n: number) => `${n} failed`,
     indexCountIncomplete: (n: number) => `${n} without embeddings (retried on the next indexing)`,
+    indexConfirmTitle: "Index the vault?",
+    indexConfirmBody: (notes: number, requests: number, tokens: number) =>
+      `${formatCount(notes)} notes need indexing. This sends up to ${formatCount(requests)} embedding requests (about ${formatCount(tokens)} tokens) to your embedding provider.`,
+    indexConfirmHint:
+      "Unchanged parts reuse their saved vectors, so the real number is usually lower. You can stop at any time and continue later.",
+    indexConfirmStart: "Start indexing",
+    indexConfirmCancel: "Cancel",
 
     // ---- AI 백엔드 오류 ----
     // 채팅 뷰가 `error(e)`로 감싸 화면에 그대로 띄우므로 사용자에게 보이는 문구다.
@@ -210,6 +222,7 @@ export const NOTICE_I18N = {
     // ---- 명령 팔레트 ----
     cmdOpenAssistant: "어시스턴트 열기",
     cmdIndexVault: "볼트 인덱싱",
+    cmdStopIndexVault: "볼트 인덱싱 멈추기",
     cmdCreateWikiNote: "위키 노트 생성",
     cmdUpdateIndex: "위키 인덱스 갱신",
     cmdSynthesize: "주제 종합 (synthesize)",
@@ -274,6 +287,7 @@ export const NOTICE_I18N = {
     // ---- 상태바 ----
     statusIndexing: (percent: number) => `인덱싱 중... ${percent}%`,
     statusIndexDone: "인덱싱 완료 ✓",
+    statusIndexStopped: "인덱싱 멈춤",
 
     // ---- Notice: Second Brain ----
     sbDisabled: "Second Brain 기능이 비활성 상태입니다. 설정에서 활성화한 뒤 다시 시도해 주세요.",
@@ -329,6 +343,13 @@ export const NOTICE_I18N = {
     indexCountRemoved: (n: number) => `${n}개 삭제 정리`,
     indexCountFailed: (n: number) => `${n}개 실패`,
     indexCountIncomplete: (n: number) => `${n}개 임베딩 미완료(다음 인덱싱에서 재시도)`,
+    indexConfirmTitle: "볼트를 인덱싱할까요?",
+    indexConfirmBody: (notes: number, requests: number, tokens: number) =>
+      `노트 ${formatCount(notes)}개를 인덱싱합니다. 임베딩 요청을 최대 ${formatCount(requests)}번(약 ${formatCount(tokens)}토큰) 보냅니다.`,
+    indexConfirmHint:
+      "바뀌지 않은 부분은 저장된 벡터를 다시 쓰므로 실제 요청은 보통 이보다 적습니다. 도중에 멈추고 나중에 이어서 할 수 있습니다.",
+    indexConfirmStart: "인덱싱 시작",
+    indexConfirmCancel: "취소",
 
     // ---- AI 백엔드 오류 ----
     errNoApiKey: (backend: string) => `${backend} API 키가 설정되지 않았습니다. 설정에서 API 키를 입력하세요.`,
@@ -397,6 +418,7 @@ export const NOTICE_I18N = {
     // ---- 명령 팔레트 ----
     cmdOpenAssistant: "アシスタントを開く",
     cmdIndexVault: "ボルトをインデックス",
+    cmdStopIndexVault: "ボルトのインデックスを中止",
     cmdCreateWikiNote: "Wikiノートを作成",
     cmdUpdateIndex: "Wikiインデックスを更新",
     cmdSynthesize: "トピックを統合 (synthesize)",
@@ -461,6 +483,7 @@ export const NOTICE_I18N = {
     // ---- 상태바 ----
     statusIndexing: (percent: number) => `インデックス中... ${percent}%`,
     statusIndexDone: "インデックス完了 ✓",
+    statusIndexStopped: "インデックス中止",
 
     // ---- Notice: Second Brain ----
     sbDisabled: "Second Brain機能が無効です。設定で有効にしてから再度お試しください。",
@@ -516,6 +539,13 @@ export const NOTICE_I18N = {
     indexCountRemoved: (n: number) => `${n}件削除`,
     indexCountFailed: (n: number) => `${n}件失敗`,
     indexCountIncomplete: (n: number) => `${n}件埋め込み未完了（次回のインデックスで再試行）`,
+    indexConfirmTitle: "ボルトをインデックスしますか？",
+    indexConfirmBody: (notes: number, requests: number, tokens: number) =>
+      `${formatCount(notes)}件のノートをインデックスします。埋め込みリクエストを最大${formatCount(requests)}回（約${formatCount(tokens)}トークン）送信します。`,
+    indexConfirmHint:
+      "変更されていない部分は保存済みのベクトルを再利用するため、実際のリクエストは通常これより少なくなります。途中で中止して、後で続きから再開できます。",
+    indexConfirmStart: "インデックスを開始",
+    indexConfirmCancel: "キャンセル",
 
     // ---- AI 백엔드 오류 ----
     errNoApiKey: (backend: string) => `${backend} APIキーが設定されていません。設定でAPIキーを入力してください。`,

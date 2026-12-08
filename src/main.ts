@@ -41,6 +41,7 @@ import { VaultChangeTracker } from "./vault-change-tracker";
 import { LegacyDataMigration } from "./legacy-migration";
 import { ChatStorage } from "./chat-storage";
 import { IndexStore } from "./index-store";
+import { confirmIndexVault } from "./modals/index-confirm-modal";
 import { createMetadataSource } from "./obsidian-metadata-source";
 import { connectMcpServers, readMcpConfigText, writeMcpConfig, type McpConnectResult } from "./mcp-config-store";
 
@@ -634,7 +635,10 @@ export default class GeminiAssistantPlugin extends Plugin {
   /** 볼트를 색인하고 저장한다. 명령과 채팅 뷰 버튼이 함께 쓴다. */
   runVaultIndex(onProgress?: (current: number, total: number) => void): Promise<IndexResult> {
     if (!this.indexStore) return Promise.reject(new Error("색인기가 아직 준비되지 않았습니다"));
-    return this.indexStore.indexVault(onProgress);
+    // 노트가 많으면 시작 전에 작업량을 보여 주고 묻는다(IndexStore.indexVault).
+    return this.indexStore.indexVault(onProgress, {
+      confirm: (estimate) => confirmIndexVault(this.app, this.settings.language, estimate),
+    });
   }
 
   // 대화 기록·세션 (채팅 뷰와 설정 탭이 부른다)

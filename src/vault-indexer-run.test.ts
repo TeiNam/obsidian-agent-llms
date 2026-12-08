@@ -1,6 +1,7 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
 import { VaultIndexer } from "./vault-indexer";
 import { TFile } from "obsidian";
+import { CHARS_PER_TOKEN } from "./token-trimmer";
 
 const notices = vi.hoisted(() => [] as string[]);
 vi.mock("obsidian", async (importOriginal) => ({
@@ -128,5 +129,27 @@ describe("볼트 색인 완료 알림", () => {
     await indexer.indexVault();
 
     expect(notices.at(-1)).toBe('Indexing stopped (1 processed). Run "Index vault" again to continue where it stopped.');
+  });
+});
+
+describe("볼트 색인 작업량 어림", () => {
+  it("노트를 읽어 색인과 같은 규칙으로 조각을 나눠 임베딩 요청 수와 토큰을 센다", async () => {
+    const files = [makeTFile("long.md"), makeTFile("short.md"), makeTFile("empty.md"), makeTFile("broken.md")];
+    const contents = new Map([["long.md", "가".repeat(5000)], ["short.md", "짧은 노트"], ["empty.md", "   "]]);
+    const app = makeApp(files, contents);
+    // 읽지 못하는 노트 하나 때문에 볼트 색인이 막히면 안 된다. 어림에서만 빠진다.
+    const read = app.vault.cachedRead.bind(app.vault);
+    app.vault.cachedRead = async (file: TFile) => {
+      if (file.path === "broken.md") throw new Error("EIO");
+      return read(file);
+    };
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const indexer = new VaultIndexer(app, makeClient());
+
+    const estimate = await indexer.estimateIndexWork(files);
+
+    // 기본 조각 2000자·겹침 200자: 5000자는 [0,2000)·[1800,3800)·[3600,5000) 세 조각이다. 빈 노트는 보내지 않는다.
+    expect(estimate).toEqual({ notes: 4, requests: 4, tokens: Math.ceil((2000 + 2000 + 1400 + 5) / CHARS_PER_TOKEN) });
+    vi.mocked(console.error).mockRestore();
   });
 });
