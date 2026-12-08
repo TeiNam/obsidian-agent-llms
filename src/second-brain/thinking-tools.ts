@@ -10,7 +10,7 @@
 //  - 경계 보정: selectRecentNotes는 일수(N)를 1 이상 정수로 보정한다 (Req 9.4, 9.5)
 //
 // run* 실행 래퍼(runChallenge/runConnect/runEmerge)는 위 순수 함수 + 검색/LLM I/O를
-// 묶는 얇은 계층이다(Task 8.3). 도구 정의/핸들러는 obsidian-tools.ts에 등록한다.
+// 묶는 얇은 계층이다(Task 8.3). 도구 정의는 tool-definitions.ts, 핸들러는 tool-handlers.ts에 둔다.
 // 모든 단발 LLM 호출은 IAiClient.converseLight(prompt, SECOND_BRAIN_SYSTEM_PROMPT, maxTokens)만
 // 사용하며(백엔드 무관), 기본적으로 노트를 생성·수정하지 않는다(읽기 전용, Req 9.2).
 

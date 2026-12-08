@@ -1,7 +1,7 @@
 import { Component, ItemView, WorkspaceLeaf, MarkdownView, TFile, Notice } from "obsidian";
 import type GeminiAssistantPlugin from "./main";
 import type { ChatMessage, ConverseMessage, ContentBlockToolUse, ChatSession, ToolCallRecord } from "./types";
-import { TOOLS } from "./obsidian-tools";
+import { TOOLS } from "./tool-definitions";
 import { BRANDING } from "./branding";
 import { runAgentLoop, type AgentLoopEnd } from "./agent-loop";
 import { createStreamRenderer } from "./chat-stream-renderer";

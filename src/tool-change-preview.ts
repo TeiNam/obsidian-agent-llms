@@ -7,7 +7,8 @@
 import { normalizePath, TFile } from "obsidian";
 import type { App } from "obsidian";
 import type { ViewLang } from "./chat-view-i18n";
-import { invalidStringArgs, type ToolExecutor } from "./obsidian-tools";
+import type { ToolExecutor } from "./obsidian-tools";
+import { invalidStringArgs } from "./tool-definitions";
 import { planNoteEdit } from "./note-edit";
 import { diffLines } from "./text-diff";
 

@@ -2,7 +2,8 @@ import { describe, it, expect, vi } from "vitest";
 import { ToolConfirmModal } from "./modals/tool-confirm-modal";
 import { VIEW_I18N } from "./chat-view-i18n";
 import { DESTRUCTIVE_TOOLS, needsToolConfirmation } from "./tool-confirm-utils";
-import { ToolExecutor, TOOLS } from "./obsidian-tools";
+import { ToolExecutor } from "./obsidian-tools";
+import { TOOLS } from "./tool-definitions";
 import type { ToolChangePreview } from "./tool-change-preview";
 
 /**
