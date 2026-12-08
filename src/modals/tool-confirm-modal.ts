@@ -77,8 +77,8 @@ export class ToolConfirmModal extends Modal {
     const denyBtn = btnRow.createEl("button", {
       text: this.t.toolConfirmDeny,
     });
+    // 거부에는 "묻지 않기"를 적용하지 않는다. 적용하면 거부했는데도 다음 도구가 묻지 않고 실행된다.
     denyBtn.addEventListener("click", () => {
-      this.handleDontAsk(checkbox.checked);
       this.resolved = true;
       this.resolvePromise(false);
       this.close();
@@ -97,7 +97,7 @@ export class ToolConfirmModal extends Modal {
     });
   }
 
-  // "다음부터 묻지 않기" 체크 시 설정 저장
+  // "다음부터 묻지 않고 실행" 체크 후 실행하면 확인을 끄고 저장한다
   private handleDontAsk(checked: boolean): void {
     if (checked) {
       this.plugin.settings.confirmToolExecution = false;

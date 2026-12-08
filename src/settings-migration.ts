@@ -1,6 +1,8 @@
 // 저장된 설정(data.json)을 현재 버전에 맞추는 순수 함수 모음.
 // DEFAULT_SETTINGS 와 병합하기 전의 원본에 적용한다.
 
+import { SETTINGS_VERSION } from "./types";
+
 /**
  * 기능과 함께 없앤 설정 키.
  * 0.9.0: To-Do·아카이브·플래너 기능을 뺐고, 읽는 곳이 없던 webClipModel 을 지웠다.
@@ -25,4 +27,26 @@ export function dropRemovedSettings(loaded: Record<string, unknown>): Record<str
   return Object.fromEntries(
     Object.entries(loaded).filter(([key]) => !REMOVED_SETTING_KEYS.includes(key))
   );
+}
+
+export interface ToolConfirmationMigration {
+  settings: Record<string, unknown>;
+  /** 꺼져 있던 확인을 이번에 켰다. 사용자에게 알린다. */
+  hasEnabledToolConfirmation: boolean;
+}
+
+/**
+ * 버전 표시가 없는(0.9.0 이전) 설정이면 도구 실행 확인을 켠다.
+ *
+ * 예전 기본값 false 가 data.json 에 그대로 저장돼 있어, 사용자가 끈 것과 구별할 수 없다.
+ * 그래서 한 번만 켜고 버전을 남긴다. 그 뒤에 사용자가 다시 끄면 그대로 둔다.
+ */
+export function enableToolConfirmationOnce(loaded: Record<string, unknown>): ToolConfirmationMigration {
+  if (typeof loaded.settingsVersion === "number" && loaded.settingsVersion >= SETTINGS_VERSION) {
+    return { settings: loaded, hasEnabledToolConfirmation: false };
+  }
+  return {
+    settings: { ...loaded, confirmToolExecution: true, settingsVersion: SETTINGS_VERSION },
+    hasEnabledToolConfirmation: loaded.confirmToolExecution === false,
+  };
 }

@@ -57,7 +57,7 @@ An AI assistant sidebar plugin for Obsidian with multi-provider backend support 
 - **Response Regeneration** — Regenerate the last AI response
 - **Conversation Search** — Search through saved chat sessions
 - **MCP JSON Editor** — Real-time validation, auto-formatting, bracket matching, and templates
-- **Note Change and MCP Tool Confirmation** — Optional approval before file-changing tools and every MCP tool call
+- **Note Change and MCP Tool Confirmation** — Approval before file-changing tools and every MCP tool call (on by default)
 - **Context Window Management** — Automatic token trimming
 
 ## Installation
@@ -213,7 +213,7 @@ Both `uvx` (Python) and `docker` are supported.
 
 Declare API keys, proxies, `DOCKER_HOST`, and other server-specific values in that server's `env`; the full parent environment is no longer inherited. These values are stored in the vault's `.obsidian/plugins/agent-llms/mcp.json`, so manage that file's sync scope when it contains secrets. This is separate from local encrypted storage of AI backend keys.
 
-Enable **Confirm note changes and MCP tools** to review the tool name and input before every MCP call (off by default). **Stop all** also cancels servers that are still initializing.
+**Confirm note changes and MCP tools** shows the tool name and input before every MCP call (on by default). Text the assistant reads, such as a clipped web page, can hide instructions, so keep it on unless you trust every source. Checking **Execute without asking from now on** turns it off only when you approve, not when you deny. **Stop all** also cancels servers that are still initializing.
 
 ## Network Usage
 

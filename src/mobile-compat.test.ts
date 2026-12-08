@@ -30,7 +30,8 @@ function element(): any {
  * @param native PC에서 require가 돌려줄 모듈 대역 (electron, fs 등). 없는 모듈은 실제 Node 모듈을 쓴다.
  */
 function runtime(mobile = true, initial: Record<string, unknown> = {}, native: Record<string, unknown> = {}) {
-  let data = { aiBackend: "gemini", confirmToolExecution: false, ...initial };
+  // 확인 모달 없이 도구 루프를 돌리려고 확인을 끈 채, 1회 마이그레이션을 마친 설정으로 시작한다.
+  let data = { aiBackend: "gemini", confirmToolExecution: false, settingsVersion: 1, ...initial };
   const nativeLoads: string[] = [];
   // Obsidian SecretStorage: 볼트별 키체인. 값이 바뀌면 "changed"를 알린다.
   const secrets = new Map<string, string>();
@@ -280,6 +281,15 @@ describe("모바일 배포 번들", () => {
       expect(data().geminiApiKey).toBe("plain-old");
       vi.restoreAllMocks();
     });
+  });
+
+  it("예전 버전이 저장한 '확인 끔'은 한 번 켜서 data.json 에 남긴다", async () => {
+    // 예전 기본값 false 가 저장돼 있어, 숨은 지시가 든 글 하나로 노트가 묻지 않고 지워질 수 있었다.
+    const { plugin, data } = runtime(true, { settingsVersion: undefined });
+    await plugin.onload();
+
+    expect(plugin.settings.confirmToolExecution).toBe(true);
+    expect(data()).toMatchObject({ confirmToolExecution: true, settingsVersion: 1 });
   });
 
   it("MCP 없이 실제 채팅 도구 루프에서 노트를 읽고 수정한다", async () => {

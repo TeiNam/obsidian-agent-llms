@@ -40,7 +40,7 @@ import {
 } from "./safe-storage";
 import { importLegacySecrets, resolveSecrets } from "./secrets";
 import { createAiClient } from "./ai-client-factory";
-import { dropRemovedSettings } from "./settings-migration";
+import { dropRemovedSettings, enableToolConfirmationOnce } from "./settings-migration";
 import { planMigrations, isPluginFolderTask } from "./migration";
 import {
   activeChatModelId,
@@ -174,8 +174,8 @@ const INDEX_FILE = BRANDING.files.index;
 const INDEX_BACKUP_FILE = BRANDING.files.indexBackup;
 /** 볼트 색인 중 이만큼 처리할 때마다 중간 저장한다. 끊겨도 그때까지 낸 임베딩 비용이 남는다. */
 const INDEX_CHECKPOINT_FILES = 100;
-/** 색인을 읽지 못했다는 알림은 저장이 멈췄다는 뜻이라 오래 띄운다. */
-const INDEX_LOAD_FAILED_NOTICE_MS = 15000;
+/** 사용자가 꼭 읽어야 하는 알림(저장 중단, 안전 설정 변경)의 표시 시간. */
+const IMPORTANT_NOTICE_MS = 15000;
 const CHAT_HISTORY_FILE = BRANDING.files.chatHistory;
 const CHAT_SESSIONS_FILE = BRANDING.files.sessions;
 const CHAT_SESSIONS_BACKUP_FILE = BRANDING.files.sessionsBackup;
@@ -1899,7 +1899,10 @@ export default class GeminiAssistantPlugin extends Plugin {
     // 저장된 원본 데이터를 먼저 로드한다 (DEFAULT_SETTINGS 병합 전)
     const loaded = (await this.loadData()) as Record<string, unknown> | null;
     // 없앤 기능의 설정 키는 병합 전에 버린다(data.json 에 계속 남지 않게).
-    const raw = Object.assign({}, DEFAULT_SETTINGS, dropRemovedSettings(loaded ?? {}));
+    // 예전 기본값으로 저장된 "도구 실행 확인 끔"도 병합 전에 한 번 켠다 — 병합 뒤에는
+    // 기본값의 settingsVersion 이 섞여 예전 설정인지 알 수 없다.
+    const toolConfirmation = enableToolConfirmationOnce(dropRemovedSettings(loaded ?? {}));
+    const raw = Object.assign({}, DEFAULT_SETTINGS, toolConfirmation.settings);
 
     // 마이그레이션: 시스템 프롬프트는 이제 내장 기본 프롬프트(BASE_SYSTEM_PROMPT)를 항상 사용하고,
     // 설정의 systemPrompt는 "추가 지침"으로만 동작한다. 기존 사용자가 과거 기본 프롬프트를
@@ -1913,7 +1916,7 @@ export default class GeminiAssistantPlugin extends Plugin {
 
     // 폐기된 액세스 키가 구 data.json에 평문으로 남아 있으면 다시 저장해 지운다.
     // 플러그인 ID 마이그레이션이 data.json을 그대로 복사하므로 새 경로까지 따라온다.
-    let needsSave = LEGACY_SENSITIVE_FIELDS.some((field) => {
+    let needsSave = toolConfirmation.hasEnabledToolConfirmation || LEGACY_SENSITIVE_FIELDS.some((field) => {
       const value = (raw as Record<string, unknown>)[field];
       return typeof value === "string" && value.length > 0;
     });
@@ -1975,6 +1978,9 @@ export default class GeminiAssistantPlugin extends Plugin {
     }
     this.settings = { ...raw, ...resolveSecrets(raw, this.app.secretStorage) };
     if (needsSave) await this.persistSettings();
+    if (toolConfirmation.hasEnabledToolConfirmation) {
+      new Notice(noticeI18n(raw.language).toolConfirmEnabled, IMPORTANT_NOTICE_MS);
+    }
 
     // 마이그레이션: 임베딩 모델이 빈 문자열이면 기본값으로 복원
     // (이전 버전에서 빈 문자열로 저장된 경우 대응)
@@ -2290,7 +2296,7 @@ export default class GeminiAssistantPlugin extends Plugin {
   // 인덱스 로드/저장
   async loadIndex(): Promise<void> {
     if ((await this.readIndexFile()) === "failed") {
-      new Notice(noticeI18n(this.settings.language).indexLoadFailed, INDEX_LOAD_FAILED_NOTICE_MS);
+      new Notice(noticeI18n(this.settings.language).indexLoadFailed, IMPORTANT_NOTICE_MS);
     }
   }
 

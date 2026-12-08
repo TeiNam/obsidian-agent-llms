@@ -159,6 +159,8 @@ export interface GeminiAssistantSettings {  language: Locale;
   chatFontSize: number;
   // 파괴적 도구 실행 전 확인 모달 표시 여부
   confirmToolExecution: boolean;
+  // 저장된 설정의 버전 (settings-migration.ts SETTINGS_VERSION)
+  settingsVersion: number;
   // MCP 도구 요청 타임아웃 (초)
   mcpTimeout: number;
   // 웹 클리퍼 저장 폴더 경로
@@ -280,6 +282,12 @@ export function filterStaleCredentials(
   return filtered;
 }
 
+/**
+ * 저장된 설정(data.json)의 버전. 값만으로는 구별할 수 없는 1회 마이그레이션을 표시한다.
+ * 1: 0.9.0 — 노트를 바꾸는 도구와 MCP 도구의 실행 확인을 기본으로 켰다.
+ */
+export const SETTINGS_VERSION = 1;
+
 export const DEFAULT_SETTINGS: GeminiAssistantSettings = {
   language: "en",
   geminiApiKey: "",
@@ -299,7 +307,8 @@ export const DEFAULT_SETTINGS: GeminiAssistantSettings = {
   persistChat: true,
   templateFolder: "Templates",
   chatFontSize: 14,
-  confirmToolExecution: false,
+  confirmToolExecution: true,
+  settingsVersion: SETTINGS_VERSION,
   mcpTimeout: 10,
   webClipFolder: "WebClips",
   // AI 백엔드 통합 기본값

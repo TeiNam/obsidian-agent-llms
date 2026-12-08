@@ -1,4 +1,6 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+import { ToolConfirmModal } from "./modals/tool-confirm-modal";
+import { VIEW_I18N } from "./chat-view-i18n";
 import { DESTRUCTIVE_TOOLS, needsToolConfirmation } from "./tool-confirm-utils";
 import { ToolExecutor, TOOLS } from "./obsidian-tools";
 
@@ -154,5 +156,68 @@ describe("needsToolConfirmation - Preservation (Property 2)", () => {
   it("빈 문자열 도구 이름은 확인 불필요", () => {
     expect(needsToolConfirmation("", true)).toBe(false);
     expect(needsToolConfirmation("", false)).toBe(false);
+  });
+});
+
+// --- 확인 모달의 "다음부터 묻지 않고 실행" ---
+
+/** contentEl 대역. 만든 요소와 클릭 핸들러를 기록한다. */
+function fakeElement(tag = "div", options: Record<string, unknown> = {}): any {
+  const children: any[] = [];
+  const listeners: Record<string, () => void> = {};
+  const el: any = { tag, ...options, children, listeners, checked: false };
+  const create = (childTag: string, childOptions: Record<string, unknown> = {}) => {
+    const child = fakeElement(childTag, childOptions);
+    children.push(child);
+    return child;
+  };
+  el.createDiv = (childOptions?: Record<string, unknown>) => create("div", childOptions);
+  el.createEl = (childTag: string, childOptions?: Record<string, unknown>) => create(childTag, childOptions);
+  el.addEventListener = (type: string, listener: () => void) => { listeners[type] = listener; };
+  el.empty = () => { children.length = 0; };
+  el.addClass = vi.fn();
+  el.setText = (text: string) => { el.text = text; };
+  return el;
+}
+
+function allElements(el: any): any[] {
+  return [el, ...el.children.flatMap(allElements)];
+}
+
+function openConfirmModal() {
+  const t = VIEW_I18N.en;
+  const plugin = { settings: { confirmToolExecution: true }, saveSettings: vi.fn(async () => {}) };
+  const answers: boolean[] = [];
+  const modal = new ToolConfirmModal({} as any, "delete_file", { path: "a.md" }, t, plugin as any, (approved) => {
+    answers.push(approved);
+  });
+  (modal as any).contentEl = fakeElement();
+  modal.onOpen();
+  const elements = allElements((modal as any).contentEl);
+  const checkbox = elements.find((el) => el.tag === "input");
+  const button = (text: string) => elements.find((el) => el.tag === "button" && el.text === text);
+  return { t, plugin, answers, checkbox, button };
+}
+
+describe("ToolConfirmModal: 다음부터 묻지 않기", () => {
+  it("체크하고 거부하면 확인 설정을 끄지 않는다", () => {
+    // 예전에는 거부를 눌러도 확인이 꺼져, 다음 도구는 묻지 않고 실행됐다.
+    const { t, plugin, answers, checkbox, button } = openConfirmModal();
+    checkbox.checked = true;
+    button(t.toolConfirmDeny).listeners.click();
+
+    expect(answers).toEqual([false]);
+    expect(plugin.settings.confirmToolExecution).toBe(true);
+    expect(plugin.saveSettings).not.toHaveBeenCalled();
+  });
+
+  it("체크하고 실행하면 확인 설정을 끄고 저장한다", () => {
+    const { t, plugin, answers, checkbox, button } = openConfirmModal();
+    checkbox.checked = true;
+    button(t.toolConfirmApprove).listeners.click();
+
+    expect(answers).toEqual([true]);
+    expect(plugin.settings.confirmToolExecution).toBe(false);
+    expect(plugin.saveSettings).toHaveBeenCalledTimes(1);
   });
 });
