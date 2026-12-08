@@ -98,7 +98,7 @@ Block keys currently in use: `synthesis` (synthesize), `overview` / `modules` / 
 #### Additional safeguards
 
 - Writes outside the Wiki Folder are rejected, including `..` traversal, absolute paths, and drive letters.
-- Enable **Confirm note changes and MCP tools** in settings to confirm tools that create, edit, delete, or move notes, including the generating tools above, and every external MCP tool. This option is off by default.
+- **Confirm note changes and MCP tools** (on by default) asks before tools that create, edit, delete, or move notes, including the generating tools above, and before every external MCP tool.
 - If a result is produced while the index is stale (embedding model changed), a warning is appended telling you to re-index and re-run.
 
 #### Scheduler
