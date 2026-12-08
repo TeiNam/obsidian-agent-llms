@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { buildConverseMessages, hasWebSearchMcp } from "./chat-request";
+import { buildConverseMessages, hasWebSearchMcp, trimMessages } from "./chat-request";
 import { VIEW_I18N } from "./chat-view-i18n";
-import type { ChatMessage } from "./types";
+import { DEFAULT_SETTINGS, type ChatMessage, type ConverseMessage } from "./types";
 
 describe("buildConverseMessages", () => {
   it("첨부 컨텍스트와 이미지는 마지막 질문의 복사본에만 붙이고, 백엔드가 못 받는 형식은 뺀다", () => {
@@ -37,5 +37,25 @@ describe("hasWebSearchMcp", () => {
     expect(hasWebSearchMcp(withTools([{ name: "mcp__web__search", _mcpServer: "Brave-Search" }]))).toBe(true);
     expect(hasWebSearchMcp(withTools([{ name: "read_note" }]))).toBe(false);
     expect(hasWebSearchMcp({ mcpManager: null })).toBe(false);
+  });
+});
+
+describe("trimMessages", () => {
+  // 40K 토큰짜리 메시지 5개(약 200K 토큰). 200K 로 고정하면 1M 모델도 대화가 잘린다.
+  const longConversation = (): ConverseMessage[] =>
+    (["user", "assistant", "user", "assistant", "user"] as const).map((role) => ({
+      role,
+      content: [{ text: "가".repeat(100_000) }],
+    }));
+
+  it("지금 고른 모델의 컨텍스트 한도에 맞춰 자른다", () => {
+    const onGemini = longConversation();
+    const onSmallModel = longConversation();
+
+    trimMessages(onGemini, [], { ...DEFAULT_SETTINGS, aiBackend: "gemini", chatModel: "gemini-2.5-flash" });
+    trimMessages(onSmallModel, [], { ...DEFAULT_SETTINGS, aiBackend: "openai", openaiChatModel: "gpt-4o-mini" });
+
+    expect(onGemini).toHaveLength(5);
+    expect(onSmallModel.length).toBeLessThan(3);
   });
 });

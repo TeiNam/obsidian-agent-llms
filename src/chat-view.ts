@@ -325,7 +325,7 @@ export class ChatView extends ItemView {
       const allTools = [...TOOLS, ...(this.plugin.mcpManager?.getAllTools() ?? [])];
       // ── 대화 히스토리 토큰 트리밍 (REQ-3) ──
       // 컨텍스트 윈도우 초과 방지를 위해 오래된 메시지부터 제거
-      trimMessages(converseMessages, allTools);
+      trimMessages(converseMessages, allTools, this.plugin.settings);
 
       const stream = createStreamRenderer(this.app, this, contentEl, () => this.scrollToBottom());
       try {
@@ -586,7 +586,7 @@ export class ChatView extends ItemView {
     if (!this.contextRingEl || !this.contextLabelEl) return;
 
     // 모델별 컨텍스트 윈도우 크기 (토큰)
-    const contextWindow = getModelContextWindow();
+    const contextWindow = getModelContextWindow(this.plugin.settings);
     const estimatedTokens = estimateContextTokens({
       messages: this.messages,
       attachedFiles: this.attachedFiles,

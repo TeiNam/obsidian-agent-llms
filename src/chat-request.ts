@@ -7,9 +7,9 @@ import { Notice } from "obsidian";
 import type GeminiAssistantPlugin from "./main";
 import type { ChatMessage, ConverseMessage, GeminiAssistantSettings, ToolDefinition } from "./types";
 import type { ViewLang } from "./chat-view-i18n";
-import { trimConversationHistory } from "./token-trimmer";
+import { contextWindowFor, trimConversationHistory } from "./token-trimmer";
 import { TEXT_ATTACHMENT_MAX_CHARS } from "./file-extension-utils";
-import { supportsAttachmentFormat } from "./provider-utils";
+import { activeChatModelId, supportsAttachmentFormat } from "./provider-utils";
 
 export interface ContextPrefixInput {
   webSearchEnabled: boolean;
@@ -28,13 +28,9 @@ export interface ConverseMessagesInput {
   t: ViewLang;
 }
 
-/**
- * 현재 선택된 모델의 컨텍스트 윈도우 크기를 반환합니다.
- * 향후 모델별 동적 설정 확장 가능. 기본값 200K.
- */
-export function getModelContextWindow(): number {
-  // 현재는 기본값 200K 반환. 모델별 매핑이 필요하면 여기서 확장
-  return 200_000;
+/** 지금 고른 채팅 모델의 컨텍스트 한도(토큰). 대화 자르기와 사용량 링이 같은 값을 쓴다. */
+export function getModelContextWindow(settings: GeminiAssistantSettings): number {
+  return contextWindowFor(activeChatModelId(settings));
 }
 
 /**
@@ -43,11 +39,10 @@ export function getModelContextWindow(): number {
  */
 export function trimMessages(
   messages: ConverseMessage[],
-  tools: ToolDefinition[]
+  tools: ToolDefinition[],
+  settings: GeminiAssistantSettings,
 ): void {
-  // 모델별 컨텍스트 윈도우 크기 전달 (updateContextRing과 동일한 값 사용)
-  const contextWindow = getModelContextWindow();
-  trimConversationHistory(messages, tools, contextWindow);
+  trimConversationHistory(messages, tools, getModelContextWindow(settings));
 }
 
 // 메시지에 첨부 파일 컨텍스트 주입
