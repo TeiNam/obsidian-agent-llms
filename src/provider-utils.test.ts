@@ -6,15 +6,6 @@ import {
 	resolveBaseUrl,
 	isValidBaseUrl,
 	truncateForEmbedding,
-	mapStopReason,
-	filterEmbeddingModels,
-	toOpenAITools,
-	toOllamaTools,
-	openAIToolCallsToBlocks,
-	ollamaToolCallsToBlocks,
-	generateToolUseId,
-	toOpenAIMessages,
-	toOllamaMessages,
 	supportsEffort,
 	supportsAttachmentKind,
 	supportsAttachmentFormat,
@@ -38,6 +29,17 @@ import {
 	MAX_MAX_TOKENS,
 	embeddingSignature,
 } from "./provider-utils";
+import {
+	mapStopReason,
+	filterEmbeddingModels,
+	toOpenAITools,
+	toOllamaTools,
+	openAIToolCallsToBlocks,
+	ollamaToolCallsToBlocks,
+	generateToolUseId,
+	toOpenAIMessages,
+	toOllamaMessages,
+} from "./openai-compatible-format";
 import { DEFAULT_SETTINGS } from "./types";
 import type {
 	ModelInfo,

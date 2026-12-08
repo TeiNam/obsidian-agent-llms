@@ -6,7 +6,7 @@
  * - 비스트리밍 호출(converseLight/getEmbedding/listModels)은 Obsidian requestUrl을 사용한다.
  * - 타임아웃은 fetch의 경우 AbortController+setTimeout(연결 10초) + 사용자 signal 결합,
  *   requestUrl의 경우 네이티브 abort가 없으므로 Promise.race 기반 타임아웃으로 구현한다.
- * - 공급자별 순수 매핑/정규화 로직은 provider-utils.ts에 위임한다.
+ * - 공급자별 순수 매핑/정규화 로직은 openai-compatible-format.ts·provider-utils.ts에 위임한다.
  *
  * Ollama는 API 키가 없으며(로컬/셀프호스트), 엔드포인트는 base URL에 "/api"를 부착한다(Req 2.8.2).
  */
@@ -24,11 +24,13 @@ import type {
 import {
 	resolveBaseUrl,
 	truncateForEmbedding,
+} from "./provider-utils";
+import {
 	mapStopReason,
 	toOllamaTools,
 	ollamaToolCallsToBlocks,
 	toOllamaMessages,
-} from "./provider-utils";
+} from "./openai-compatible-format";
 import { buildSystemPrompt } from "./system-prompt";
 import { noticeI18n, type NoticeLabels } from "./notice-i18n";
 

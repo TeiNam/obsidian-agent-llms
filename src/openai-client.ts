@@ -12,14 +12,16 @@ import type {
 import {
   resolveBaseUrl,
   truncateForEmbedding,
+  buildEffortParams,
+  supportsEffort,
+} from "./provider-utils";
+import {
   mapStopReason,
   filterEmbeddingModels,
   toOpenAITools,
   openAIToolCallsToBlocks,
   toOpenAIMessages,
-  buildEffortParams,
-  supportsEffort,
-} from "./provider-utils";
+} from "./openai-compatible-format";
 import { isAbortError } from "./abort-utils";
 import { buildSystemPrompt } from "./system-prompt";
 import { noticeI18n } from "./notice-i18n";
@@ -50,7 +52,7 @@ interface ToolCallAccumulator {
  * IAiClient의 5개 메서드를 기존 Gemini/Bedrock 클라이언트와 동일 시그니처로 구현한다(Req 14.5).
  * - 스트리밍 converse는 SSE 수신을 위해 fetch를 사용한다.
  * - 비스트리밍 호출(converseLight/getEmbedding/listModels)은 Obsidian requestUrl을 사용한다.
- * 공급자별 매핑/정규화는 provider-utils의 순수 함수에 위임한다.
+ * 공급자별 매핑/정규화는 openai-compatible-format·provider-utils의 순수 함수에 위임한다.
  */
 
 /**
