@@ -321,15 +321,15 @@ describe("AiChangeLedger 기록 크기 — 되돌릴 때 필요한 내용만 남
       if (target) Object.assign(target.stat, { size: AI_CHANGE_SNAPSHOT_MAX_BYTES + 1 });
       return target;
     };
-    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     const ledger = new AiChangeLedger(fs.app, ".ledger.json");
 
     const result = await ledger.run("delete_file", ["big.bin"], async () => "done");
 
     expect(result).toBe("done");
     expect(ledger.list()).toHaveLength(0);
-    expect(warned).toHaveBeenCalled();
-    warned.mockRestore();
+    expect(logged).toHaveBeenCalled();
+    logged.mockRestore();
   });
 
   it("예전 형식(전후 내용을 모두 담은) 기록도 읽어서 되돌린다", async () => {

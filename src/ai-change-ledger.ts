@@ -323,7 +323,7 @@ export class AiChangeLedger {
     if (roots.length === 0) return action();
     const size = roots.reduce((sum, path) => sum + sizeOf(this.app.vault.getAbstractFileByPath(path)), 0);
     if (size > AI_CHANGE_SNAPSHOT_MAX_BYTES) {
-      console.warn(`AI 변경 원장: "${label}" 의 대상 파일이 커서 되돌리기 기록 없이 실행합니다.`);
+      console.error(`AI 변경 원장: "${label}" 의 대상 파일이 커서 되돌리기 기록 없이 실행합니다.`);
       return action();
     }
 
