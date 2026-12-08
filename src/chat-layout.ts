@@ -7,6 +7,7 @@ import { Platform, setIcon } from "obsidian";
 import type { Component } from "obsidian";
 import type { ViewLang } from "./chat-view-i18n";
 import { BRANDING } from "./branding";
+import { WEB_SEARCH_ICON_ID } from "./web-search-icon";
 import { createContextRing, type ContextRing } from "./context-ring";
 
 /** 입력창 자동 확장 상한(px). 이보다 길어지면 내부 스크롤로 넘긴다. */
@@ -147,7 +148,7 @@ export function createInputArea(
 
   // 웹 서치 토글 버튼
   const webSearchBtn = toolbarLeft.createDiv({ cls: "ba-toolbar-btn ba-web-search-btn", attr: { "aria-label": t.webSearch } });
-  setIcon(webSearchBtn, "globe");
+  setIcon(webSearchBtn, WEB_SEARCH_ICON_ID);
   events.registerDomEvent(webSearchBtn, "click", () => handlers.onToggleWebSearch());
 
   // 툴바 오른쪽 (링 + 전송/중지)

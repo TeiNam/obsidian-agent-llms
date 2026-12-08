@@ -29,6 +29,7 @@ import {
   isUpgradeFromLegacySettings,
   replaceRetiredEmbeddingModel,
 } from "./settings-migration";
+import { WEB_SEARCH_ICON_ID, WEB_SEARCH_ICON_SVG } from "./web-search-icon";
 import { UpdateNoticeModal } from "./modals/update-notice-modal";
 import {
   activeChatModelId,
@@ -618,6 +619,7 @@ export default class GeminiAssistantPlugin extends Plugin {
       const { icon } = getBranding(backend);
       if (icon.svg) addIcon(icon.id, icon.svg);
     }
+    addIcon(WEB_SEARCH_ICON_ID, WEB_SEARCH_ICON_SVG);
   }
 
   /** 백엔드 전환 후 리본 아이콘, 뷰 탭/헤더 등 UI 브랜딩을 갱신한다 */
