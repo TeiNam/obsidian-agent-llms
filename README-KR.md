@@ -109,7 +109,7 @@ Obsidian 1.13 이상의 설정 검색에서 현재 백엔드에 표시되는 설
 
 ### 2. 자격증명 구성
 
-**Bedrock:** AWS Region을 설정하고 인증을 구성합니다. PC는 **Roles Anywhere 프로필 → SSO 프로필 → Bedrock API 키** 순서로 시도하며(`~/.aws/config` 프로필 이름 입력), 모바일은 **Bedrock API 키**(AWS 콘솔 → Bedrock → API keys)만 씁니다. 프로필이 동작하면 API 키는 고르지 않아도 됩니다. 플러그인은 API 키를 자동 갱신하지 않으므로 만료되면 비밀의 값을 교체해야 합니다.
+**Bedrock:** AWS Region을 설정하고 인증을 구성합니다. PC는 **인증 방식**에서 **SSO / Roles Anywhere (PC)**(`~/.aws/config` 프로필 이름 입력, Roles Anywhere를 먼저 시도하고 다음에 SSO) 또는 **API 키**(AWS 콘솔 → Bedrock → API keys) 탭을 고릅니다. 고른 방식으로만 인증하고, 실패해도 다른 방식으로 넘어가지 않습니다. 모바일은 **Bedrock API 키**만 씁니다. 플러그인은 API 키를 자동 갱신하지 않으므로 만료되면 비밀의 값을 교체해야 합니다.
 
 키 발급, 모델 접근 확인, 여러 기기에서 사용하기: [Bedrock 설정 가이드](docs/bedrock-setup-kr.md)
 

@@ -2,16 +2,16 @@
 
 This guide describes **1.0.0**. See the [README](../README.md) for installation and basic usage.
 
-On PC, the Agent LLMs Bedrock backend authenticates in the order below. Mobile uses only the Bedrock API key.
+On PC, choose one of two tabs in the **Authentication** row of the Bedrock settings. Mobile shows no tabs and uses only the Bedrock API key.
 
-| Order | Method | Setting | Platform |
+| Tab | Method | Settings | Platform |
 |---|---|---|---|
-| 1 | IAM Roles Anywhere | **Roles Anywhere profile** — name of a `~/.aws/config` profile that runs `aws_signing_helper` via `credential_process` | PC |
-| 2 | IAM Identity Center (SSO) | **SSO profile** — name of an SSO profile in `~/.aws/config`. Run `aws sso login --profile <name>` first | PC |
-| 3 | Bedrock API key (bearer token) | **Bedrock API key** | PC and mobile |
+| **SSO / Roles Anywhere (PC)** | IAM Roles Anywhere, then IAM Identity Center (SSO) | **Roles Anywhere profile** — name of a `~/.aws/config` profile that runs `aws_signing_helper` via `credential_process`<br>**SSO profile** — name of an SSO profile in `~/.aws/config`. Run `aws sso login --profile <name>` first | PC |
+| **API key** | Bedrock API key (bearer token) | **Bedrock API key** | PC and mobile |
 
-- Each request tries the methods in order. If profile authentication fails (certificate or helper error, expired SSO session, and so on), the next method is used, and a notice is shown once when switching to the API key. When an earlier method works again, the plugin switches back automatically.
-- If a profile works, you can leave the API key unselected.
+- Only the selected tab's fields are shown. The plugin authenticates only with the selected method. If it fails, the plugin does not switch to the other tab, so requests never go out under an account you did not pick.
+- In the profile tab, the Roles Anywhere profile is tried first. The SSO profile is tried when the Roles Anywhere profile is empty or fails.
+- If you never chose a tab, the plugin starts on the profile tab when a profile is already entered, and on the API key tab otherwise.
 - Request errors such as access denied or throttling are not retried with another method.
 - Only the profiles entered in settings are used. The plugin never falls back to the SDK default credential chain (`[default]` profile, environment variables, IAM roles).
 
@@ -81,9 +81,9 @@ Keys are shown only once, immediately after issuance. Copy it then.
 
 1. Open Settings → **Agent LLMs**
 2. Set **AI Backend** to `Bedrock`
-3. To use profiles on PC, enter `~/.aws/config` profile names in **Roles Anywhere profile** and/or **SSO profile**. One is enough
-4. For mobile or as a fallback, select or create a secret that holds the issued key in **Bedrock API Key**
-5. Enter your target **AWS Region** (e.g., `ap-northeast-2`). Short-term keys work only in the region where they were generated
+3. On PC, choose a tab in **Authentication**. Mobile has no tabs; only the API key works there
+4. In the **SSO / Roles Anywhere (PC)** tab, enter `~/.aws/config` profile names in **Roles Anywhere profile** and/or **SSO profile**. One is enough. In the **API key** tab, select or create a secret that holds the issued key in **Bedrock API Key**
+5. Enter your target **AWS Region** (e.g., `ap-northeast-2`). Short-term keys work only in the region where they were generated. To use GPT Sol models, choose `us-east-1`
 6. Choose from the **Bedrock Chat Model** and **Bedrock Embedding Model** dropdowns
 
 If the model dropdowns are empty, see Troubleshooting below. Obsidian 1.13+ settings search can also find the settings shown for the current backend.
@@ -125,15 +125,19 @@ If your sync tool is configured to exclude dotfiles, the index will not move. In
 
 ### `Bedrock AWS profile authentication failed: [profile] …`
 
-On PC, every configured profile failed to provide credentials and no API key is set. Check the per-profile cause in brackets.
+The **SSO / Roles Anywhere (PC)** tab is selected and every configured profile failed to provide credentials. Check the per-profile cause in brackets.
 
 - `Could not resolve credentials using profile` — no profile with that name exists in `~/.aws/config`
 - Roles Anywhere — check the `aws_signing_helper` path in `credential_process`, the certificate and private key paths, and the ARNs. `aws sts get-caller-identity --profile <name>` must succeed in a terminal
 - SSO — if the session expired, run `aws sso login --profile <name>` again
 
+### `Bedrock AWS profile is empty. …`
+
+The **SSO / Roles Anywhere (PC)** tab is selected but both profile fields are empty. Enter a Roles Anywhere or SSO profile, or switch to the **API key** tab.
+
 ### `Bedrock API 키가 설정되지 않았습니다` (Bedrock API key is not configured)
 
-On PC, configure a profile or select a secret that holds the key in settings. The plugin **intentionally fails** when all credentials are empty — falling back to the AWS SDK's default credential chain could silently pick up the `[default]` profile in `~/.aws/credentials`, environment variables, or IAM roles, sending your notes and charges to an account you did not choose.
+The **API key** tab is selected (or you are on mobile) but no secret is selected. Select a secret that holds the key, or on PC switch to the profile tab. The plugin **intentionally fails** when the selected method has no credentials — falling back to the AWS SDK's default credential chain could silently pick up the `[default]` profile in `~/.aws/credentials`, environment variables, or IAM roles, sending your notes and charges to an account you did not choose.
 
 If this appears even though a secret is selected, check that a secret with that name exists in the keychain of this device and vault. Only the secret's name is synced; its value is separate for each device and vault.
 

@@ -109,7 +109,7 @@ Obsidian 1.13以降の設定検索で現在のバックエンドに表示され�
 
 ### 2. 認証情報を設定
 
-**Bedrock:** AWSリージョンを設定し、認証を構成します。PCは**Roles Anywhereプロファイル → SSOプロファイル → Bedrock APIキー**の順に試し(`~/.aws/config`のプロファイル名を入力)、モバイルは**Bedrock APIキー**(AWSコンソール → Bedrock → API keys)のみを使います。プロファイルが動作すればAPIキーは選択しなくて構いません。プラグインはAPIキーを自動更新しないため、期限切れ後はシークレットの値を交換してください。
+**Bedrock:** AWSリージョンを設定し、認証を構成します。PCは**認証方式**で**SSO / Roles Anywhere (PC)**(`~/.aws/config`のプロファイル名を入力。Roles Anywhereを先に、次にSSOを試します)か**APIキー**(AWSコンソール → Bedrock → API keys)のタブを選びます。選んだ方式だけで認証し、失敗しても別の方式に切り替えません。モバイルは**Bedrock APIキー**のみを使います。プラグインはAPIキーを自動更新しないため、期限切れ後はシークレットの値を交換してください。
 
 キーの発行、モデルアクセスの確認、複数端末での利用: [Bedrock セットアップガイド](docs/bedrock-setup-ja.md)
 

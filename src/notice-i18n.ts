@@ -50,6 +50,7 @@ export const NOTICE_I18N = {
           confirm: "Tools that change notes, and MCP tools, ask before they run. You can turn this off in settings.",
           undo: "Undoing AI changes keeps links and open tabs intact.",
           index: "The index file is stored compressed, with a backup.",
+          bedrockAuth: "Bedrock authentication is chosen with tabs (SSO / Roles Anywhere or API key) and uses only the chosen method. It no longer switches to the API key when a profile fails.",
         },
       },
       fixed: {
@@ -203,7 +204,7 @@ export const NOTICE_I18N = {
     // 채팅 뷰가 `error(e)`로 감싸 화면에 그대로 띄우므로 사용자에게 보이는 문구다.
     errNoApiKey: (backend: string) => `${backend} API key is not configured. Enter it in settings.`,
     errBedrockProfileAuth: (details: string) => `Bedrock AWS profile authentication failed: ${details}`,
-    bedrockAuthFallback: "⚠️ Bedrock AWS profile authentication failed → using the Bedrock API key",
+    errBedrockNoProfile: "Bedrock AWS profile is empty. Enter a Roles Anywhere or SSO profile, or switch to the API key tab.",
     whatEmbedding: "embedding request",
     whatModelList: "model list lookup",
     whatRequest: "request",
@@ -296,6 +297,7 @@ export const NOTICE_I18N = {
           confirm: "노트를 바꾸는 도구와 MCP 도구는 실행 전에 묻습니다. 설정에서 끌 수 있습니다.",
           undo: "AI 변경 되돌리기가 링크와 열린 탭을 지킵니다.",
           index: "색인 파일을 압축해 저장하고 백업을 둡니다.",
+          bedrockAuth: "Bedrock 인증은 탭(SSO / Roles Anywhere 또는 API 키)으로 고르고, 고른 방식으로만 인증합니다. 프로필이 실패해도 더는 API 키로 넘어가지 않습니다.",
         },
       },
       fixed: {
@@ -448,7 +450,7 @@ export const NOTICE_I18N = {
     // ---- AI 백엔드 오류 ----
     errNoApiKey: (backend: string) => `${backend} API 키가 설정되지 않았습니다. 설정에서 API 키를 입력하세요.`,
     errBedrockProfileAuth: (details: string) => `Bedrock AWS 프로필 인증 실패: ${details}`,
-    bedrockAuthFallback: "⚠️ Bedrock AWS 프로필 인증 실패 → Bedrock API 키로 전환합니다",
+    errBedrockNoProfile: "Bedrock AWS 프로필이 비어 있습니다. Roles Anywhere 또는 SSO 프로필을 입력하거나 API 키 탭으로 바꾸세요.",
     whatEmbedding: "임베딩 요청",
     whatModelList: "모델 목록 조회",
     whatRequest: "요청",
@@ -539,6 +541,7 @@ export const NOTICE_I18N = {
           confirm: "ノートを変更するツールとMCPツールは、実行前に確認します。設定でオフにできます。",
           undo: "AIの変更を元に戻すとき、リンクと開いているタブを保ちます。",
           index: "インデックスファイルを圧縮して保存し、バックアップを残します。",
+          bedrockAuth: "Bedrock認証はタブ(SSO / Roles AnywhereまたはAPIキー)で選び、選んだ方式だけで認証します。プロファイルが失敗してもAPIキーに切り替えません。",
         },
       },
       fixed: {
@@ -691,7 +694,7 @@ export const NOTICE_I18N = {
     // ---- AI 백엔드 오류 ----
     errNoApiKey: (backend: string) => `${backend} APIキーが設定されていません。設定でAPIキーを入力してください。`,
     errBedrockProfileAuth: (details: string) => `Bedrock AWSプロファイル認証に失敗しました: ${details}`,
-    bedrockAuthFallback: "⚠️ Bedrock AWSプロファイル認証に失敗 → Bedrock APIキーに切り替えます",
+    errBedrockNoProfile: "Bedrock AWSプロファイルが空です。Roles AnywhereまたはSSOプロファイルを入力するか、APIキータブに切り替えてください。",
     whatEmbedding: "埋め込みリクエスト",
     whatModelList: "モデル一覧の取得",
     whatRequest: "リクエスト",

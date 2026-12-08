@@ -129,6 +129,9 @@ export type EffortLevel = "minimal" | "low" | "medium" | "high" | "xhigh" | "max
 /** UI 표시 언어. 모든 i18n 딕셔너리(I18N, VIEW_I18N, NOTICE_I18N)가 이 키를 갖는다. */
 export type Locale = "en" | "ko" | "ja";
 
+/** Bedrock 인증 방식: AWS 프로필(SSO·Roles Anywhere, PC 전용) 또는 API 키(베어러 토큰). */
+export type BedrockAuthMode = "profile" | "apiKey";
+
 
 // 플러그인 설정 타입
 export interface GeminiAssistantSettings {  language: Locale;
@@ -173,6 +176,11 @@ export interface GeminiAssistantSettings {  language: Locale;
   bedrockApiKey: string;
   /** Bedrock API 키를 담은 비밀의 이름 */
   bedrockApiKeySecret: string;
+  /**
+   * 설정 탭에서 고른 Bedrock 인증 방식(PC). 고른 방식으로만 인증하고 다른 방식으로 넘어가지 않는다.
+   * 1.0.0 이전 설정에는 없다 — resolveBedrockAuthMode 가 프로필 유무로 정한다.
+   */
+  bedrockAuthMode?: BedrockAuthMode;
   /** Roles Anywhere용 `~/.aws/config` 프로필 이름 (PC 전용, 1순위) */
   bedrockRolesAnywhereProfile: string;
   /** SSO용 `~/.aws/config` 프로필 이름 (PC 전용, 2순위) */

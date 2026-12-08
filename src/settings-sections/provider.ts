@@ -1,14 +1,15 @@
 // 설정 탭 섹션: AI 자격증명·모델·생성 설정 (settings-tab.ts에서 분리)
 import { Platform } from "obsidian";
 import type { GeminiSettingTab } from "../settings-tab";
-import type { EffortLevel } from "../types";
+import type { BedrockAuthMode, EffortLevel } from "../types";
+import { resolveBedrockAuthMode } from "../bedrock-auth";
 // clampMaxTokens: maxTokens 입력 범위 보정
 import { activeChatModelId, clampEffort, clampMaxTokens, effortLevels } from "../provider-utils";
 import { SystemPromptModal } from "../modals/system-prompt-modal";
 import type { SectionContext } from "./types";
 
 export function addCredentialSettings(tab: GeminiSettingTab, ctx: SectionContext): void {
-  const { t, tk, addHeading, addDefinition, addSetting, addSecret } = ctx;
+  const { t, tk, addHeading, addDefinition, addSecret } = ctx;
   // 조건부 자격증명 필드: 백엔드에 따라 다른 필드 표시
   if (tab.plugin.settings.aiBackend === "gemini") {
     // Gemini API 설정
@@ -16,47 +17,7 @@ export function addCredentialSettings(tab: GeminiSettingTab, ctx: SectionContext
 
     addSecret(t.apiKey, t.apiKeyDesc, "geminiApiKeySecret");
   } else if (tab.plugin.settings.aiBackend === "bedrock") {
-    // Bedrock (AWS) 자격증명 설정
-    addHeading("AWS Bedrock");
-
-    // AWS 프로필 인증은 PC 전용 — 모바일에는 ~/.aws와 credential_process 실행 환경이 없다.
-    if (Platform.isDesktopApp) {
-      const profileFields = [
-        ["bedrockRolesAnywhereProfile", t.bedrockRolesAnywhereProfileLabel, t.bedrockRolesAnywhereProfileDesc],
-        ["bedrockSsoProfile", t.bedrockSsoProfileLabel, t.bedrockSsoProfileDesc],
-      ] as const;
-      for (const [field, label, desc] of profileFields) {
-        addSetting(label, desc, (setting) => {
-          setting.addText((text) =>
-            text
-              .setPlaceholder(t.bedrockProfilePlaceholder)
-              .setValue(tab.plugin.settings[field])
-              .onChange(async (value) => {
-                tab.plugin.settings[field] = value.trim();
-                await tab.plugin.saveSettings();
-                tab.scheduleModelReload();
-              })
-          );
-        });
-      }
-    }
-
-    addSecret(t.bedrockApiKeyLabel, t.bedrockApiKeyDesc, "bedrockApiKeySecret");
-
-    addSetting(t.awsRegionLabel, t.awsRegionDesc, (setting) => {
-      setting
-        .addText((text) =>
-          text
-            .setPlaceholder(t.awsRegionPlaceholder)
-            .setValue(tab.plugin.settings.awsRegion)
-            .onChange(async (value) => {
-              tab.plugin.settings.awsRegion = value.trim() || "us-east-1";
-              await tab.plugin.saveSettings();
-              // 리전 변경 시 모델 목록 재로드 예약
-              tab.scheduleModelReload();
-            })
-        );
-    });
+    addBedrockCredentialSettings(tab, ctx);
   } else if (tab.plugin.settings.aiBackend === "openai") {
     // OpenAI 자격증명 설정 (Req 12.1): API 키(마스킹) + 선택적 base URL
     addHeading(tk("openaiAuth"));
@@ -322,4 +283,88 @@ export function addGenerationSettings(tab: GeminiSettingTab, ctx: SectionContext
         })
       );
   });
+}
+
+/**
+ * Bedrock 자격증명: 인증 방식 탭(PC) + 고른 방식의 입력 칸 + 리전.
+ * 탭이 실제 인증 방식을 정한다(BedrockClient 는 고른 방식으로만 인증). 모바일은 API 키만 보인다.
+ */
+function addBedrockCredentialSettings(tab: GeminiSettingTab, ctx: SectionContext): void {
+  const { t, addHeading, addSetting, addSecret } = ctx;
+  const settings = tab.plugin.settings;
+  addHeading("AWS Bedrock");
+
+  const mode = resolveBedrockAuthMode(settings, Platform.isDesktopApp);
+  if (Platform.isDesktopApp) {
+    addBedrockAuthTabs(tab, ctx, mode);
+  } else {
+    addSetting(t.bedrockAuthModeLabel, t.bedrockMobileApiKeyOnly, () => {});
+  }
+
+  if (mode === "profile") {
+    addBedrockProfileFields(tab, ctx);
+  } else {
+    addSecret(t.bedrockApiKeyLabel, t.bedrockApiKeyDesc, "bedrockApiKeySecret");
+  }
+
+  addSetting(t.awsRegionLabel, t.awsRegionDesc, (setting) => {
+    setting.addText((text) =>
+      text
+        .setPlaceholder(t.awsRegionPlaceholder)
+        .setValue(settings.awsRegion)
+        .onChange(async (value) => {
+          settings.awsRegion = value.trim() || "us-east-1";
+          await tab.plugin.saveSettings();
+          // 리전 변경 시 모델 목록 재로드 예약
+          tab.scheduleModelReload();
+        })
+    );
+  });
+}
+
+/** 인증 방식 탭. 누른 탭을 저장하고 화면을 다시 그려 그 방식의 입력 칸만 보인다. */
+function addBedrockAuthTabs(tab: GeminiSettingTab, ctx: SectionContext, mode: BedrockAuthMode): void {
+  const { t, addSetting } = ctx;
+  const tabs: [BedrockAuthMode, string][] = [
+    ["profile", t.bedrockAuthTabProfile],
+    ["apiKey", t.bedrockAuthTabApiKey],
+  ];
+  addSetting(t.bedrockAuthModeLabel, t.bedrockAuthModeDesc, (setting) => {
+    for (const [value, label] of tabs) {
+      setting.addButton((button) => {
+        button.setButtonText(label);
+        if (value === mode) button.setCta();
+        button.onClick(async () => {
+          if (value === mode) return;
+          tab.plugin.settings.bedrockAuthMode = value;
+          await tab.plugin.saveSettings();
+          tab.update();
+          tab.scheduleModelReload();
+        });
+      });
+    }
+  });
+}
+
+/** 프로필 탭의 입력 칸: Roles Anywhere → SSO 순서로 시도한다(PC 전용). */
+function addBedrockProfileFields(tab: GeminiSettingTab, ctx: SectionContext): void {
+  const { t, addSetting } = ctx;
+  const profileFields = [
+    ["bedrockRolesAnywhereProfile", t.bedrockRolesAnywhereProfileLabel, t.bedrockRolesAnywhereProfileDesc],
+    ["bedrockSsoProfile", t.bedrockSsoProfileLabel, t.bedrockSsoProfileDesc],
+  ] as const;
+  for (const [field, label, desc] of profileFields) {
+    addSetting(label, desc, (setting) => {
+      setting.addText((text) =>
+        text
+          .setPlaceholder(t.bedrockProfilePlaceholder)
+          .setValue(tab.plugin.settings[field])
+          .onChange(async (value) => {
+            tab.plugin.settings[field] = value.trim();
+            await tab.plugin.saveSettings();
+            tab.scheduleModelReload();
+          })
+      );
+    });
+  }
 }

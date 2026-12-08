@@ -3,7 +3,7 @@ import {
   ProfileAuthError,
   createProfileChainProvider,
   profileCandidates,
-  runWithAuthFallback,
+  resolveBedrockAuthMode,
   type AwsCredentials,
 } from "./bedrock-auth";
 
@@ -63,32 +63,21 @@ describe("createProfileChainProvider", () => {
   });
 });
 
-describe("runWithAuthFallback", () => {
-  const authError = new ProfileAuthError([], "auth");
+describe("resolveBedrockAuthMode: 설정의 탭이 인증 방식을 정한다", () => {
+  const base = { bedrockRolesAnywhereProfile: "", bedrockSsoProfile: "" };
 
-  it("프로필 인증 실패면 대체 클라이언트로 다시 실행하고 알린다", async () => {
-    const onFallback = vi.fn();
-    const run = vi.fn(async (client: string) => {
-      if (client === "profile") throw authError;
-      return `ok:${client}`;
-    });
-    await expect(runWithAuthFallback("profile", "bearer", run, onFallback)).resolves.toBe("ok:bearer");
-    expect(onFallback).toHaveBeenCalledWith(authError);
+  it("고른 탭을 그대로 쓴다", () => {
+    expect(resolveBedrockAuthMode({ ...base, bedrockSsoProfile: "sso", bedrockAuthMode: "apiKey" }, true)).toBe("apiKey");
+    expect(resolveBedrockAuthMode({ ...base, bedrockAuthMode: "profile" }, true)).toBe("profile");
   });
 
-  it("요청 오류(권한 거부 등)는 다른 계정으로 재시도하지 않는다", async () => {
-    const denied = new Error("AccessDeniedException");
-    const run = vi.fn(async () => {
-      throw denied;
-    });
-    await expect(runWithAuthFallback("profile", "bearer", run, vi.fn())).rejects.toBe(denied);
-    expect(run).toHaveBeenCalledTimes(1);
+  it("모바일은 항상 API 키다", () => {
+    expect(resolveBedrockAuthMode({ ...base, bedrockSsoProfile: "sso", bedrockAuthMode: "profile" }, false)).toBe("apiKey");
   });
 
-  it("대체 클라이언트가 없으면 인증 오류를 그대로 던진다", async () => {
-    const run = vi.fn(async () => {
-      throw authError;
-    });
-    await expect(runWithAuthFallback("profile", null, run, vi.fn())).rejects.toBe(authError);
+  it("탭을 고른 적 없는 기존 설정은 프로필이 있으면 프로필, 없으면 API 키다", () => {
+    expect(resolveBedrockAuthMode({ ...base, bedrockRolesAnywhereProfile: "ra" }, true)).toBe("profile");
+    expect(resolveBedrockAuthMode(base, true)).toBe("apiKey");
+    expect(resolveBedrockAuthMode({ ...base, bedrockAuthMode: "bogus" as never }, true)).toBe("apiKey");
   });
 });

@@ -109,7 +109,7 @@ The sidebar icon, model list, and branding update dynamically when you switch.
 
 ### 2. Configure Credentials
 
-**Bedrock:** Set the AWS Region and configure authentication. On PC the plugin tries **Roles Anywhere profile → SSO profile → Bedrock API key** in that order (enter `~/.aws/config` profile names); mobile uses only the **Bedrock API key** (AWS Console → Bedrock → API keys). If a profile works, the API key can stay unselected. The plugin does not refresh the API key automatically; replace the secret's value when it expires.
+**Bedrock:** Set the AWS Region and configure authentication. On PC, choose a tab under **Authentication**: **SSO / Roles Anywhere (PC)** (enter `~/.aws/config` profile names; Roles Anywhere is tried first, then SSO) or **API key** (AWS Console → Bedrock → API keys). The plugin uses only the selected method and does not switch to the other one when it fails. Mobile uses only the **Bedrock API key**. The plugin does not refresh the API key automatically; replace the secret's value when it expires.
 
 Key issuance, model access, and using multiple machines: [Bedrock setup guide](docs/bedrock-setup-en.md)
 
