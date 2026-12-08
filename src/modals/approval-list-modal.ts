@@ -8,7 +8,12 @@
 
 import { Modal, Notice } from "obsidian";
 import type { App } from "obsidian";
-import type GeminiAssistantPlugin from "../main";
+import type { GeminiAssistantSettings } from "../types";
+
+/** 승인 화면이 플러그인에서 쓰는 것. 화면 언어만 읽는다. */
+export interface ApprovalHost {
+  readonly settings: Pick<GeminiAssistantSettings, "language">;
+}
 import { VIEW_I18N } from "../chat-view-i18n";
 
 /** 승인 목록 모달의 문구. 기능마다 다르므로 하위 클래스가 제공한다. */
@@ -32,7 +37,7 @@ export interface ApprovalLabels {
  * @typeParam T 승인 대상 항목의 타입
  */
 export abstract class ApprovalListModal<T> extends Modal {
-  protected plugin: GeminiAssistantPlugin;
+  protected plugin: ApprovalHost;
   protected items: T[];
   /** 승인된 항목의 인덱스. 기본은 빈 집합 — 노트를 고치는 동작은 옵트인이다. */
   private approved = new Set<number>();
@@ -42,7 +47,7 @@ export abstract class ApprovalListModal<T> extends Modal {
   /** 반영 중 중복 제출을 막는 가드. */
   private applying = false;
 
-  constructor(app: App, plugin: GeminiAssistantPlugin, items: T[]) {
+  constructor(app: App, plugin: ApprovalHost, items: T[]) {
     super(app);
     this.plugin = plugin;
     this.items = items;

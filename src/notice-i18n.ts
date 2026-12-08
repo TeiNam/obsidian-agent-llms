@@ -9,6 +9,9 @@
 
 import type { Locale } from "./types";
 
+/** 사용자가 꼭 읽어야 하는 알림(저장 중단, 안전 설정 변경)의 표시 시간. */
+export const IMPORTANT_NOTICE_MS = 15000;
+
 export const NOTICE_I18N = {
   en: {
     toolConfirmEnabled:

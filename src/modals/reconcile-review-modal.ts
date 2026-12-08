@@ -8,14 +8,13 @@
 // 이 모달이 그 유일한 진입점이다.
 
 import type { App } from "obsidian";
-import type GeminiAssistantPlugin from "../main";
 import type { Contradiction } from "../second-brain/reconcile";
-import { ApprovalListModal, type ApprovalLabels } from "./approval-list-modal";
+import { ApprovalListModal, type ApprovalLabels, type ApprovalHost } from "./approval-list-modal";
 
 export class ReconcileReviewModal extends ApprovalListModal<Contradiction> {
   constructor(
     app: App,
-    plugin: GeminiAssistantPlugin,
+    plugin: ApprovalHost,
     contradictions: Contradiction[],
     private onApply: (approved: Contradiction[]) => Promise<string>
   ) {

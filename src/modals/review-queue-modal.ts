@@ -5,16 +5,16 @@
 
 import { Modal, TFile } from "obsidian";
 import type { App } from "obsidian";
-import type GeminiAssistantPlugin from "../main";
+import type { ApprovalHost } from "./approval-list-modal";
 import type { ReviewItem } from "../second-brain/review-queue";
 import { VIEW_I18N } from "../chat-view-i18n";
 import { voidAsync } from "../async-utils";
 
 export class ReviewQueueModal extends Modal {
-  private plugin: GeminiAssistantPlugin;
+  private plugin: ApprovalHost;
   private queue: ReviewItem[];
 
-  constructor(app: App, plugin: GeminiAssistantPlugin, queue: ReviewItem[]) {
+  constructor(app: App, plugin: ApprovalHost, queue: ReviewItem[]) {
     super(app);
     this.plugin = plugin;
     this.queue = queue;

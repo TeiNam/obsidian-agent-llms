@@ -7,15 +7,14 @@
 // 기본 해제 상태이고, 승인한 것만 적용한다.
 
 import type { App } from "obsidian";
-import type GeminiAssistantPlugin from "../main";
 import type { LinkSuggestion } from "../second-brain/link-suggestions";
 import { formatSuggestionLink, groupBySource } from "../second-brain/link-suggestions";
-import { ApprovalListModal, type ApprovalLabels } from "./approval-list-modal";
+import { ApprovalListModal, type ApprovalLabels, type ApprovalHost } from "./approval-list-modal";
 
 export class LinkSuggestionModal extends ApprovalListModal<LinkSuggestion> {
   constructor(
     app: App,
-    plugin: GeminiAssistantPlugin,
+    plugin: ApprovalHost,
     suggestions: LinkSuggestion[],
     private onApply: (approved: LinkSuggestion[]) => Promise<{ notes: number; links: number }>
   ) {

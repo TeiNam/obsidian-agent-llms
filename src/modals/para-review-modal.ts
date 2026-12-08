@@ -11,11 +11,11 @@ import type { ParaI18n } from "./para-modal";
 export class ParaReviewModal extends ApprovalListModal<ParaProposal> {
   constructor(
     app: App,
-    plugin: GeminiAssistantPlugin,
+    private readonly owner: GeminiAssistantPlugin,
     proposals: ParaProposal[],
     private text: ParaI18n
   ) {
-    super(app, plugin, proposals);
+    super(app, owner, proposals);
   }
 
   protected containerClass(): string {
@@ -45,7 +45,7 @@ export class ParaReviewModal extends ApprovalListModal<ParaProposal> {
   }
 
   protected async applyApproved(approved: ParaProposal[]): Promise<string> {
-    const result = await this.plugin.aiChangeLedger.run(
+    const result = await this.owner.aiChangeLedger.run(
       "para-organize",
       approved.flatMap((proposal) => [proposal.from, proposal.to]),
       () => applyParaMoves(this.app, approved),
