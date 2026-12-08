@@ -1,6 +1,7 @@
 import { App, TFile, Notice } from "obsidian";
-import type { IAiClient, Locale, VaultIndexEntry, IndexResult, IndexFailure, IndexChunk, SerializedIndex } from "./types";
+import type { IAiClient, Locale, VaultIndexEntry, IndexResult, IndexFailure, IndexChunk, SerializedIndex, StoredEntry } from "./types";
 import { CURRENT_INDEX_SCHEMA_VERSION } from "./types";
+import { firstChunkVector, fromStoredEntry, toStoredEntry } from "./index-vector-codec";
 import { noticeI18n } from "./notice-i18n";
 import { toolI18n } from "./tool-result-i18n";
 import {
@@ -800,7 +801,7 @@ export class VaultIndexer {
       }
 
       // 레거시 노트 단위 임베딩: 첫 유효 청크 임베딩을 폴백용으로 보존 (하위 호환)
-      const legacyEmbedding = chunks.find((c) => c.embedding.length > 0)?.embedding ?? [];
+      const legacyEmbedding = firstChunkVector(chunks);
 
       // 5) 키워드 검색용 텍스트: 제목 + 본문 + 태그(단일 공백 구분) (Req 2.3)
       const tagText = metadata.tags.join(" ");
@@ -1311,7 +1312,7 @@ export class VaultIndexer {
   serialize(): string {
     const payload: SerializedIndex = {
       schemaVersion: CURRENT_INDEX_SCHEMA_VERSION,
-      entries: Array.from(this.index.values()),
+      entries: Array.from(this.index.values(), toStoredEntry),
     };
     // 임베딩 구성 시그니처와 차원을 함께 저장한다. 로드 시 현재 설정과 비교해
     // 임베딩 모델 변경(벡터 공간 변경)을 감지하기 위한 정보다.
@@ -1445,16 +1446,24 @@ export class VaultIndexer {
     }
 
     // 파싱 성공 이후에만 기존 인덱스를 교체한다 (Req 8.6)
-    let entries: VaultIndexEntry[];
+    let stored: StoredEntry[];
     if (Array.isArray(parsed)) {
       // 레거시(버전 없는 배열) 데이터 → 마이그레이션 (Req 8.2~8.4)
-      entries = (parsed as VaultIndexEntry[]).map((entry) => this.migrateLegacyEntry(entry));
+      stored = parsed as StoredEntry[];
     } else if (parsed && typeof parsed === "object" && Array.isArray((parsed as SerializedIndex).entries)) {
       // 버전 포함 객체 형태 → 그대로 로드 (누락 optional 필드는 방어적으로 보정)
-      entries = (parsed as SerializedIndex).entries.map((entry) => this.normalizeEntry(entry));
+      stored = (parsed as SerializedIndex).entries;
     } else {
       // 예기치 못한 형태: 비파괴 보존 (Req 8.6)
       console.error("인덱스 로드 실패: 알 수 없는 직렬화 형식");
+      return false;
+    }
+    let entries: VaultIndexEntry[];
+    try {
+      entries = stored.map((entry) => this.normalizeEntry(fromStoredEntry(entry)));
+    } catch (error) {
+      // 벡터를 풀 수 없으면 파일이 손상된 것이다. 적용하지 않아야 호출자가 백업을 읽고 덮어쓰지 않는다.
+      console.error("인덱스 로드 실패: 벡터를 읽을 수 없음", error);
       return false;
     }
 
@@ -1471,14 +1480,6 @@ export class VaultIndexer {
 
     this.useEmbeddings = this.hasEmbeddings();
     return true;
-  }
-
-  /**
-   * 레거시(버전 없는) Index_Entry를 현재 스키마로 마이그레이션한다 (Req 8.2~8.4).
-   * 기존 필드 값은 보존하고, 누락된 그래프/청크 필드는 빈 값으로 초기화한다.
-   */
-  private migrateLegacyEntry(entry: VaultIndexEntry): VaultIndexEntry {
-    return this.normalizeEntry(entry);
   }
 
   /**

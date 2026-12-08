@@ -29,13 +29,13 @@ function makeIndexer(): VaultIndexer {
 
 // === 생성기 ===
 
-// JSON 라운드트립이 무손실인 유한 실수 (NaN/Infinity 제외 → JSON.stringify가 null로 바꾸지 않음)
+// 저장 라운드트립이 무손실인 유한 실수. 색인은 벡터를 float32 로 적으므로 float32 값만 만든다
+// (NaN/Infinity 제외).
 //
-// -0도 제외한다. JSON에는 부호 있는 0이 없어 `JSON.stringify(-0) === "0"`이므로
-// -0은 +0으로 돌아온다. 즉 -0은 이 생성기가 약속하는 "무손실" 값이 아니다.
-// (`v === 0`은 -0에도 true이므로 이 한 줄로 두 0을 +0으로 정규화한다.)
+// -0도 +0으로 바꾼다. 테스트 입력을 JSON 으로 만드는데, JSON에는 부호 있는 0이 없어
+// `JSON.stringify(-0) === "0"`이다. (`v === 0`은 -0에도 true이므로 이 한 줄로 두 0을 +0으로 맞춘다.)
 const finiteNumberArb = fc
-  .double({ min: -1, max: 1, noNaN: true, noDefaultInfinity: true })
+  .float({ min: -1, max: 1, noNaN: true, noDefaultInfinity: true })
   .map((v) => (v === 0 ? 0 : v));
 
 // 임베딩 벡터 (숫자 배열, 빈 배열 허용)
@@ -117,11 +117,14 @@ describe("VaultIndexer 직렬화/역직렬화", () => {
         expect(parsed.schemaVersion).toBe(CURRENT_INDEX_SCHEMA_VERSION);
 
         // 5) 동등성: 각 원본 entry에 대해 chunks/outlinks/backlinks/tags/frontmatter가 일치한다.
+        //    노트 벡터는 청크 벡터가 있으면 첫 청크 벡터로, 없으면 저장된 노트 벡터로 돌아온다.
         expect(parsed.entries.length).toBe(entries.length);
         for (const original of entries) {
-          const restored = parsed.entries.find((e) => e.path === original.path);
+          const restored = indexerB.getEntries().find((e) => e.path === original.path);
           expect(restored).toBeDefined();
           expect(restored!.chunks).toEqual(original.chunks);
+          const firstChunk = original.chunks?.find((chunk) => chunk.embedding.length > 0)?.embedding;
+          expect(restored!.embedding).toEqual(firstChunk ?? original.embedding);
           expect(restored!.outlinks).toEqual(original.outlinks);
           expect(restored!.backlinks).toEqual(original.backlinks);
           expect(restored!.tags).toEqual(original.tags);
@@ -194,7 +197,7 @@ describe("VaultIndexer 레거시 마이그레이션", () => {
 
         // 4) 각 레거시 entry에 대해 기존 값 보존 + 누락 필드 빈 값 초기화 검증
         for (const original of legacyEntries) {
-          const migrated = parsed.entries.find((e) => e.path === original.path);
+          const migrated = indexer.getEntries().find((e) => e.path === original.path);
           expect(migrated).toBeDefined();
 
           // 기존 필드 보존 (Req 8.3)
@@ -360,30 +363,76 @@ describe("VaultIndexer 마이그레이션 엔트리 검색 무예외 (단위 테
   });
 });
 
-// ====================================================
-// JSON 라운드트립 경계: 부호 있는 0
-// ----------------------------------------------------
-// 속성 테스트 생성기에서 -0을 제외했으므로, 그 이유를 명시적으로 고정한다.
-// 제외를 문서 없이 두면 나중에 누군가 "왜 map이 붙어 있나" 하고 되돌린다.
-describe("직렬화 경계: -0", () => {
-  it("JSON에는 부호 있는 0이 없어 -0 임베딩은 +0으로 복원된다", () => {
+describe("색인 파일 크기", () => {
+  // 벡터를 소수 텍스트로 적으면 1만 노트·수만 청크에서 JSON 문자열이 V8 한도(약 512MB)를 넘어 저장이 실패한다.
+  const DIM = 768;
+  // float32 로 나타낼 수 있는 값만 쓴다. 그래야 저장 방식과 상관없이 되읽은 값이 정확히 같다.
+  const vector = (seed: number): number[] =>
+    Array.from({ length: DIM }, (_, i) => Math.fround(Math.sin(seed * 1000 + i) * 0.1));
+  const entryWithChunks = (): VaultIndexEntry => {
+    const first = vector(1);
+    return {
+      path: "notes/big.md",
+      // buildEntry 처럼 첫 청크 벡터를 노트 벡터로 둔다.
+      embedding: first,
+      lastModified: 1000,
+      title: "Big",
+      excerpt: "",
+      searchText: "big",
+      chunks: [
+        { index: 0, text: "첫 조각", embedding: first, charStart: 0 },
+        { index: 1, text: "둘째 조각", embedding: vector(2), charStart: 4 },
+      ],
+      outlinks: [],
+      backlinks: [],
+      tags: [],
+      frontmatter: {},
+    };
+  };
+  const load = (entries: unknown[], schemaVersion = 2): VaultIndexer => {
     const indexer = makeIndexer();
-    indexer.deserialize(
-      JSON.stringify([
-        {
-          path: "zero.md",
-          embedding: [-0, 0, -0.5],
-          lastModified: 1,
-          title: "Zero",
-          excerpt: "",
-        },
-      ])
-    );
+    expect(indexer.deserialize(JSON.stringify({ schemaVersion, entries }))).toBe(true);
+    return indexer;
+  };
+  const reload = (indexer: VaultIndexer): VaultIndexEntry => {
+    const next = makeIndexer();
+    expect(next.deserialize(indexer.serialize())).toBe(true);
+    return next.getEntries()[0];
+  };
 
-    const entry = JSON.parse(indexer.serialize()).entries[0];
-    // 값의 크기는 보존되지만 0의 부호는 소실된다(JSON 스펙상 불가피).
-    expect(entry.embedding).toEqual([0, 0, -0.5]);
-    expect(Object.is(entry.embedding[0], -0)).toBe(false);
-    // 코사인 유사도 계산에서 +0과 -0은 동일하게 동작하므로 검색 결과에는 영향이 없다.
+  it("벡터를 압축해 적고, 노트 벡터를 청크 벡터와 따로 한 번 더 적지 않는다", () => {
+    const serialized = load([entryWithChunks()]).serialize();
+
+    // 벡터 두 개를 값당 6자 안쪽으로 적어야 한다. 소수 텍스트는 값당 약 20자이고, 노트 벡터까지 적으면 세 개다.
+    expect(serialized.length).toBeLessThan(2 * DIM * 6);
+  });
+
+  it("되읽으면 청크 벡터와 노트 벡터가 그대로 돌아온다", () => {
+    const original = entryWithChunks();
+
+    const restored = reload(load([original]));
+
+    expect(restored.chunks?.map((chunk) => chunk.embedding)).toEqual(original.chunks?.map((chunk) => chunk.embedding));
+    expect(restored.embedding).toEqual(original.embedding);
+  });
+
+  it("청크 없이 노트 벡터만 있는 예전 항목도 벡터를 잃지 않는다", () => {
+    const legacy = { ...entryWithChunks(), chunks: [] };
+
+    const restored = reload(load([legacy], 1));
+
+    expect(restored.embedding).toEqual(legacy.embedding);
+  });
+
+  it("벡터를 풀 수 없으면 적용하지 않아 호출자가 백업을 읽게 한다", () => {
+    const indexer = load([entryWithChunks()]);
+    const broken = { ...entryWithChunks(), chunks: [{ index: 0, text: "x", embedding: "AAA" }] };
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(indexer.deserialize(JSON.stringify({ schemaVersion: CURRENT_INDEX_SCHEMA_VERSION, entries: [broken] }))).toBe(false);
+    } finally {
+      errorSpy.mockRestore();
+    }
+    expect(indexer.getEntries()[0].chunks).toHaveLength(2);
   });
 });

@@ -423,8 +423,25 @@ export interface VaultIndexEntry {
  * v2: IndexChunk에 heading/charStart를 추가했다. 두 필드 모두 optional이므로 v1 인덱스는
  * 재인덱싱 없이 그대로 로드되고, 출처 기능만 해당 청크에서 비활성된다. 임베딩을 다시
  * 만들 이유가 없는 변경에 전체 재임베딩(= 볼트 크기만큼의 API 비용)을 요구하지 않는다.
+ *
+ * v3: 벡터를 Float32 바이트의 base64 문자열로 적고, 첫 청크 벡터와 같은 노트 벡터는 적지 않는다.
+ * 읽을 때는 숫자 배열(v2 이하)도 받으므로 다시 임베딩하지 않는다.
  */
-export const CURRENT_INDEX_SCHEMA_VERSION = 2;
+export const CURRENT_INDEX_SCHEMA_VERSION = 3;
+
+/** 저장 형식의 벡터. v3 부터 Float32 바이트의 base64 문자열이고, v2 이하 파일은 숫자 배열이다. */
+export type StoredVector = string | number[];
+
+/** 저장 형식의 청크. 벡터만 저장 형식이고 나머지는 IndexChunk 와 같다. */
+export interface StoredChunk extends Omit<IndexChunk, "embedding"> {
+  embedding?: StoredVector;
+}
+
+/** 저장 형식의 항목. 노트 벡터는 청크 벡터가 없을 때만 적는다. */
+export interface StoredEntry extends Omit<VaultIndexEntry, "embedding" | "chunks"> {
+  embedding?: StoredVector;
+  chunks?: StoredChunk[];
+}
 
 // 인덱스 직렬화 스키마 (버전 포함)
 export interface SerializedIndex {
@@ -443,7 +460,7 @@ export interface SerializedIndex {
    */
   embeddingDimension?: number;
   /** chunks/links/tags/frontmatter를 포함한 인덱스 항목 집합 */
-  entries: VaultIndexEntry[];
+  entries: StoredEntry[];
 }
 
 // Obsidian 제어 도구 정의
