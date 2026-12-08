@@ -19,13 +19,51 @@ export const NOTICE_I18N = {
   en: {
     toolConfirmEnabled:
       "For safety, the assistant now asks before it creates, edits, deletes, or moves notes, or runs an MCP tool. You can turn this off in settings.",
-    // ---- 기능 정리 공지(0.9.0 이전에서 올라온 사용자에게 한 번) ----
-    updateNoticeTitle: "Agent LLMs update: some features were removed",
-    updateNoticeIntro: "To focus on AI chat and the LLM wiki (knowledge base), this version removes the following features:",
-    updateNoticeRemovedTodo: "To-Do notes, daily retrospectives, and To-Do archive cleanup",
-    updateNoticeRemovedPlugins: "Recommended plugin suggestions (Code Styler, Tasks)",
-    updateNoticeKept: "Your existing To-Do notes stay in your vault. Nothing was deleted.",
-    updateNoticeOk: "Got it",
+    // ---- 업데이트 안내(0.9.0 이전에서 올라온 사용자에게 한 번). 항목은 쓴 순서대로 보인다 ----
+    updateNotice: {
+      title: "Agent LLMs 0.9.0 update",
+      intro: "To focus on AI chat and the LLM wiki (knowledge base), this version removes some features and improves the rest.",
+      removed: {
+        heading: "Removed",
+        items: {
+          todo: "To-Do notes, daily retrospectives, and To-Do archive cleanup",
+          plugins: "Recommended plugin suggestions (Code Styler, Tasks)",
+        },
+        note: "Your existing To-Do notes stay in your vault. Nothing was deleted.",
+      },
+      added: {
+        heading: "New",
+        items: {
+          wikiLinks: "Suggest links across the wiki: connect wiki notes to the notes closest in meaning.",
+          catchUp: "When the app starts, notes changed while it was closed are indexed automatically.",
+          pauseIndex: "Vault indexing can be paused and resumed, and large vaults show the workload before starting.",
+          diff: "The tool confirmation shows a preview of what will change.",
+          cancelTools: "The stop button also cancels running tools and MCP calls.",
+          history: "Chat history search covers whole conversations, and the model remembers tools it used in earlier turns.",
+        },
+      },
+      changed: {
+        heading: "Changed",
+        items: {
+          para: "P.A.R.A organization now proposes moves first and only applies the ones you approve. Moves can be undone.",
+          confirm: "Tools that change notes, and MCP tools, ask before they run. You can turn this off in settings.",
+          undo: "Undoing AI changes keeps links and open tabs intact.",
+          index: "The index file is stored compressed, with a backup.",
+        },
+      },
+      fixed: {
+        heading: "Fixed",
+        items: {
+          tags: "Tag generation no longer erases the note body or text typed in the meantime.",
+          indexFile: "An index file that fails to load is no longer overwritten with an empty index.",
+          stop: "Stopping a reply no longer shows an error, and the partial answer is kept.",
+          openai: "Models can be selected on OpenAI-compatible servers (vLLM, LM Studio, and others).",
+          images: "External images in model replies are not loaded, so note content cannot leak through image URLs.",
+        },
+      },
+      changelog: "Full changelog",
+      ok: "Got it",
+    },
     keychainImportFailed: "Saved API keys could not be moved into Obsidian's keychain. They remain where they were, and the move is retried on the next start. You can also select or create a secret for each key in settings.",
     // ---- 명령 팔레트 ----
     cmdOpenAssistant: "Open assistant",
@@ -226,13 +264,51 @@ export const NOTICE_I18N = {
   ko: {
     toolConfirmEnabled:
       "안전을 위해 이제 AI 가 노트를 만들거나 고치거나 지우거나 옮기기 전, 그리고 MCP 도구를 실행하기 전에 묻습니다. 설정에서 끌 수 있습니다.",
-    // ---- 기능 정리 공지(0.9.0 이전에서 올라온 사용자에게 한 번) ----
-    updateNoticeTitle: "Agent LLMs 업데이트: 일부 기능을 뺐습니다",
-    updateNoticeIntro: "AI 채팅과 LLM 위키(지식 베이스)에 집중하려고 이번 버전에서 다음 기능을 뺐습니다.",
-    updateNoticeRemovedTodo: "To-Do 노트, 일일 회고, To-Do 아카이브 정리",
-    updateNoticeRemovedPlugins: "추천 플러그인 안내(Code Styler, Tasks)",
-    updateNoticeKept: "볼트에 있던 To-Do 노트는 그대로 남아 있습니다. 지운 것은 없습니다.",
-    updateNoticeOk: "확인",
+    // ---- 업데이트 안내(0.9.0 이전에서 올라온 사용자에게 한 번). 항목은 쓴 순서대로 보인다 ----
+    updateNotice: {
+      title: "Agent LLMs 0.9.0 업데이트",
+      intro: "AI 채팅과 LLM 위키(지식 베이스)에 집중하려고 일부 기능을 빼고, 나머지를 고치고 다듬었습니다.",
+      removed: {
+        heading: "뺀 기능",
+        items: {
+          todo: "To-Do 노트, 일일 회고, To-Do 아카이브 정리",
+          plugins: "추천 플러그인 안내(Code Styler, Tasks)",
+        },
+        note: "볼트에 있던 To-Do 노트는 그대로 남아 있습니다. 지운 것은 없습니다.",
+      },
+      added: {
+        heading: "새 기능",
+        items: {
+          wikiLinks: "위키 전체 링크 제안: 위키 노트를 의미가 가까운 노트와 잇습니다.",
+          catchUp: "앱을 켜면 꺼져 있는 동안 바뀐 노트만 찾아 색인합니다.",
+          pauseIndex: "볼트 색인을 멈췄다가 이어서 할 수 있고, 큰 볼트는 시작 전에 작업량을 보여 줍니다.",
+          diff: "도구 실행 확인 창에서 바뀔 내용을 미리 봅니다.",
+          cancelTools: "중지 버튼이 실행 중인 도구와 MCP 호출도 멈춥니다.",
+          history: "대화 기록 검색이 대화 전체를 찾고, 모델이 지난 턴에 쓴 도구를 기억합니다.",
+        },
+      },
+      changed: {
+        heading: "바뀐 점",
+        items: {
+          para: "P.A.R.A 정리는 이동할 곳을 먼저 보여 주고, 승인한 것만 옮깁니다. 옮긴 것은 되돌릴 수 있습니다.",
+          confirm: "노트를 바꾸는 도구와 MCP 도구는 실행 전에 묻습니다. 설정에서 끌 수 있습니다.",
+          undo: "AI 변경 되돌리기가 링크와 열린 탭을 지킵니다.",
+          index: "색인 파일을 압축해 저장하고 백업을 둡니다.",
+        },
+      },
+      fixed: {
+        heading: "고친 점",
+        items: {
+          tags: "태그 생성이 본문이나 그사이 입력한 글을 덮어쓰지 않습니다.",
+          indexFile: "색인 파일을 읽지 못해도 빈 색인으로 덮어쓰지 않습니다.",
+          stop: "답을 멈춰도 오류가 뜨지 않고, 받던 답이 남습니다.",
+          openai: "OpenAI 호환 서버(vLLM, LM Studio 등)에서 모델을 고를 수 있습니다.",
+          images: "모델 답변의 외부 이미지를 불러오지 않아, 노트 내용이 이미지 주소로 새어 나가지 않습니다.",
+        },
+      },
+      changelog: "전체 변경 내역",
+      ok: "확인",
+    },
     keychainImportFailed: "저장된 API 키를 Obsidian 키체인으로 옮기지 못했습니다. 키는 원래 자리에 그대로 있으며 다음 실행 때 다시 시도합니다. 설정에서 키마다 비밀을 직접 고르거나 만들 수도 있습니다.",
     // ---- 명령 팔레트 ----
     cmdOpenAssistant: "어시스턴트 열기",
@@ -430,13 +506,51 @@ export const NOTICE_I18N = {
   ja: {
     toolConfirmEnabled:
       "安全のため、AIがノートを作成・編集・削除・移動する前と、MCPツールを実行する前に確認するようにしました。設定でオフにできます。",
-    // ---- 機能整理のお知らせ(0.9.0 より前からの更新時に一度だけ) ----
-    updateNoticeTitle: "Agent LLMs のアップデート: 一部の機能を削除しました",
-    updateNoticeIntro: "AIチャットとLLM Wiki(ナレッジベース)に集中するため、このバージョンで次の機能を削除しました。",
-    updateNoticeRemovedTodo: "To-Doノート、日次の振り返り、To-Doアーカイブの整理",
-    updateNoticeRemovedPlugins: "おすすめプラグインの案内(Code Styler、Tasks)",
-    updateNoticeKept: "ボルトにあるTo-Doノートはそのまま残っています。削除したものはありません。",
-    updateNoticeOk: "OK",
+    // ---- アップデートのお知らせ(0.9.0 より前からの更新時に一度だけ)。項目は書いた順に表示される ----
+    updateNotice: {
+      title: "Agent LLMs 0.9.0 アップデート",
+      intro: "AIチャットとLLM Wiki(ナレッジベース)に集中するため、一部の機能を削除し、ほかの機能を修正・改善しました。",
+      removed: {
+        heading: "削除した機能",
+        items: {
+          todo: "To-Doノート、日次の振り返り、To-Doアーカイブの整理",
+          plugins: "おすすめプラグインの案内(Code Styler、Tasks)",
+        },
+        note: "ボルトにあるTo-Doノートはそのまま残っています。削除したものはありません。",
+      },
+      added: {
+        heading: "新機能",
+        items: {
+          wikiLinks: "Wiki全体のリンク提案: Wikiノートを意味の近いノートとつなぎます。",
+          catchUp: "アプリを起動すると、閉じている間に変わったノートだけをインデックスします。",
+          pauseIndex: "ボルトのインデックスを一時停止して再開でき、大きなボルトでは開始前に作業量を表示します。",
+          diff: "ツール実行の確認画面で、変更内容をプレビューできます。",
+          cancelTools: "停止ボタンで実行中のツールとMCP呼び出しも止まります。",
+          history: "会話履歴の検索が会話全体を対象にし、モデルが前のターンで使ったツールを覚えています。",
+        },
+      },
+      changed: {
+        heading: "変更点",
+        items: {
+          para: "P.A.R.A整理は移動先を先に提案し、承認したものだけを移動します。移動は元に戻せます。",
+          confirm: "ノートを変更するツールとMCPツールは、実行前に確認します。設定でオフにできます。",
+          undo: "AIの変更を元に戻すとき、リンクと開いているタブを保ちます。",
+          index: "インデックスファイルを圧縮して保存し、バックアップを残します。",
+        },
+      },
+      fixed: {
+        heading: "修正点",
+        items: {
+          tags: "タグ生成が本文や待っている間に入力した文章を上書きしなくなりました。",
+          indexFile: "インデックスファイルを読み込めなくても、空のインデックスで上書きしません。",
+          stop: "応答を止めてもエラーが出ず、受信中の回答が残ります。",
+          openai: "OpenAI互換サーバー(vLLM、LM Studioなど)でモデルを選べます。",
+          images: "モデルの回答にある外部画像を読み込まないため、ノートの内容が画像のURLから外に漏れません。",
+        },
+      },
+      changelog: "すべての変更履歴",
+      ok: "OK",
+    },
     keychainImportFailed: "保存済みのAPIキーをObsidianのキーチェーンに移せませんでした。キーは元の場所に残っており、次回の起動時に再試行します。設定でキーごとにシークレットを選択または作成することもできます。",
     // ---- 명령 팔레트 ----
     cmdOpenAssistant: "アシスタントを開く",

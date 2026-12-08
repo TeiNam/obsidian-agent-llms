@@ -26,8 +26,8 @@ function fakeElement(tag = "div", options: Record<string, unknown> = {}): any {
 const allElements = (el: any): any[] => [el, ...el.children.flatMap(allElements)];
 
 describe("UpdateNoticeModal", () => {
-  it("뺀 기능을 사용자 언어로 모두 보여 주고, 확인을 누르면 닫힌다", () => {
-    const t = NOTICE_I18N.ko;
+  it("뺀 기능·새 기능·바뀐 점·고친 점을 사용자 언어로 모두 보여 주고, 확인을 누르면 닫힌다", () => {
+    const t = NOTICE_I18N.ko.updateNotice;
     const modal = new UpdateNoticeModal({} as never, "ko");
     (modal as any).contentEl = fakeElement();
     let isClosed = false;
@@ -37,9 +37,14 @@ describe("UpdateNoticeModal", () => {
     modal.onOpen();
     const elements = allElements((modal as any).contentEl);
 
-    expect(elements.filter((el) => el.tag === "li").map((el) => el.text)).toEqual([t.updateNoticeRemovedTodo, t.updateNoticeRemovedPlugins]);
-    expect(elements.some((el) => el.text === t.updateNoticeKept)).toBe(true);
-    elements.find((el) => el.tag === "button" && el.text === t.updateNoticeOk).listeners.click();
+    const sections = [t.removed, t.added, t.changed, t.fixed];
+    expect(elements.filter((el) => el.tag === "h4").map((el) => el.text)).toEqual(sections.map((s) => s.heading));
+    expect(elements.filter((el) => el.tag === "li").map((el) => el.text)).toEqual(
+      sections.flatMap((s) => Object.values(s.items))
+    );
+    expect(elements.some((el) => el.text === t.removed.note)).toBe(true);
+    expect(elements.find((el) => el.tag === "a")?.href).toContain("CHANGELOG.md");
+    elements.find((el) => el.tag === "button" && el.text === t.ok).listeners.click();
     expect(isClosed).toBe(true);
   });
 });
