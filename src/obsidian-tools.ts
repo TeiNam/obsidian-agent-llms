@@ -24,6 +24,7 @@ import { runArchitect } from "./second-brain/architect";
 import { runChallenge, runConnect, runEmerge } from "./second-brain/thinking-tools";
 // 볼트 경로 탈출 방지 가드 (normalizePath는 ".." 를 해석하지 않는다)
 import { ensureWithinFolder, escapesVault } from "./second-brain/vault-path-guard";
+import { processIfChanged } from "./second-brain/vault-write";
 import type { SecondBrainContext } from "./second-brain/scheduler";
 import { formatToolError, isToolError } from "./tool-failure-tracker";
 import type { AiChangeLedger } from "./ai-change-ledger";
@@ -706,9 +707,9 @@ export class ToolExecutor {
       return this.patchNote(file, path, find, replace);
     }
 
-    // 전체 교체 모드
+    // 전체 교체 모드. 내용이 같으면 쓰지 않는다 — 성공으로 보고하면 모델이 고쳤다고 말한다.
     if (content !== undefined) {
-      await this.app.vault.modify(file, content);
+      if (!(await processIfChanged(this.app, file, () => content))) return this.tt.noteUnchanged(path);
       new Notice(this.n.toolNoteEdited(path));
       return this.tt.noteEdited(path);
     }
@@ -725,13 +726,18 @@ export class ToolExecutor {
     }
     const current = await this.app.vault.read(file);
     const edit = matchLineEndings(current, find, replace);
-    const count = current.split(edit.find).length - 1;
-    if (count === 0) {
-      return this.toolError(this.tt.findNotFound(find.substring(0, 50)));
-    }
+    const notFound = this.toolError(this.tt.findNotFound(find.substring(0, 50)));
+    if (!current.includes(edit.find)) return notFound;
+    if (edit.find === edit.replace) return this.tt.noteUnchanged(path);
     // 읽은 뒤 사용자가 저장했을 수 있다. process 안에서 다시 읽은 최신 본문에 적용해야
-    // 그 저장을 덮어쓰지 않는다.
-    await this.app.vault.process(file, (latest) => latest.split(edit.find).join(edit.replace));
+    // 그 저장을 덮어쓰지 않는다. 개수도 그 본문에서 센다 — 그사이 지워졌으면 바꾼 곳이 없다.
+    let count = 0;
+    await this.app.vault.process(file, (latest) => {
+      const parts = latest.split(edit.find);
+      count = parts.length - 1;
+      return parts.join(edit.replace);
+    });
+    if (count === 0) return notFound;
     new Notice(this.n.toolNotePatched(path));
     return this.tt.notePatched(path, count);
   }

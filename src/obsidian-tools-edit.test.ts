@@ -190,6 +190,39 @@ describe("editNote() 줄바꿈·동시 저장", () => {
   });
 });
 
+describe("editNote() 바뀐 것이 없는 수정", () => {
+  // 성공으로 보고하면 모델은 사용자에게 고쳤다고 말한다.
+  it("전체 교체 내용이 지금 노트와 같으면 쓰지 않고 바뀐 것이 없다고 알린다", async () => {
+    const app = makeApp("# 제목\n본문\n");
+    const executor = new ToolExecutor(app, makeIndexer(), () => "templates");
+
+    const result = await executor.execute("edit_note", { path: "test/note.md", content: "# 제목\n본문\n" });
+
+    expect(result).toBe(TOOL_I18N.en.noteUnchanged("test/note.md"));
+    expect(app.vault.modify).not.toHaveBeenCalled();
+  });
+
+  it("find 와 replace 가 같으면 쓰지 않고 바뀐 것이 없다고 알린다", async () => {
+    const app = makeApp("- TODO 보고서\n");
+    const executor = new ToolExecutor(app, makeIndexer(), () => "templates");
+
+    const result = await executor.execute("edit_note", { path: "test/note.md", find: "TODO", replace: "TODO" });
+
+    expect(result).toBe(TOOL_I18N.en.noteUnchanged("test/note.md"));
+    expect(app.vault.modify).not.toHaveBeenCalled();
+  });
+
+  it("읽은 뒤 사용자가 그 부분을 지웠으면 찾지 못했다고 알린다", async () => {
+    const app = makeApp("- TODO 보고서\n", "note", "- 보고서\n");
+    const executor = new ToolExecutor(app, makeIndexer(), () => "templates");
+
+    const result = await executor.execute("edit_note", { path: "test/note.md", find: "TODO", replace: "DONE" });
+
+    expect(isToolError(result)).toBe(true);
+    expect(result).toContain(TOOL_I18N.en.findNotFound("TODO"));
+  });
+});
+
 describe("edit_note·append_to_note 입력 검증", () => {
   it("find만 있고 replace 없이 content를 주면 노트 전체를 덮어쓰지 않고 거부한다", async () => {
     const app = makeApp("# 제목\n\n긴 본문\n");
