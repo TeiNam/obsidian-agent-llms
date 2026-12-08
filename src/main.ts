@@ -1883,7 +1883,7 @@ export default class GeminiAssistantPlugin extends Plugin {
             Date.now(),
           );
           if (!result.ran) {
-            new Notice(t.schedulerBusy);
+            new Notice(result.skipReason === "index-not-ready" ? t.schedulerIndexNotReady : t.schedulerBusy);
           } else if (result.failed === 0) {
             new Notice(t.schedulerDone);
           } else if (result.succeeded === 0) {

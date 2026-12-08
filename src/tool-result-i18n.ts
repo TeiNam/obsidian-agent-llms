@@ -116,6 +116,7 @@ export const TOOL_I18N = {
       `${text}\n\n---\n(Analyzed only the ${analyzed} most recent of ${total} notes. Narrow the period for a more precise result.)`,
     gapsNone: "No structural gaps found.",
     wikiEmpty: (heading: string) => `${heading}\n\n_No wiki notes yet._\n`,
+    cleanupLogged: (steps: string) => `Scheduled cleanup updated: ${steps}`,
     ledgerEmpty: "No decisions recorded.",
     ledgerHeading: "# Decision ledger\n",
 
@@ -220,6 +221,7 @@ export const TOOL_I18N = {
       `${text}\n\n---\n(최근 노트 ${total}건 중 최신 ${analyzed}건만 분석했습니다. 기간을 좁히면 더 정확한 결과를 얻을 수 있습니다.)`,
     gapsNone: "발견된 구조적 공백이 없습니다.",
     wikiEmpty: (heading: string) => `${heading}\n\n_아직 위키 노트가 없습니다._\n`,
+    cleanupLogged: (steps: string) => `스케줄 정리로 갱신: ${steps}`,
     ledgerEmpty: "기록된 결정이 없습니다.",
     ledgerHeading: "# 결정 원장\n",
 
@@ -322,6 +324,7 @@ export const TOOL_I18N = {
       `${text}\n\n---\n(最近のノート${total}件のうち最新${analyzed}件のみを分析しました。期間を絞るとより正確な結果が得られます。)`,
     gapsNone: "構造的なギャップは見つかりませんでした。",
     wikiEmpty: (heading: string) => `${heading}\n\n_まだWikiノートがありません。_\n`,
+    cleanupLogged: (steps: string) => `スケジュール整理で更新: ${steps}`,
     ledgerEmpty: "記録された決定がありません。",
     ledgerHeading: "# 決定台帳\n",
 

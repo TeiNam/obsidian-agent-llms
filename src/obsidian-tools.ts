@@ -12,7 +12,7 @@ import {
   ensureWikiFolders,
   writeIndexCatalog,
   WIKI_CATEGORIES,
-  type CatalogEntry,
+  collectCatalogEntries,
 } from "./second-brain/wiki-structure";
 // Second Brain Layer — 종합(synthesize) 실행 래퍼 + 실행 컨텍스트 타입
 import { runSynthesize } from "./second-brain/synthesize";
@@ -1036,7 +1036,7 @@ export class ToolExecutor {
     }
 
     const wikiFolder = normalizePath(sb.wikiFolder);
-    const entries = this.collectWikiEntries(wikiFolder);
+    const entries = collectCatalogEntries(this.app, wikiFolder);
     const catalog = buildIndexCatalog(entries, this.getLocale?.());
     // 폴더가 없을 수도 있으므로 보장 후 카탈로그를 기록한다(User_Region 보존).
     await ensureWikiFolders(this.app, sb.wikiFolder);
@@ -1239,28 +1239,5 @@ export class ToolExecutor {
     const days = typeof input.days === "number" ? input.days : 7;
     const ctx = this.buildThinkingContext(sb, aiClient);
     return await runEmerge(ctx, days);
-  }
-
-  /**
-   * Wiki_Folder 하위 마크다운 노트를 수집하여 CatalogEntry 목록으로 변환한다.
-   * - index.md / log.md는 카탈로그 대상에서 제외한다.
-   * - 카테고리는 위키 폴더 바로 아래 첫 경로 세그먼트가 표준 카테고리면 그 값, 아니면 빈 값
-   *   (buildIndexCatalog가 빈/미상 카테고리를 "기타"로 분류한다, Req 4.6).
-   */
-  private collectWikiEntries(wikiFolder: string): CatalogEntry[] {
-    const prefix = `${wikiFolder}/`;
-    const entries: CatalogEntry[] = [];
-    for (const file of this.app.vault.getMarkdownFiles()) {
-      if (!file.path.startsWith(prefix)) continue;
-      const rel = file.path.slice(prefix.length);
-      if (rel === "index.md" || rel === "log.md") continue;
-      const slashIdx = rel.indexOf("/");
-      const firstSeg = slashIdx >= 0 ? rel.slice(0, slashIdx) : "";
-      const category = (WIKI_CATEGORIES as readonly string[]).includes(firstSeg)
-        ? firstSeg
-        : "";
-      entries.push({ path: file.path, title: file.basename, category });
-    }
-    return entries;
   }
 }

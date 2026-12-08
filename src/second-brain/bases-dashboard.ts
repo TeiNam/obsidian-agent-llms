@@ -50,6 +50,8 @@ interface DashboardContext {
 export interface DashboardRefreshResult {
   basePath: string;
   itemCount: number;
+  /** 대시보드 파일을 하나라도 만들거나 바꿨으면 true */
+  changed: boolean;
 }
 
 export const DASHBOARD_I18N = {
@@ -341,18 +343,18 @@ async function writeManagedFile(
   content: string,
   marker: string,
   locale: Locale | undefined,
-): Promise<void> {
+): Promise<boolean> {
   const existing = app.vault.getAbstractFileByPath(path);
   if (existing instanceof TFile) {
     const current = await app.vault.cachedRead(existing);
     if (!current.includes(marker)) {
       throw new Error(labels(locale).errors.userFileConflict(path));
     }
-    await processIfChanged(app, existing, () => content);
-    return;
+    return processIfChanged(app, existing, () => content);
   }
   if (existing) throw new Error(labels(locale).errors.fileIsFolder(path));
   await app.vault.create(path, content);
+  return true;
 }
 
 async function collectDashboardItems(
@@ -422,16 +424,17 @@ export async function refreshBasesDashboard(
 
   const items = await collectDashboardItems(ctx, now);
   const desiredPaths = new Set<string>();
+  let changed = false;
   for (const item of items) {
     const path = normalizePath(`${itemsFolder}/${item.id}.md`);
     desiredPaths.add(path);
-    await writeManagedFile(
+    changed = (await writeManagedFile(
       ctx.app,
       path,
       itemContent(item, ctx.locale),
       "agent_llms_dashboard: true",
       ctx.locale,
-    );
+    )) || changed;
   }
 
   // ponytail: 사라진 투영은 삭제하지 않고 비활성화한다. 생성 파일에 사용자가 메모를
@@ -444,17 +447,17 @@ export async function refreshBasesDashboard(
     if (!isDashboardItemPath(file.path) || desiredPaths.has(file.path)) continue;
     const content = await ctx.app.vault.cachedRead(file);
     if (!content.includes("agent_llms_dashboard: true")) continue;
-    await processIfChanged(ctx.app, file, (current) =>
+    changed = (await processIfChanged(ctx.app, file, (current) =>
       current.replace(/^dashboard_active:\s*true\s*$/m, "dashboard_active: false")
-    );
+    )) || changed;
   }
 
-  await writeManagedFile(
+  changed = (await writeManagedFile(
     ctx.app,
     basePath,
     buildBasesDashboard(wikiFolder, ctx.locale),
     BASE_MARKER,
     ctx.locale,
-  );
-  return { basePath, itemCount: items.length };
+  )) || changed;
+  return { basePath, itemCount: items.length, changed };
 }

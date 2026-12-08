@@ -8,6 +8,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { TFile } from "obsidian";
 import fc from "fast-check";
+import { collectCatalogEntries } from "./wiki-structure";
 import {
   buildIndexCatalog,
   ensureWikiFolders,
@@ -256,5 +257,31 @@ describe("appendActivityLog — 로그 append(기존 로그 불변) (Req 4.5)", 
 
     expect(logFile.content).toContain("- 개행 없는 마지막 줄\n");
     expect(logFile.content).toContain("새 동작");
+  });
+});
+
+describe("collectCatalogEntries — 스케줄러와 update_index 도구가 같이 쓰는 목록 규칙", () => {
+  /** 경로만 가진 마크다운 파일 */
+  function md(path: string): TFile {
+    const name = path.split("/").pop() ?? path;
+    return Object.assign(new TFile(), { path, name, basename: name.replace(/\.md$/, ""), extension: "md" });
+  }
+
+  it("위키 폴더의 노트만 모으고, 플러그인이 만드는 목록·로그·리포트·대시보드 항목은 뺀다", () => {
+    const files = [
+      "Second Brain/index.md",
+      "Second Brain/log.md",
+      "Second Brain/Knowledge Gaps.md",
+      "Second Brain/Agent LLMs Dashboard Items/review-1.md",
+      "Second Brain/entities/Alice.md",
+      "Second Brain/메모.md",
+      "Elsewhere/note.md",
+    ].map(md);
+    const app = { vault: { getMarkdownFiles: () => files } } as unknown as Parameters<typeof collectCatalogEntries>[0];
+
+    expect(collectCatalogEntries(app, "Second Brain")).toEqual([
+      { path: "Second Brain/entities/Alice.md", title: "Alice", category: "entities" },
+      { path: "Second Brain/메모.md", title: "메모", category: "" },
+    ]);
   });
 });

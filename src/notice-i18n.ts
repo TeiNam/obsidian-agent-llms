@@ -98,6 +98,7 @@ export const NOTICE_I18N = {
     dashboardFailed: (reason: string) => `Bases dashboard failed: ${reason}`,
     reviewQueueEmpty: "Nothing to revisit right now.",
     schedulerBusy: "Second Brain cleanup is already running.",
+    schedulerIndexNotReady: "Second Brain cleanup skipped: the vault index is empty or still being built. Index the vault, then run it again.",
     schedulerDone: "Second Brain cleanup ran (catalog, gap report, and Bases dashboard refreshed).",
     schedulerAllFailed: (steps: string) =>
       `Second Brain cleanup failed: every step failed (${steps}). Check the console log.`,
@@ -270,6 +271,7 @@ export const NOTICE_I18N = {
     dashboardFailed: (reason: string) => `Bases 대시보드 갱신 실패: ${reason}`,
     reviewQueueEmpty: "지금 다시 볼 노트가 없습니다.",
     schedulerBusy: "Second Brain 정리가 이미 진행 중입니다.",
+    schedulerIndexNotReady: "볼트 색인이 비어 있거나 색인하는 중이라 Second Brain 정리를 건너뛰었습니다. 볼트를 색인한 뒤 다시 실행하세요.",
     schedulerDone: "Second Brain 정리(catalog·공백 리포트·Bases 대시보드 갱신)를 실행했습니다.",
     schedulerAllFailed: (steps: string) =>
       `Second Brain 정리 실패: 모든 단계가 실패했습니다 (${steps}). 콘솔 로그를 확인해 주세요.`,
@@ -439,6 +441,7 @@ export const NOTICE_I18N = {
     dashboardFailed: (reason: string) => `Basesダッシュボードの更新に失敗しました: ${reason}`,
     reviewQueueEmpty: "今見直すノートはありません。",
     schedulerBusy: "Second Brain整理はすでに実行中です。",
+    schedulerIndexNotReady: "ボルトのインデックスが空か作成中のため、Second Brain整理をスキップしました。ボルトをインデックスしてから再実行してください。",
     schedulerDone: "Second Brain整理(カタログ・ギャップレポート・Basesダッシュボードの更新)を実行しました。",
     schedulerAllFailed: (steps: string) =>
       `Second Brain整理に失敗しました: すべてのステップが失敗しました (${steps})。コンソールログを確認してください。`,

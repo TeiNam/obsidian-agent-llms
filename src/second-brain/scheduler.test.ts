@@ -103,6 +103,7 @@ describe("shouldRunScheduled — Property 12 (스케줄 트리거 판정 주기 
 import { vi } from "vitest";
 import { SecondBrainScheduler, type SecondBrainContext } from "./scheduler";
 import { DEFAULT_SECOND_BRAIN_SETTINGS, type SecondBrainSettings } from "../types";
+import { TFile, TFolder } from "obsidian";
 
 /** 제어 가능한 Promise(deferred) — 외부에서 resolve 시점을 제어한다. */
 function createDeferred(): { promise: Promise<void>; resolve: () => void } {
@@ -120,6 +121,7 @@ interface MockVault {
   create: ReturnType<typeof vi.fn>;
   modify: ReturnType<typeof vi.fn>;
   read: ReturnType<typeof vi.fn>;
+  getMarkdownFiles: ReturnType<typeof vi.fn>;
 }
 
 /** 테스트 컨텍스트 구성 결과 — 검증에 필요한 spy/핸들을 함께 노출한다. */
@@ -145,6 +147,10 @@ function buildHarness(overrides: {
   /** true면 모든 Vault 쓰기가 throw 하여 파이프라인 전 단계가 실패한다. */
   allStepsThrow?: boolean;
   settings?: Partial<SecondBrainSettings>;
+  /** 색인 항목 수 (기본 1 — 색인이 준비된 상태) */
+  indexSize?: number;
+  /** 볼트 전체를 색인하는 중인지 */
+  isIndexing?: boolean;
 } = {}): TestHarness {
   const settings: SecondBrainSettings = {
     ...DEFAULT_SECOND_BRAIN_SETTINGS,
@@ -187,6 +193,7 @@ function buildHarness(overrides: {
     create,
     modify,
     read,
+    getMarkdownFiles: vi.fn(() => []),
   };
 
   // indexer.getEntries: 기본은 빈 배열, 옵션 시 throw로 2단계(update-catalog)를 실패시킨다.
@@ -201,7 +208,11 @@ function buildHarness(overrides: {
 
   const ctx = {
     app: { vault } as unknown as SecondBrainContext["app"],
-    indexer: { getEntries } as unknown as SecondBrainContext["indexer"],
+    indexer: {
+      getEntries,
+      size: overrides.indexSize ?? 1,
+      isIndexing: overrides.isIndexing ?? false,
+    } as unknown as SecondBrainContext["indexer"],
     aiClient: {} as unknown as SecondBrainContext["aiClient"],
     settings,
     wikiFolder: settings.wikiFolder,
@@ -262,15 +273,13 @@ describe("SecondBrainScheduler — 단계 실패 격리 (Req 11.7, 11.6)", () =>
     // 반환값은 성공/실패 집계이며, 호출부가 이를 사용자에게 정확히 보고한다.
     const result = await scheduler.runCleanupPipeline(ctx, now);
     expect(result.ran).toBe(true);
-    // getEntries에 의존하는 세 단계(update-catalog, knowledge-gaps, bases-dashboard)가 실패하고
-    // 나머지(ensure-folders, activity-log)는 성공해야 한다.
-    expect(result.failed).toBe(3);
+    // 색인에 의존하는 두 단계(knowledge-gaps, bases-dashboard)가 실패하고
+    // 나머지(ensure-folders, update-catalog, activity-log)는 성공해야 한다.
+    // 목록(update-catalog)은 색인이 아니라 볼트의 위키 노트로 만든다.
+    expect(result.failedSteps).toEqual(["knowledge-gaps", "bases-dashboard"]);
     expect(result.succeeded).toBeGreaterThan(0);
-    expect(result.failedSteps).toContain("update-catalog");
-    expect(result.failedSteps).toContain("knowledge-gaps");
-    expect(result.failedSteps).toContain("bases-dashboard");
 
-    // 실패 단계(update-catalog)가 실제로 트리거되었는지 확인.
+    // 실패 단계가 실제로 트리거되었는지 확인.
     expect(getEntries).toHaveBeenCalled();
 
     // 1단계(ensure-folders)는 실패 단계 이전이라 수행됨.
@@ -397,5 +406,112 @@ describe("SecondBrainScheduler — 전멸 실행 후 냉각", () => {
 
     expect((await scheduler.maybeRun(ctx, 10 * HOUR)).ran).toBe(false);
     expect(persist).not.toHaveBeenCalled();
+  });
+});
+
+// ============================================
+// 색인이 준비되지 않았으면 건너뛴다 / 바뀐 것이 있을 때만 log.md 에 남긴다
+// ============================================
+describe("SecondBrainScheduler — 색인이 준비되지 않으면 건너뛴다", () => {
+  it.each([
+    ["색인이 비어 있으면", { indexSize: 0 }],
+    ["볼트를 색인하는 중이면", { isIndexing: true }],
+  ] as const)("%s 목록·리포트·대시보드를 건드리지 않는다", async (_label, index) => {
+    // 새 기기나 색인을 읽지 못한 직후에 돌면 목록을 "비어 있음"으로 바꾸고 대시보드 항목을 모두 끈다.
+    const { ctx, vault, persist } = buildHarness(index);
+    const scheduler = new SecondBrainScheduler();
+
+    const result = await scheduler.runCleanupPipeline(ctx, 1_000);
+
+    expect(result).toMatchObject({ ran: false, skipReason: "index-not-ready" });
+    expect(vault.createFolder).not.toHaveBeenCalled();
+    expect(vault.create).not.toHaveBeenCalled();
+    expect(persist).not.toHaveBeenCalled();
+    expect(ctx.settings.lastScheduledRun).toBe(0);
+  });
+
+  it("건너뛴 자동 실행은 실패 냉각을 걸지 않아, 색인이 준비되면 바로 돈다", async () => {
+    const empty = buildHarness({ indexSize: 0 });
+    const scheduler = new SecondBrainScheduler();
+    expect((await scheduler.maybeRun(empty.ctx, 1_000)).ran).toBe(false);
+
+    const ready = buildHarness();
+    expect((await scheduler.maybeRun(ready.ctx, 2_000)).ran).toBe(true);
+  });
+});
+
+describe("SecondBrainScheduler — 활동 기록(log.md)", () => {
+  const WIKI = DEFAULT_SECOND_BRAIN_SETTINGS.wikiFolder;
+  const LOG = `${WIKI}/log.md`;
+
+  /** 경로 → 내용을 기억하는 가짜 볼트. 같은 정리를 두 번 돌려 실제로 바뀐 것을 본다. */
+  function memoryVault() {
+    const files = new Map<string, string>();
+    const folders = new Map<string, TFolder>();
+    const fileAt = (path: string): TFile => {
+      const name = path.split("/").pop() ?? path;
+      return Object.assign(new TFile(), {
+        path, name, basename: name.replace(/\.[^.]+$/, ""), extension: name.split(".").pop() ?? "",
+      });
+    };
+    const vault = {
+      getAbstractFileByPath: (path: string) => (files.has(path) ? fileAt(path) : folders.get(path) ?? null),
+      createFolder: vi.fn(async (path: string) => {
+        folders.set(path, Object.assign(new TFolder(), { path, name: path.split("/").pop() ?? path }));
+      }),
+      create: vi.fn(async (path: string, content: string) => {
+        files.set(path, content);
+        return fileAt(path);
+      }),
+      read: async (file: TFile) => files.get(file.path) ?? "",
+      cachedRead: async (file: TFile) => files.get(file.path) ?? "",
+      process: vi.fn(async (file: TFile, update: (content: string) => string) => {
+        const next = update(files.get(file.path) ?? "");
+        files.set(file.path, next);
+        return next;
+      }),
+      getMarkdownFiles: () => [...files.keys()].filter((path) => path.endsWith(".md")).map(fileAt),
+      getFiles: () => [...files.keys()].map(fileAt),
+    };
+    return { vault, files };
+  }
+
+  function memoryContext(vault: ReturnType<typeof memoryVault>["vault"]): SecondBrainContext {
+    return {
+      app: { vault, metadataCache: { unresolvedLinks: {} } } as unknown as SecondBrainContext["app"],
+      indexer: { getEntries: () => [], size: 1, isIndexing: false } as unknown as SecondBrainContext["indexer"],
+      aiClient: {} as SecondBrainContext["aiClient"],
+      settings: { ...DEFAULT_SECOND_BRAIN_SETTINGS, enabled: true },
+      wikiFolder: WIKI,
+      persist: vi.fn(async () => undefined),
+    };
+  }
+
+  it("바뀐 것이 없는 실행은 log.md 에 쓰지 않는다", async () => {
+    // 매번 쓰면 log.md 가 매번 다시 임베딩되고, 두 기기에서 돌면 같은 기록이 두 줄씩 쌓인다.
+    const { vault, files } = memoryVault();
+    const ctx = memoryContext(vault);
+    const scheduler = new SecondBrainScheduler();
+
+    await scheduler.runCleanupPipeline(ctx, 1_000);
+    expect(files.get(LOG)?.trim().split("\n")).toHaveLength(1);
+
+    const second = await scheduler.runCleanupPipeline(ctx, 2_000);
+
+    expect(second).toMatchObject({ ran: true, failed: 0 });
+    expect(files.get(LOG)?.trim().split("\n")).toHaveLength(1);
+  });
+
+  it("목록이 바뀐 실행은 기록을 남긴다", async () => {
+    const { vault, files } = memoryVault();
+    const ctx = memoryContext(vault);
+    const scheduler = new SecondBrainScheduler();
+    await scheduler.runCleanupPipeline(ctx, 1_000);
+
+    files.set(`${WIKI}/entities/Alice.md`, "# Alice");
+    await scheduler.runCleanupPipeline(ctx, 2_000);
+
+    expect(files.get(`${WIKI}/index.md`)).toContain("Alice");
+    expect(files.get(LOG)?.trim().split("\n")).toHaveLength(2);
   });
 });

@@ -103,7 +103,9 @@ Block keys currently in use: `synthesis` (synthesize), `overview` / `modules` / 
 
 #### Scheduler
 
-The cleanup pipeline runs five non-destructive steps in order: ensure the wiki folders exist → refresh the `index.md` catalog → write the knowledge gap report → refresh the Bases dashboard → append to the activity log.
+The cleanup pipeline runs five non-destructive steps in order: ensure the wiki folders exist → refresh the `index.md` catalog → write the knowledge gap report → refresh the Bases dashboard → append to the activity log. The catalog lists the notes in the Wiki Folder by file name, the same way `update_index` does, and leaves out the plugin's own `index.md`, `log.md`, gap report, and dashboard items. The activity log gets a line only when an earlier step actually changed a file.
+
+The pipeline is skipped while the vault index is empty or still being built, so a new device or an index that failed to load cannot overwrite the gap report and the dashboard with empty results. A skipped automatic run does not start the failure cooldown; it runs at the next check once the index is ready.
 
 Step failures are isolated, so the remaining steps still run. If every step fails, the last-run timestamp is not updated. Automatic retries wait for a one-hour cooldown within the current app session, then run at the next eligible check.
 

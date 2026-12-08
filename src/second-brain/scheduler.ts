@@ -23,12 +23,12 @@ import {
   writeIndexCatalog,
   appendActivityLog,
   buildIndexCatalog,
-  WIKI_CATEGORIES,
-  type CatalogEntry,
+  collectCatalogEntries,
 } from "./wiki-structure";
 import { collectGaps, buildGapReport, writeGapReport } from "./knowledge-gaps";
 import type { Locale } from "../types";
 import { refreshBasesDashboard } from "./bases-dashboard";
+import { toolI18n } from "../tool-result-i18n";
 
 /**
  * Second Brain 실행 컨텍스트 (실행 래퍼에 주입).
@@ -119,24 +119,12 @@ export function shouldRunScheduled(
 interface PipelineStep {
   /** 로깅·진단용 단계 이름 */
   name: string;
-  /** 단계 실행 본체 */
-  run: (ctx: SecondBrainContext, now: number) => Promise<void>;
+  /** 단계 실행 본체. 노트를 실제로 만들거나 바꿨으면 true (활동 기록을 남길지 정한다) */
+  run: (ctx: SecondBrainContext, now: number) => Promise<boolean>;
 }
 
-/**
- * 인덱스 항목 경로에서 Wiki_Folder 기준 카테고리를 추론한다.
- * 예: "Second Brain/entities/foo.md" → "entities". 카테고리 폴더가 없으면 빈 문자열을
- * 반환하여 buildIndexCatalog가 "기타"로 분류하게 한다 (Req 4.6).
- */
-function inferCategory(path: string, wikiFolder: string): string {
-  const prefix = `${wikiFolder}/`;
-  if (!path.startsWith(prefix)) return "";
-  const rest = path.slice(prefix.length);
-  const slashIndex = rest.indexOf("/");
-  if (slashIndex < 0) return ""; // Wiki_Folder 루트 직속 노트 → 미분류
-  const category = rest.slice(0, slashIndex);
-  return (WIKI_CATEGORIES as readonly string[]).includes(category) ? category : "";
-}
+/** 활동 기록 단계 이름 (실패 보고용). 앞 단계가 무언가를 바꿨을 때만 돈다. */
+const ACTIVITY_LOG_STEP = "activity-log";
 
 /**
  * 비파괴 Cleanup_Pipeline 단계 정의 (Req 11.4).
@@ -144,37 +132,29 @@ function inferCategory(path: string, wikiFolder: string): string {
  * 노트 덮어쓰기성 작업(synthesize/reconcile 반영 등)은 사용자 확인을 유지해야 하므로
  * 자동 파이프라인에서 제외한다. 여기서는 다음 비파괴 작업만 수행한다.
  * 1) ensure-folders: Wiki_Folder/카테고리 폴더 보장(없으면 생성, 있으면 유지)
- * 2) update-catalog: 인덱스의 Wiki_Folder 노트로 카탈로그를 빌드하여 index.md 갱신
- *    (catalog Sentinel_Block만 교체 → 사용자 메모 보존)
+ * 2) update-catalog: 볼트의 Wiki_Folder 노트로 카탈로그를 빌드하여 index.md 갱신
+ *    (update_index 도구와 같은 규칙, catalog Sentinel_Block만 교체 → 사용자 메모 보존)
  * 3) knowledge-gaps: 구조적 공백(깨진 링크·스텁·고아·단방향)을 계산해 리포트 갱신
  *    (LLM 호출 없음, sentinel 블록만 교체 → 사용자 메모 보존)
  * 4) bases-dashboard: 결정·미해결 질문·오래된 지식·복습 큐 Base 갱신
- * 5) activity-log: 스케줄 실행 이력을 log.md에 한 줄 append(기존 로그 불변)
+ * 5) activity-log: 앞 단계가 무언가를 바꿨을 때만 log.md에 한 줄 append(기존 로그 불변).
+ *    매번 쓰면 log.md가 매번 다시 임베딩되고, 두 기기에서 돌면 같은 기록이 두 줄씩 쌓인다.
  */
 const CLEANUP_PIPELINE: PipelineStep[] = [
   {
     name: "ensure-folders",
     run: async (ctx) => {
       await ensureWikiFolders(ctx.app, ctx.wikiFolder);
+      // 폴더만 만든 것은 기록하지 않는다. 새 폴더면 뒤 단계가 노트를 만들며 기록이 남는다.
+      return false;
     },
   },
   {
     name: "update-catalog",
     run: async (ctx) => {
-      // 인덱싱된 전체 항목 중 Wiki_Folder 하위 노트만 카탈로그 대상으로 수집한다.
-      const prefix = `${ctx.wikiFolder}/`;
-      const catalogEntries: CatalogEntry[] = ctx.indexer
-        .getEntries()
-        .filter((entry) => entry.path.startsWith(prefix) && /\.md$/i.test(entry.path))
-        .map((entry) => ({
-          path: entry.path,
-          title: entry.title,
-          category: inferCategory(entry.path, ctx.wikiFolder),
-        }));
-
-      const catalog = buildIndexCatalog(catalogEntries, ctx.locale);
+      const catalog = buildIndexCatalog(collectCatalogEntries(ctx.app, ctx.wikiFolder), ctx.locale);
       // 카탈로그 본문은 catalog Sentinel_Block으로만 교체된다(User_Region 보존, Req 4.4).
-      await writeIndexCatalog(ctx.app, ctx.wikiFolder, catalog);
+      return writeIndexCatalog(ctx.app, ctx.wikiFolder, catalog);
     },
   },
   {
@@ -190,24 +170,12 @@ const CLEANUP_PIPELINE: PipelineStep[] = [
           | { unresolvedLinks?: Record<string, Record<string, number>> }
           | undefined)?.unresolvedLinks ?? {};
       const gaps = collectGaps(ctx.indexer.getEntries(), unresolved, ctx.wikiFolder);
-      await writeGapReport(ctx.app, ctx.wikiFolder, buildGapReport(gaps, ctx.locale));
+      return writeGapReport(ctx.app, ctx.wikiFolder, buildGapReport(gaps, ctx.locale));
     },
   },
   {
     name: "bases-dashboard",
-    run: async (ctx, now) => {
-      await refreshBasesDashboard(ctx, now);
-    },
-  },
-  {
-    name: "activity-log",
-    run: async (ctx) => {
-      await appendActivityLog(
-        ctx.app,
-        ctx.wikiFolder,
-        "스케줄 정리 실행(catalog·공백 리포트·Bases 대시보드 갱신)"
-      );
-    },
+    run: async (ctx, now) => (await refreshBasesDashboard(ctx, now)).changed,
   },
 ];
 
@@ -219,8 +187,13 @@ const CLEANUP_PIPELINE: PipelineStep[] = [
  */
 /** Cleanup_Pipeline 실행 결과. 호출부가 성공/실패를 사용자에게 정확히 알리는 데 사용한다. */
 export interface CleanupRunResult {
-  /** 실제로 실행되었는지(동시 실행 가드로 무시된 경우 false) */
+  /** 실제로 실행되었는지 (건너뛰었으면 false, 이유는 skipReason) */
   ran: boolean;
+  /**
+   * 건너뛴 이유. busy: 이미 실행 중. index-not-ready: 색인이 비었거나 색인하는 중이라
+   * 공백 리포트·대시보드가 틀린 결과로 덮일 수 있다.
+   */
+  skipReason?: "busy" | "index-not-ready";
   /** 성공한 단계 수 */
   succeeded: number;
   /** 실패한 단계 수 */
@@ -256,24 +229,38 @@ export class SecondBrainScheduler {
    * @param now 트리거 시각 (epoch ms). lastScheduledRun 완료 시각으로 사용된다.
    */
   async runCleanupPipeline(ctx: SecondBrainContext, now: number): Promise<CleanupRunResult> {
+    const skipped = (skipReason: CleanupRunResult["skipReason"]): CleanupRunResult =>
+      ({ ran: false, skipReason, succeeded: 0, failed: 0, failedSteps: [] });
     // 동시 실행 가드 — 두 번째 트리거는 무시한다 (Req 11.5)
-    if (this.running) return { ran: false, succeeded: 0, failed: 0, failedSteps: [] };
+    if (this.running) return skipped("busy");
+    // 새 기기나 색인을 읽지 못한 직후(빈 색인), 또는 색인하는 도중에 돌면 공백 리포트를
+    // "공백 없음"으로, 대시보드 항목을 모두 비활성으로 덮는다. 색인이 준비될 때까지 기다린다.
+    if (ctx.indexer.size === 0 || ctx.indexer.isIndexing) return skipped("index-not-ready");
     this.running = true;
 
     let succeeded = 0;
     const failedSteps: string[] = [];
+    const changedSteps: string[] = [];
+    // 단계 실패는 기록만 하고 나머지 단계를 계속 수행한다 (Req 11.7).
+    const runStep = async (name: string, run: () => Promise<boolean>): Promise<void> => {
+      try {
+        if (await run()) changedSteps.push(name);
+        succeeded++;
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        failedSteps.push(name);
+        console.error(`[SecondBrainScheduler] 파이프라인 단계 실패 (${name}): ${reason}`);
+      }
+    };
 
     try {
-      for (const step of CLEANUP_PIPELINE) {
-        try {
-          await step.run(ctx, now);
-          succeeded++;
-        } catch (error) {
-          // 단계 실패는 기록만 하고 나머지 단계를 계속 수행한다 (Req 11.7).
-          const reason = error instanceof Error ? error.message : String(error);
-          failedSteps.push(step.name);
-          console.error(`[SecondBrainScheduler] 파이프라인 단계 실패 (${step.name}): ${reason}`);
-        }
+      for (const step of CLEANUP_PIPELINE) await runStep(step.name, () => step.run(ctx, now));
+      if (changedSteps.length > 0) {
+        const message = toolI18n(ctx.locale).cleanupLogged(changedSteps.join(", "));
+        await runStep(ACTIVITY_LOG_STEP, async () => {
+          await appendActivityLog(ctx.app, ctx.wikiFolder, message);
+          return false;
+        });
       }
     } finally {
       // lastScheduledRun은 "한 단계라도 성공했을 때"만 완료 시각으로 갱신한다 (Req 11.6).

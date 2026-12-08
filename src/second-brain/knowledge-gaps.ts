@@ -286,16 +286,16 @@ export async function writeGapReport(
   app: App,
   wikiFolder: string,
   report: string,
-): Promise<void> {
+): Promise<boolean> {
   const path = normalizePath(`${wikiFolder}/${GAP_REPORT_FILE}`);
   const existing = app.vault.getAbstractFileByPath(path);
 
   if (existing instanceof TFile) {
-    await processIfChanged(app, existing, (content) =>
+    return processIfChanged(app, existing, (content) =>
       upsertGeneratedBlock(content, GAP_BLOCK_KEY, report)
     );
-    return;
   }
 
   await app.vault.create(path, upsertGeneratedBlock("", GAP_BLOCK_KEY, report));
+  return true;
 }
