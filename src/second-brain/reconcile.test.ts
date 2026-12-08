@@ -86,6 +86,8 @@ function makeContext(searchResult: GraphRagResult, llmText: string) {
       schedulerEnabled: false,
       schedulerIntervalHours: 24,
       lastScheduledRun: 0,
+      accessLog: {},
+      reviewSurfaced: {},
     },
     wikiFolder: "Second Brain",
     persist: vi.fn(async () => undefined),
