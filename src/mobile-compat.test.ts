@@ -82,10 +82,12 @@ function runtime(mobile = true, initial: Record<string, unknown> = {}, native: R
     registerInterval = vi.fn();
   }
   class ItemView { app = app; }
+  // 번들은 require("obsidian") 를 한 번만 부른다. instanceof 검사가 통하도록 같은 클래스를 돌려준다.
+  class MarkdownView {}
   const module = { exports: {} as any };
   const require = (id: string) => {
     if (id === "obsidian") return {
-      ...obsidian, Plugin, ItemView, Component: class {}, MarkdownView: class {},
+      ...obsidian, Plugin, ItemView, Component: class {}, MarkdownView,
       WorkspaceLeaf: class {}, MarkdownRenderer: { render: vi.fn() },
       Platform: { isMobileApp: mobile, isDesktopApp: !mobile },
       addIcon: vi.fn(), getAllTags: () => [],
@@ -103,7 +105,7 @@ function runtime(mobile = true, initial: Record<string, unknown> = {}, native: R
     window: { crypto: globalThis.crypto, setTimeout, clearTimeout, setInterval: vi.fn(() => 1) },
   });
   const plugin = new module.exports.default();
-  return { plugin, app, nativeLoads, secretStorage, data: () => data };
+  return { plugin, app, nativeLoads, secretStorage, MarkdownView, data: () => data };
 }
 
 describe("모바일 배포 번들", () => {
@@ -301,21 +303,31 @@ describe("모바일 배포 번들", () => {
     expect(plugin.aiClient.converse.mock.calls[0][1].some((tool: any) => tool.name === "read_note")).toBe(true);
   });
 
-  it("태그 재생성 시 기존 태그를 제거하면서 제목·공백·줄바꿈을 보존한다", async () => {
-    const { plugin, app } = runtime();
+  it("태그 생성은 본문을 바꾸지 않고 frontmatter 의 tags 에만 더한다", async () => {
+    // 예전에는 본문의 #이전·#태그 같은 토큰을 지우고(코드의 #include 도 지워졌다) 파일 전체를 덮어썼다.
+    const { plugin, app, MarkdownView } = runtime();
     await plugin.onload();
     const file = app.vault.getMarkdownFiles()[0];
-    const body = "# 제목\n## 소제목\n본문 #이전 #태그\n#마지막\n다음 줄";
-    await app.vault.modify(file, `---\ntags: [이전]\naliases: [보존]\n---\n${body}`);
-    app.workspace.getLeavesOfType.mockReturnValue([{ view: { file } }] as any);
+    const original = "---\ntags: [이전]\naliases: [보존]\n---\n# 제목\n본문 #이전 #태그\n```c\n#include <stdio.h>\n```";
+    await app.vault.modify(file, original);
+    app.vault.modify.mockClear();
+    const frontmatter: Record<string, unknown> = { tags: ["이전"], aliases: ["보존"] };
+    Object.assign(app.metadataCache, { getFileCache: () => ({ frontmatter: { ...frontmatter } }) });
+    const processFrontMatter = vi.fn(async (_file: unknown, fn: (fm: Record<string, unknown>) => void) => fn(frontmatter));
+    Object.assign(app, { fileManager: { processFrontMatter } });
+    app.workspace.getLeavesOfType.mockReturnValue([{ view: Object.assign(new MarkdownView(), { file }) }] as any);
     plugin.aiClient.converse = vi.fn().mockResolvedValue({
-      contentBlocks: [{ type: "text", text: "새태그, 문서, 테스트" }],
+      contentBlocks: [{ type: "text", text: "새태그, 이전, 테스트" }],
     });
+
     const view = plugin.registerView.mock.calls[0][1]({});
     await view.generateTags();
-    expect(await app.vault.read()).toBe(
-      "---\naliases: [보존]\ntags:\n  - 새태그\n  - 문서\n  - 테스트\n---\n# 제목\n## 소제목\n본문  \n\n다음 줄"
-    );
+
+    // 모델은 frontmatter 를 뺀 본문을 기존 태그까지 그대로 받는다.
+    expect(plugin.aiClient.converse.mock.calls[0][0][0].content[0].text).toContain("본문 #이전 #태그");
+    expect(app.vault.modify).not.toHaveBeenCalled();
+    expect(await app.vault.read()).toBe(original);
+    expect(frontmatter).toEqual({ tags: ["이전", "새태그", "테스트"], aliases: ["보존"] });
   });
 
   it.each([true, false])("모바일=%s: Enter와 IME 조합 중 전송 동작을 구분한다", async (mobile) => {

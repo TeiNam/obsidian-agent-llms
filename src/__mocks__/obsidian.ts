@@ -31,6 +31,20 @@ export class App {
 }
 
 // 테스트 환경에서는 경로를 그대로 반환하는 스텁
+/** Obsidian getFrontMatterInfo 대역: 맨 앞의 `---` 블록 위치와 본문 시작 위치. */
+export function getFrontMatterInfo(content: string): {
+  exists: boolean;
+  frontmatter: string;
+  from: number;
+  to: number;
+  contentStart: number;
+} {
+  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(content);
+  if (!match) return { exists: false, frontmatter: "", from: 0, to: 0, contentStart: 0 };
+  const from = content.indexOf("\n") + 1;
+  return { exists: true, frontmatter: match[1], from, to: from + match[1].length, contentStart: match[0].length };
+}
+
 export function normalizePath(path: string): string {
   return path;
 }

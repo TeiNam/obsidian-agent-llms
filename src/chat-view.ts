@@ -1,4 +1,4 @@
-import { Component, ItemView, WorkspaceLeaf, MarkdownRenderer, setIcon, MarkdownView, TFile, FuzzySuggestModal, Notice, Platform } from "obsidian";
+import { Component, ItemView, WorkspaceLeaf, MarkdownRenderer, setIcon, MarkdownView, TFile, FuzzySuggestModal, Notice, Platform, getFrontMatterInfo } from "obsidian";
 import type GeminiAssistantPlugin from "./main";
 import type { ChatMessage, ConverseMessage, ContentBlockToolUse, ModelInfo, ChatSession, EffortLevel } from "./types";
 import { TOOLS } from "./obsidian-tools";
@@ -34,6 +34,7 @@ import { SessionListModal } from "./modals/session-list-modal";
 import { ToolConfirmModal } from "./modals/tool-confirm-modal";
 import { parseEffortCommand, resolveEffortCommand } from "./effort-command";
 import { voidAsync } from "./async-utils";
+import { addTagsToNote, parseTagResponse, MIN_GENERATED_TAGS } from "./tag-generator";
 
 export const VIEW_TYPE = BRANDING.viewType;
 
@@ -1447,69 +1448,26 @@ export class ChatView extends ItemView {
     }
 
 
-  // 현재 노트에 AI 기반 태그 자동 생성
+  // 현재 노트에 AI 기반 태그 자동 생성.
+  // 본문은 그대로 두고 frontmatter 의 tags 에만 더한다(tag-generator).
   private async generateTags(): Promise<void> {
-    // 현재 열린 마크다운 노트 찾기
-    const markdownLeaves = this.app.workspace.getLeavesOfType("markdown");
-    const sorted = markdownLeaves.sort(
+    const leaf = [...this.app.workspace.getLeavesOfType("markdown")].sort(
       (a, b) => leafActiveTime(b) - leafActiveTime(a)
-    );
-    const leaf = sorted[0];
-    if (!leaf) {
+    )[0];
+    const file = leaf?.view instanceof MarkdownView ? leaf.view.file : null;
+    if (!file) {
       new Notice(this.t.noOpenNote);
       return;
-    }
-    const view = leaf.view as MarkdownView;
-    if (!view?.file) {
-      new Notice(this.t.noOpenNote);
-      return;
-    }
-
-    const file = view.file;
-    const content = await this.app.vault.cachedRead(file);
-
-    const hasFrontmatter = content.startsWith("---");
-
-    // 본문에서 인라인 태그(#태그) 수집 및 제거용 준비
-    let bodyContent = content;
-    let frontmatterSection = "";
-    let frontmatterEnd = -1;
-
-    if (hasFrontmatter) {
-      frontmatterEnd = content.indexOf("---", 3);
-      if (frontmatterEnd > 0) {
-        frontmatterSection = content.substring(0, frontmatterEnd + 3);
-        bodyContent = content.substring(frontmatterEnd + 3);
-      }
-    }
-
-    // 본문 내 인라인 태그(#태그) 제거 — 헤딩(## 등)은 제외
-    const cleanedBody = bodyContent.replace(/(^|\s)#(?!#)([^\s#]+)/gm, "$1");
-
-    // 기존 frontmatter에서 tags/tag 속성 제거
-    let cleanedFrontmatter = frontmatterSection;
-    if (hasFrontmatter && frontmatterEnd > 0) {
-      // YAML 리스트 형식 tags 제거 (tags:\n  - xxx\n  - yyy)
-      cleanedFrontmatter = cleanedFrontmatter.replace(/^(tags|tag):[ \t]*\n(?:[ \t]+-[ \t]+.*\n?)*/gm, "");
-      // 인라인 형식 tags 제거 (tags: [xxx, yyy] 또는 tags: xxx)
-      cleanedFrontmatter = cleanedFrontmatter.replace(/^(tags|tag):[ \t]+.*\n?/gm, "");
     }
 
     new Notice(this.t.generatingTags);
-
     try {
-      // AI에게 태그 생성 요청 (인라인 태그 제거된 본문 기반)
+      const content = await this.app.vault.cachedRead(file);
+      // 본문의 기존 태그도 그대로 보낸다. 모델이 이미 쓰는 태그와 어울리는 태그를 고른다.
+      const body = content.slice(getFrontMatterInfo(content).contentStart);
       const tagMessages: ConverseMessage[] = [
-        {
-          role: "user",
-          content: [
-            {
-              text: this.t.tagPrompt(file.basename, cleanedBody.slice(0, 4000)),
-            },
-          ],
-        },
+        { role: "user", content: [{ text: this.t.tagPrompt(file.basename, body.slice(0, 4000)) }] },
       ];
-
       const result = await this.plugin.aiClient.converse(tagMessages, []);
       const textBlock = result.contentBlocks.find((b) => b.type === "text");
       if (!textBlock || textBlock.type !== "text") {
@@ -1517,43 +1475,17 @@ export class ChatView extends ItemView {
         return;
       }
 
-      // 응답에서 태그 파싱 (다양한 AI 응답 형식 대응)
-      const rawTags = textBlock.text.trim();
-      const tags = rawTags
-        .split(/[,，、\n]+/)
-        .map((t) => t.trim())
-        .map((t) => t.replace(/^-\s*/, ""))
-        .map((t) => t.replace(/^tags:\s*/i, ""))
-        .map((t) => t.replace(/`/g, ""))
-        .map((t) => t.replace(/^#+\s*/, ""))
-        .map((t) => t.trim())
-        .filter((t) => t.length > 0)
-        .slice(0, 5);
-
-      if (tags.length < 3) {
+      const tags = parseTagResponse(textBlock.text);
+      if (tags.length < MIN_GENERATED_TAGS) {
         new Notice(this.t.tagsExtractFail);
         return;
       }
 
-      // frontmatter에 tags 삽입
-      const tagYaml = `tags:\n${tags.map((t) => `  - ${t}`).join("\n")}`;
-      let newContent: string;
-
-      if (hasFrontmatter && frontmatterEnd > 0) {
-        // 기존 frontmatter에서 tags 제거 후 재삽입
-        const fmInner = cleanedFrontmatter.substring(0, cleanedFrontmatter.lastIndexOf("---")).trimEnd();
-        newContent = `${fmInner}\n${tagYaml}\n---${cleanedBody}`;
-      } else {
-        // frontmatter 새로 생성
-        newContent = `---\n${tagYaml}\n---\n${cleanedBody}`;
-      }
-
-      await this.app.vault.modify(file, newContent);
-      // 참고: 태그 삽입은 사용자가 명시적으로 요청한 작업이므로 vault.modify 사용이 적절
-      new Notice(this.t.tagsAdded(tags.join(", ")));
+      const added = await addTagsToNote(this.app, file, tags);
+      new Notice(added.length > 0 ? this.t.tagsAdded(added.join(", ")) : this.t.tagsAlreadyPresent);
     } catch (error) {
       console.error("Tag generation error:", error);
-      new Notice(this.t.tagsError((error as Error).message));
+      new Notice(this.t.tagsError(error instanceof Error ? error.message : String(error)));
     }
   }
 
