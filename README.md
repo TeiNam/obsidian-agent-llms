@@ -227,7 +227,7 @@ This plugin makes network requests to the following external services:
 - **Ollama** — When using the Ollama backend, requests are sent to your Ollama server (default `http://localhost:11434`), which is local unless you point it elsewhere.
 - **Web Clipper** — When using the Web Clipper feature, the plugin fetches the target URL to retrieve page content for summarization.
 - **MCP Servers (Desktop Only)** — When MCP servers are configured, the plugin communicates with locally spawned MCP server processes via stdio.
-- **Sponsor banner** — Opening the settings screen loads the sponsor button image from `cdn.buymeacoffee.com`.
+- **Sponsor banner** — Opening the settings screen, or the one-time 1.0.0 update notice, loads the sponsor button image from `cdn.buymeacoffee.com`.
 
 No data is sent to any third-party analytics or tracking services.
 

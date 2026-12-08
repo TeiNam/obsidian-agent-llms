@@ -6,6 +6,7 @@ import { updateBranding } from "../branding";
 import { activeChatModelId, clampEffort } from "../provider-utils";
 import { forEachChatView } from "../chat-view-hooks";
 import type { SectionContext } from "./types";
+import { renderSponsorBanner } from "../sponsor-banner";
 
 /** 제목 없는 첫 묶음: 플러그인 소개, 언어, AI 백엔드. */
 export function addGeneralSettings(tab: GeminiSettingTab, ctx: SectionContext): void {
@@ -76,20 +77,7 @@ export function addAboutSettings(ctx: SectionContext): void {
   addSetting(t.sponsorLabel, undefined, (setting) => {
     const sponsorRow = setting.settingEl;
     sponsorRow.empty();
-    sponsorRow.addClass("ba-about-sponsor");
-    sponsorRow.createSpan({ text: t.sponsorLabel });
-    const sponsorLink = sponsorRow.createEl("a", {
-      href: "https://buymeacoffee.com/teinam",
-    });
-    sponsorLink.setAttr("target", "_blank");
-    sponsorLink.createEl("img", {
-      attr: {
-        src: "https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png",
-        alt: "Buy Me A Coffee",
-        height: "36",
-      },
-      cls: "ba-sponsor-img",
-    });
+    renderSponsorBanner(sponsorRow, t.sponsorLabel);
   }, false);
 
   // 사용자 가이드 — 후원 배너 아래에 둔다.

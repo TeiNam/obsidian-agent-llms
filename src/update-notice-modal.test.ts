@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { UpdateNoticeModal } from "./modals/update-notice-modal";
-import { NOTICE_I18N } from "./notice-i18n";
+import { UPDATE_NOTICE_I18N } from "./update-notice-i18n";
+import { SPONSOR_URL } from "./sponsor-banner";
 
 /** contentEl 대역. 만든 요소, 글자, 클릭 핸들러를 기록한다. */
 function fakeElement(tag = "div", options: Record<string, unknown> = {}): any {
@@ -17,6 +18,9 @@ function fakeElement(tag = "div", options: Record<string, unknown> = {}): any {
   el.addEventListener = (type: string, listener: () => void) => {
     listeners[type] = listener;
   };
+  el.addClass = (cls: string) => {
+    el.cls = cls;
+  };
   el.empty = () => {
     children.length = 0;
   };
@@ -26,24 +30,33 @@ function fakeElement(tag = "div", options: Record<string, unknown> = {}): any {
 const allElements = (el: any): any[] => [el, ...el.children.flatMap(allElements)];
 
 describe("UpdateNoticeModal", () => {
-  it("뺀 기능·새 기능·바뀐 점·고친 점을 사용자 언어로 모두 보여 주고, 확인을 누르면 닫힌다", () => {
-    const t = NOTICE_I18N.ko.updateNotice;
+  it("대규모 업데이트 제목과 전체 변경 내역을 사용자 언어로 보여 주고, 확인을 누르면 닫힌다", () => {
+    const t = UPDATE_NOTICE_I18N.ko;
     const modal = new UpdateNoticeModal({} as never, "ko");
     (modal as any).contentEl = fakeElement();
     let isClosed = false;
     modal.close = () => {
       isClosed = true;
     };
+    let title = "";
+    modal.setTitle = (text: string) => {
+      title = text;
+      return modal;
+    };
     modal.onOpen();
     const elements = allElements((modal as any).contentEl);
 
-    const sections = [t.removed, t.added, t.changed, t.fixed];
+    expect(title).toBe("Agent LLMs 1.0.0 대규모 업데이트 안내");
+    const sections = [t.sections.removed, t.sections.added, t.sections.changed, t.sections.fixed, t.sections.security];
     expect(elements.filter((el) => el.tag === "h4").map((el) => el.text)).toEqual(sections.map((s) => s.heading));
     expect(elements.filter((el) => el.tag === "li").map((el) => el.text)).toEqual(
       sections.flatMap((s) => Object.values(s.items))
     );
-    expect(elements.some((el) => el.text === t.removed.note)).toBe(true);
-    expect(elements.find((el) => el.tag === "a")?.href).toContain("CHANGELOG.md");
+    expect(elements.some((el) => el.text === t.sections.removed.note)).toBe(true);
+    expect(elements.some((el) => el.tag === "a" && el.href.includes("CHANGELOG.md"))).toBe(true);
+    // 하단 후원 배너: 안내 문구와 후원 링크
+    expect(elements.some((el) => el.text === t.sponsor)).toBe(true);
+    expect(elements.some((el) => el.tag === "a" && el.href === SPONSOR_URL)).toBe(true);
     elements.find((el) => el.tag === "button" && el.text === t.ok).listeners.click();
     expect(isClosed).toBe(true);
   });

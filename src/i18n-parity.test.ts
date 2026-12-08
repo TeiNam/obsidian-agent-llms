@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { I18N } from "./settings-tab";
 import { VIEW_I18N } from "./chat-view-i18n";
 import { NOTICE_I18N } from "./notice-i18n";
+import { UPDATE_NOTICE_I18N } from "./update-notice-i18n";
 import { TOOL_I18N } from "./tool-result-i18n";
 import { CLIPPER_I18N } from "./web-clipper";
 import { AI_CHANGE_I18N } from "./modals/ai-change-ledger-modal";
@@ -36,6 +37,7 @@ const DICTS = {
   I18N: I18N as Record<Locale, Record<string, unknown>>,
   VIEW_I18N: VIEW_I18N as Record<Locale, Record<string, unknown>>,
   NOTICE_I18N: NOTICE_I18N as Record<Locale, Record<string, unknown>>,
+  UPDATE_NOTICE_I18N: UPDATE_NOTICE_I18N as unknown as Record<Locale, Record<string, unknown>>,
   TOOL_I18N: TOOL_I18N as Record<Locale, Record<string, unknown>>,
   CLIPPER_I18N: CLIPPER_I18N as unknown as Record<Locale, Record<string, unknown>>,
   AI_CHANGE_I18N: AI_CHANGE_I18N as unknown as Record<Locale, Record<string, unknown>>,
