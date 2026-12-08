@@ -60,6 +60,7 @@ export const VIEW_I18N = {
     harvestSession: "Harvest conclusions",
     harvestRunning: "Extracting conclusions...",
     sessionDate: (d: string) => `${d}`,
+    sessionMessageCount: (n: number) => `${n} ${n === 1 ? "message" : "messages"}`,
     searchPlaceholder: "Search for a note to attach...",
     binaryUnsupported: (ext: string, backend: string, supported: string) =>
       supported === ""
@@ -245,6 +246,7 @@ ${content}`,
     harvestSession: "결론 수확",
     harvestRunning: "결론을 추출하는 중...",
     sessionDate: (d: string) => `${d}`,
+    sessionMessageCount: (n: number) => `메시지 ${n}개`,
     searchPlaceholder: "첨부할 노트를 검색하세요...",
     binaryUnsupported: (ext: string, backend: string, supported: string) =>
       supported === ""
@@ -430,6 +432,7 @@ ${content}`,
     harvestSession: "結論の収穫",
     harvestRunning: "結論を抽出中...",
     sessionDate: (d: string) => `${d}`,
+    sessionMessageCount: (n: number) => `メッセージ${n}件`,
     searchPlaceholder: "添付するノートを検索...",
     binaryUnsupported: (ext: string, backend: string, supported: string) =>
       supported === ""

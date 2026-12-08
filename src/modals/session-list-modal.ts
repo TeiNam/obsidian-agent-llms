@@ -92,7 +92,7 @@ export class SessionListModal extends Modal {
       const dateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")} ${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
       infoEl.createDiv({
         cls: "ba-session-date",
-        text: `${this.t.sessionDate(dateStr)} · ${session.messages.length} messages`,
+        text: `${this.t.sessionDate(dateStr)} · ${this.t.sessionMessageCount(session.messages.length)}`,
       });
 
       // 검색어가 메시지에서 매칭됐으면 그 주변을 미리보기로 표시
