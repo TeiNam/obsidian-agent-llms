@@ -304,9 +304,13 @@ export class OpenAIClient implements IAiClient {
 
       return await this.readStream(response, onTextDelta, abortSignal);
     } catch (error) {
-      // 사용자 abort 또는 연결 타임아웃에 의한 중단은 부분 결과로 정상 종료한다(Req 9.3, 9.4).
-      if (isAbortError(error, abortSignal) || controller.signal.aborted) {
+      // 사용자 중지는 부분 결과로 정상 종료한다(Req 9.3, 9.4). 받은 텍스트는 이미 onTextDelta 로 넘겼다.
+      if (abortSignal?.aborted) {
         return { contentBlocks: [], stopReason: "end_turn" };
+      }
+      // 연결 시간 초과는 오류다. 빈 답으로 돌려주면 사용자는 요청이 실패한 줄 모른다.
+      if (controller.signal.aborted) {
+        throw new Error(noticeI18n(this.settings.language).errTimeout("OpenAI", LIST_TIMEOUT_MS / 1000));
       }
       // 그 외 스트림/네트워크 오류는 부분 응답을 정상 반환하지 않고 전파한다(Req 4.7, 10.6).
       throw error;

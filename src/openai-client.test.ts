@@ -254,6 +254,22 @@ describe("OpenAIClient.converse abort 처리", () => {
     expect(result.stopReason).toBe("end_turn");
   });
 
+  it("응답 헤더가 오지 않아 시간 초과되면 빈 답이 아니라 시간 초과 오류를 던진다", async () => {
+    // 예전에는 연결 시간 초과를 사용자 중지처럼 다뤄, 빈 답을 정상 결과로 돌려줬다.
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", vi.fn((_url: string, init: RequestInit) => new Promise((_resolve, reject) => {
+      init.signal?.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" })));
+    })));
+    const client = new OpenAIClient(makeSettings());
+
+    const pending = client.converse([{ role: "user", content: [{ text: "hi" }] }]);
+    const assertion = expect(pending).rejects.toThrow(
+      new RegExp(escapeRegExp(NOTICE_I18N.en.errTimeout("OpenAI", 0).replace(" after 0s.", "")))
+    );
+    await vi.advanceTimersByTimeAsync(10000);
+    await assertion;
+  });
+
   it("스트림 도중 abort 시 reader.cancel 후 부분 텍스트를 보존하며 정상 종료한다 (Req 9.2~9.4)", async () => {
     const controller = new AbortController();
     let cancelled = false;
