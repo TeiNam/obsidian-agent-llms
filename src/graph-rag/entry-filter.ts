@@ -6,7 +6,85 @@
 //
 // Vault I/O도 LLM 호출도 하지 않는다. 판정 규칙만 담아 테스트 가능하게 둔다.
 
-import type { VaultIndexEntry } from "../types";
+import type { Locale, VaultIndexEntry } from "../types";
+
+const j = (value: unknown): string => JSON.stringify(value);
+const OPERATORS = "=, !=, >, >=, <, <=, ~";
+
+/** 필터 검증 오류와 조건 요약 문구. 도구 결과로 채팅에 그대로 보이므로 사용자 언어를 따른다. */
+export const ENTRY_FILTER_I18N = {
+  en: {
+    folderNotString: (v: unknown) => `folder must be a string: ${j(v)}`,
+    folderUnparsable: (v: string) => `Could not parse folder: ${v}`,
+    tagItemsNotString: (v: unknown) => `tags items must be strings: ${j(v)}`,
+    tagsUnparsable: (v: string) => `Could not parse tags: ${v}`,
+    tagsWrongType: (v: unknown) => `tags must be a string or an array of strings: ${j(v)}`,
+    propertiesWrongType: (v: unknown) =>
+      `properties must be a condition string or an array of strings: ${j(v)}`,
+    propertyItemNotString: (v: unknown) => `properties items must be strings: ${j(v)}`,
+    propertyFormat: (v: string) =>
+      `A property condition must look like "key=value": ${v} (supported: ${OPERATORS})`,
+    dateFormat: (key: string, v: unknown) => `${key} must be "YYYY-MM-DD" (got: ${j(v)}).`,
+    rangeInverted: (after: string, before: string) =>
+      `modifiedAfter (${after}) is later than modifiedBefore (${before}).`,
+    folder: (f: string) => `folder "${f}"`,
+    tags: (list: string) => `tags ${list}`,
+    or: " or ",
+    modifiedRange: (a: string, b: string) => `modified ${a} ~ ${b}`,
+    modifiedAfter: (a: string) => `modified on or after ${a}`,
+    modifiedBefore: (b: string) => `modified on or before ${b}`,
+    properties: (list: string) => `properties ${list}`,
+    and: " and ",
+  },
+  ko: {
+    folderNotString: (v: unknown) => `folder는 문자열이어야 합니다: ${j(v)}`,
+    folderUnparsable: (v: string) => `folder를 해석할 수 없습니다: ${v}`,
+    tagItemsNotString: (v: unknown) => `tags의 원소는 문자열이어야 합니다: ${j(v)}`,
+    tagsUnparsable: (v: string) => `tags를 해석할 수 없습니다: ${v}`,
+    tagsWrongType: (v: unknown) => `tags는 문자열 또는 문자열 배열이어야 합니다: ${j(v)}`,
+    propertiesWrongType: (v: unknown) =>
+      `properties는 조건 문자열 또는 문자열 배열이어야 합니다: ${j(v)}`,
+    propertyItemNotString: (v: unknown) => `properties의 원소는 문자열이어야 합니다: ${j(v)}`,
+    propertyFormat: (v: string) =>
+      `속성 조건은 "키=값" 형식이어야 합니다: ${v} (지원: ${OPERATORS})`,
+    dateFormat: (key: string, v: unknown) =>
+      `${key}는 "YYYY-MM-DD" 형식이어야 합니다 (받은 값: ${j(v)}).`,
+    rangeInverted: (after: string, before: string) =>
+      `modifiedAfter(${after})가 modifiedBefore(${before})보다 뒤입니다.`,
+    folder: (f: string) => `폴더 "${f}"`,
+    tags: (list: string) => `태그 ${list}`,
+    or: " 또는 ",
+    modifiedRange: (a: string, b: string) => `수정일 ${a} ~ ${b}`,
+    modifiedAfter: (a: string) => `수정일 ${a} 이후`,
+    modifiedBefore: (b: string) => `수정일 ${b} 까지`,
+    properties: (list: string) => `속성 ${list}`,
+    and: " 그리고 ",
+  },
+  ja: {
+    folderNotString: (v: unknown) => `folder は文字列である必要があります: ${j(v)}`,
+    folderUnparsable: (v: string) => `folder を解釈できません: ${v}`,
+    tagItemsNotString: (v: unknown) => `tags の要素は文字列である必要があります: ${j(v)}`,
+    tagsUnparsable: (v: string) => `tags を解釈できません: ${v}`,
+    tagsWrongType: (v: unknown) => `tags は文字列または文字列の配列である必要があります: ${j(v)}`,
+    propertiesWrongType: (v: unknown) =>
+      `properties は条件文字列または文字列の配列である必要があります: ${j(v)}`,
+    propertyItemNotString: (v: unknown) => `properties の要素は文字列である必要があります: ${j(v)}`,
+    propertyFormat: (v: string) =>
+      `プロパティ条件は "キー=値" の形式である必要があります: ${v} (対応: ${OPERATORS})`,
+    dateFormat: (key: string, v: unknown) =>
+      `${key} は "YYYY-MM-DD" 形式である必要があります (受け取った値: ${j(v)})。`,
+    rangeInverted: (after: string, before: string) =>
+      `modifiedAfter (${after}) が modifiedBefore (${before}) より後になっています。`,
+    folder: (f: string) => `フォルダ "${f}"`,
+    tags: (list: string) => `タグ ${list}`,
+    or: " または ",
+    modifiedRange: (a: string, b: string) => `更新日 ${a} ~ ${b}`,
+    modifiedAfter: (a: string) => `更新日 ${a} 以降`,
+    modifiedBefore: (b: string) => `更新日 ${b} まで`,
+    properties: (list: string) => `プロパティ ${list}`,
+    and: " かつ ",
+  },
+};
 
 /** search_vault의 선택적 필터 조건. 모든 필드가 optional이며 AND로 결합된다. */
 export interface SearchFilter {
@@ -121,10 +199,14 @@ export function parsePropertyFilter(raw: string): PropertyFilter | null {
  * 처럼 넘겼을 때 필터가 무시된 채 전체 검색 결과를 받으면, 모델도 사용자도
  * 조건이 적용되지 않았다는 사실을 모른다.
  */
-export function normalizeSearchFilter(raw: Record<string, unknown>): {
+export function normalizeSearchFilter(
+  raw: Record<string, unknown>,
+  locale: Locale = "en"
+): {
   filter: SearchFilter;
   problems: string[];
 } {
+  const t = ENTRY_FILTER_I18N[locale];
   const filter: SearchFilter = {};
   const problems: string[] = [];
 
@@ -132,10 +214,10 @@ export function normalizeSearchFilter(raw: Record<string, unknown>): {
   // 범위를 좁혀 물었는데 범위 밖 노트로 답하게 된다. 날짜 필터와 같은 규약으로 오류를 낸다.
   if (raw.folder !== undefined) {
     if (typeof raw.folder !== "string") {
-      problems.push(`folder는 문자열이어야 합니다: ${JSON.stringify(raw.folder)}`);
+      problems.push(t.folderNotString(raw.folder));
     } else if (raw.folder.trim() !== "") {
       const folder = normalizeFolder(raw.folder);
-      if (folder === "") problems.push(`folder를 해석할 수 없습니다: ${raw.folder}`);
+      if (folder === "") problems.push(t.folderUnparsable(raw.folder));
       else filter.folder = folder;
     }
   }
@@ -144,7 +226,7 @@ export function normalizeSearchFilter(raw: Record<string, unknown>): {
     if (Array.isArray(raw.tags)) {
       const nonStrings = raw.tags.filter((t) => typeof t !== "string");
       if (nonStrings.length > 0) {
-        problems.push(`tags의 원소는 문자열이어야 합니다: ${JSON.stringify(nonStrings)}`);
+        problems.push(t.tagItemsNotString(nonStrings));
       }
       const tags = raw.tags
         .filter((t): t is string => typeof t === "string")
@@ -152,17 +234,17 @@ export function normalizeSearchFilter(raw: Record<string, unknown>): {
         .filter((t) => t !== "");
       if (tags.length > 0) filter.tags = Array.from(new Set(tags));
       else if (raw.tags.length > 0 && nonStrings.length === 0) {
-        problems.push(`tags를 해석할 수 없습니다: ${JSON.stringify(raw.tags)}`);
+        problems.push(t.tagsUnparsable(JSON.stringify(raw.tags)));
       }
     } else if (typeof raw.tags === "string") {
       // 단일 문자열도 받아준다. 모델이 배열 대신 문자열을 넘기는 일이 잦다.
       if (raw.tags.trim() !== "") {
         const one = normalizeTag(raw.tags);
-        if (one === "") problems.push(`tags를 해석할 수 없습니다: ${raw.tags}`);
+        if (one === "") problems.push(t.tagsUnparsable(raw.tags));
         else filter.tags = [one];
       }
     } else {
-      problems.push(`tags는 문자열 또는 문자열 배열이어야 합니다: ${JSON.stringify(raw.tags)}`);
+      problems.push(t.tagsWrongType(raw.tags));
     }
   }
 
@@ -174,22 +256,18 @@ export function normalizeSearchFilter(raw: Record<string, unknown>): {
           ? raw.properties
           : null;
     if (values === null) {
-      problems.push(
-        `properties는 조건 문자열 또는 문자열 배열이어야 합니다: ${JSON.stringify(raw.properties)}`
-      );
+      problems.push(t.propertiesWrongType(raw.properties));
     } else {
       const parsed: PropertyFilter[] = [];
       for (const value of values) {
         if (typeof value !== "string") {
-          problems.push(`properties의 원소는 문자열이어야 합니다: ${JSON.stringify(value)}`);
+          problems.push(t.propertyItemNotString(value));
           continue;
         }
         if (value.trim() === "") continue;
         const condition = parsePropertyFilter(value);
         if (!condition) {
-          problems.push(
-            `속성 조건은 "키=값" 형식이어야 합니다: ${value} (지원: =, !=, >, >=, <, <=, ~)`
-          );
+          problems.push(t.propertyFormat(value));
           continue;
         }
         parsed.push(condition);
@@ -202,7 +280,7 @@ export function normalizeSearchFilter(raw: Record<string, unknown>): {
     const value = raw[key];
     if (value === undefined || value === null || value === "") continue;
     if (typeof value !== "string" || parseLocalDayStart(value) === null) {
-      problems.push(`${key}는 "YYYY-MM-DD" 형식이어야 합니다 (받은 값: ${JSON.stringify(value)}).`);
+      problems.push(t.dateFormat(key, value));
       continue;
     }
     filter[key] = value.trim();
@@ -213,9 +291,7 @@ export function normalizeSearchFilter(raw: Record<string, unknown>): {
     const after = parseLocalDayStart(filter.modifiedAfter);
     const before = parseLocalDayEnd(filter.modifiedBefore);
     if (after !== null && before !== null && after > before) {
-      problems.push(
-        `modifiedAfter(${filter.modifiedAfter})가 modifiedBefore(${filter.modifiedBefore})보다 뒤입니다.`
-      );
+      problems.push(t.rangeInverted(filter.modifiedAfter, filter.modifiedBefore));
     }
   }
 
@@ -228,24 +304,25 @@ export function normalizeSearchFilter(raw: Record<string, unknown>): {
  *
  * @returns 조건이 없으면 빈 문자열
  */
-export function describeFilter(filter: SearchFilter): string {
+export function describeFilter(filter: SearchFilter, locale: Locale = "en"): string {
+  const t = ENTRY_FILTER_I18N[locale];
   const parts: string[] = [];
-  if (filter.folder !== undefined) parts.push(`폴더 "${filter.folder}"`);
+  if (filter.folder !== undefined) parts.push(t.folder(filter.folder));
   if (filter.tags !== undefined && filter.tags.length > 0) {
-    parts.push(`태그 ${filter.tags.map((t) => `#${t}`).join(" 또는 ")}`);
+    parts.push(t.tags(filter.tags.map((tag) => `#${tag}`).join(t.or)));
   }
   if (filter.modifiedAfter !== undefined && filter.modifiedBefore !== undefined) {
-    parts.push(`수정일 ${filter.modifiedAfter} ~ ${filter.modifiedBefore}`);
+    parts.push(t.modifiedRange(filter.modifiedAfter, filter.modifiedBefore));
   } else if (filter.modifiedAfter !== undefined) {
-    parts.push(`수정일 ${filter.modifiedAfter} 이후`);
+    parts.push(t.modifiedAfter(filter.modifiedAfter));
   } else if (filter.modifiedBefore !== undefined) {
-    parts.push(`수정일 ${filter.modifiedBefore} 까지`);
+    parts.push(t.modifiedBefore(filter.modifiedBefore));
   }
   if (filter.properties !== undefined && filter.properties.length > 0) {
     parts.push(
-      `속성 ${filter.properties
-        .map((p) => `${p.key}${p.operator}${String(p.value)}`)
-        .join(" 그리고 ")}`
+      t.properties(
+        filter.properties.map((p) => `${p.key}${p.operator}${String(p.value)}`).join(t.and)
+      )
     );
   }
   return parts.join(", ");

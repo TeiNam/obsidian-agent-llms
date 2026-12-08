@@ -1,5 +1,6 @@
 import { Modal, App, Notice, setIcon, requestUrl, normalizePath } from "obsidian";
 import type GeminiAssistantPlugin from "./main";
+import { LANGUAGE_NAMES, outputLanguageInstruction } from "./output-language";
 
 // 웹 클리퍼 다국어 레이블
 export const CLIPPER_I18N = {
@@ -17,6 +18,13 @@ export const CLIPPER_I18N = {
     invalidUrl: "Please enter a valid URL starting with http:// or https://",
     summaryFallback: "AI summary failed — saving the original text instead.",
     saveFolder: "WebClips",
+    // 볼트에 남는 요약 노트의 절 제목·라벨
+    sectionKey: "Key Takeaways",
+    sectionDetail: "Detailed Summary",
+    sectionKeywords: "Keywords",
+    termExample: "Machine Learning (apprentissage automatique)",
+    sourceLabel: "Source",
+    dateLabel: "Clipped",
   },
   ko: {
     title: "웹 페이지 요약",
@@ -32,6 +40,12 @@ export const CLIPPER_I18N = {
     invalidUrl: "http:// 또는 https://로 시작하는 올바른 URL을 입력하세요",
     summaryFallback: "AI 요약에 실패하여 원본 텍스트로 저장합니다.",
     saveFolder: "WebClips",
+    sectionKey: "핵심 요약",
+    sectionDetail: "상세 내용",
+    sectionKeywords: "키워드",
+    termExample: "머신러닝(Machine Learning)",
+    sourceLabel: "원문",
+    dateLabel: "클리핑 날짜",
   },
   ja: {
     title: "Webページ要約",
@@ -47,8 +61,16 @@ export const CLIPPER_I18N = {
     invalidUrl: "http:// または https:// で始まる正しいURLを入力してください",
     summaryFallback: "AI要約に失敗したため元のテキストで保存します。",
     saveFolder: "WebClips",
+    sectionKey: "要点まとめ",
+    sectionDetail: "詳細内容",
+    sectionKeywords: "キーワード",
+    termExample: "機械学習(Machine Learning)",
+    sourceLabel: "原文",
+    dateLabel: "クリップ日",
   },
 } as const;
+
+/** 프롬프트에 쓰는 출력 언어 이름 (모델용이라 영어). */
 
 /** 클리퍼 레이블 묶음. `as const`인 en 을 기준으로 문자열·함수 형태만 남긴 모양. */
 type ClipperLang = {
@@ -230,20 +252,8 @@ export class WebClipperModal extends Modal {
     // 별도 웹 요약 모델 없이, 설정에서 선택한 LLM 클라이언트를 그대로 사용한다.
     const client = this.plugin.aiClient;
     const lang = this.plugin.settings.language;
-    const langName = lang === "ko" ? "Korean (한국어)" : lang === "ja" ? "Japanese (日本語)" : "English";
-
-    const sectionNames = {
-      en: { key: "Key Takeaways", detail: "Detailed Summary", keywords: "Keywords" },
-      ko: { key: "핵심 요약", detail: "상세 내용", keywords: "키워드" },
-      ja: { key: "要点まとめ", detail: "詳細内容", keywords: "キーワード" },
-    };
-    const sections = sectionNames[lang] || sectionNames.en;
-
-    const termExample = lang === "ko"
-      ? "머신러닝(Machine Learning)"
-      : lang === "ja"
-        ? "機械学習(Machine Learning)"
-        : "Machine Learning(머신러닝)";
+    const langName = LANGUAGE_NAMES[lang] ?? LANGUAGE_NAMES.en;
+    const t = this.t;
 
     const systemPrompt = `You are an expert content analyst and translator.
 
@@ -253,28 +263,26 @@ Your task:
 3. If the content is in a different language, translate it into ${langName} AND create a comprehensive summary.
 
 Output format (in ${langName}):
-## 📌 ${sections.key}
+## 📌 ${t.sectionKey}
 (3-5 bullet points of the most important takeaways)
 
-## 📖 ${sections.detail}
+## 📖 ${t.sectionDetail}
 (Detailed summary organized by topic/section, preserving all important information, data, and arguments. Translate into ${langName} if the source is in a different language.)
 
-## 🔑 ${sections.keywords}
+## 🔑 ${t.sectionKeywords}
 (5-10 relevant keywords/tags)
 
 Rules:
 - NEVER skip important details, data points, or arguments
-- Preserve technical terms with both ${langName} and original language (e.g., "${termExample}")
+- Preserve technical terms with both ${langName} and original language (e.g., "${t.termExample}")
 - Use clear, natural ${langName}
 - Keep the original structure and flow of the article
 - Include any statistics, dates, or specific data mentioned`;
 
-    const userPrompts: Record<string, string> = {
-      ko: `다음 웹 페이지를 분석하고 한국어로 요약해주세요. 원문이 한국어가 아닌 경우 번역도 함께 해주세요.\n\nURL: ${url}\n제목: ${title}\n\n본문:\n${body}`,
-      ja: `以下のWebページを分析し、日本語で要約してください。原文が日本語でない場合は翻訳も行ってください。\n\nURL: ${url}\nタイトル: ${title}\n\n本文:\n${body}`,
-      en: `Analyze and summarize the following web page in English. If the source is not in English, translate it as well.\n\nURL: ${url}\nTitle: ${title}\n\nContent:\n${body}`,
-    };
-    const userPrompt = userPrompts[lang] || userPrompts.en;
+    const userPrompt =
+      `Analyze and summarize the following web page in ${langName}. ` +
+      `If the source is not in ${langName}, translate it as well. ${outputLanguageInstruction(lang)}` +
+      `\n\nURL: ${url}\nTitle: ${title}\n\nContent:\n${body}`;
 
     const result = await client.converseLight(userPrompt, systemPrompt, this.plugin.settings.maxTokens);
     return result.text;
@@ -306,9 +314,7 @@ Rules:
       counter++;
     }
 
-    const lang = this.plugin.settings.language;
-    const sourceLabel = lang === "ko" ? "원문" : lang === "ja" ? "原文" : "Source";
-    const dateLabel = lang === "ko" ? "클리핑 날짜" : lang === "ja" ? "クリップ日" : "Clipped";
+    const { sourceLabel, dateLabel } = this.t;
 
     const content = `---
 source: "${url}"

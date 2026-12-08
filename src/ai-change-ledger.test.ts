@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { TFile, TFolder } from "obsidian";
-import { AI_CHANGE_LEDGER_LIMIT, AI_CHANGE_SNAPSHOT_MAX_BYTES, AiChangeLedger } from "./ai-change-ledger";
+import {
+  AI_CHANGE_LEDGER_I18N,
+  AI_CHANGE_LEDGER_LIMIT,
+  AI_CHANGE_SNAPSHOT_MAX_BYTES,
+  AiChangeLedger,
+} from "./ai-change-ledger";
 
 function makeApp(initial: Record<string, string> = {}) {
   const files = new Map<string, Uint8Array>(
@@ -345,6 +350,27 @@ describe("AiChangeLedger 기록 크기 — 되돌릴 때 필요한 내용만 남
 
     expect((await ledger.undoLast()).ok).toBe(true);
     expect(fs.text("note.md")).toBe("before");
+  });
+});
+
+describe("AiChangeLedger 되돌리기 실패 문구의 언어", () => {
+  async function failMessage(locale?: "en" | "ko"): Promise<string> {
+    const fs = makeApp({ "note.md": "after" });
+    const encode = (text: string) => Buffer.from(text).toString("base64");
+    // 되돌릴 내용(data)이 빠진 기록 — 원복할 수 없다.
+    fs.setStored([{
+      id: "broken", label: "edit_note", createdAt: 1,
+      before: [{ path: "note.md", kind: "file", hash: "nope" }],
+      after: [{ path: "note.md", kind: "file", data: encode("after") }],
+    }]);
+    const ledger = new AiChangeLedger(fs.app, ".ledger.json", locale && (() => locale));
+    await ledger.load();
+    return ledger.undoLast().then(() => "", (error: Error) => error.message);
+  }
+
+  it("locale 이 없으면 영어, ko 면 한국어로 알린다", async () => {
+    expect(await failMessage()).toBe(AI_CHANGE_LEDGER_I18N.en.missingSnapshot("note.md"));
+    expect(await failMessage("ko")).toBe(AI_CHANGE_LEDGER_I18N.ko.missingSnapshot("note.md"));
   });
 });
 

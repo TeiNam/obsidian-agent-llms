@@ -201,7 +201,7 @@ describe("create_wiki_note — Wiki_Folder 밖 쓰기 거부 (Req 6.3)", () => {
       body: "탈출 시도",
     });
 
-    expect(result).toContain("허용되지 않");
+    expect(result).toContain("is not allowed");
     expect(vault.create).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,20 @@
 import { App, TAbstractFile, TFile, TFolder, arrayBufferToBase64, base64ToArrayBuffer, normalizePath } from "obsidian";
 import { contentHash } from "./content-hash";
+import type { Locale } from "./types";
+
+/** 되돌리기 실패 문구. 되돌리기 Notice 로 사용자에게 보인다. */
+export const AI_CHANGE_LEDGER_I18N = {
+  en: { missingSnapshot: (path: string) => `The record has no saved content to restore: ${path}` },
+  ko: { missingSnapshot: (path: string) => `되돌릴 내용이 기록에 없습니다: ${path}` },
+  ja: { missingSnapshot: (path: string) => `元に戻す内容が記録にありません: ${path}` },
+};
+
+/** 기록에 내용이 없는 스냅샷. 문구는 언어를 아는 원장이 붙인다. */
+class MissingSnapshotError extends Error {
+  constructor(readonly path: string) {
+    super(AI_CHANGE_LEDGER_I18N.en.missingSnapshot(path));
+  }
+}
 
 export const AI_CHANGE_LEDGER_LIMIT = 20;
 /**
@@ -237,7 +252,7 @@ async function ensureFolder(app: App, path: string): Promise<void> {
 
 function savedContent(snapshot: FileSnapshot): ArrayBuffer {
   // 내용은 되돌린 뒤 달라질 파일에만 남긴다. 없는데 달라졌다면 기록 뒤 예상 밖의 변경이 있었다.
-  if (snapshot.data === undefined) throw new Error(`되돌릴 내용이 기록에 없습니다: ${snapshot.path}`);
+  if (snapshot.data === undefined) throw new MissingSnapshotError(snapshot.path);
   return base64ToArrayBuffer(snapshot.data);
 }
 
@@ -290,7 +305,19 @@ export class AiChangeLedger {
   constructor(
     private app: App,
     private storagePath: string,
+    private getLocale?: () => Locale,
   ) {}
+
+  /** 스냅샷들을 되돌린다. 내용이 빠진 기록은 사용자 언어의 오류로 바꿔 던진다. */
+  private async restoreAll(snapshots: readonly AiPathSnapshot[]): Promise<void> {
+    try {
+      for (const snapshot of snapshots) await restore(this.app, snapshot);
+    } catch (error) {
+      if (!(error instanceof MissingSnapshotError)) throw error;
+      const t = AI_CHANGE_LEDGER_I18N[this.getLocale?.() ?? "en"];
+      throw new Error(t.missingSnapshot(error.path), { cause: error });
+    }
+  }
 
   async load(): Promise<void> {
     try {
@@ -403,7 +430,7 @@ export class AiChangeLedger {
       await ensureFolder(this.app, parentPath(move.from));
       await this.app.fileManager.renameFile(target, move.from);
     }
-    for (const snapshot of record.before) await restore(this.app, snapshot);
+    await this.restoreAll(record.before);
 
     this.records = this.records.slice(0, -1);
     await this.persist();

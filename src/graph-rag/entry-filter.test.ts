@@ -3,6 +3,7 @@ import {
   parseLocalDayStart,
   parseLocalDayEnd,
   normalizeSearchFilter,
+  describeFilter,
   isFilterEmpty,
   matchesFilter,
   filterIndex,
@@ -99,7 +100,19 @@ describe("normalizeSearchFilter", () => {
     });
 
     expect(problems).toHaveLength(1);
-    expect(problems[0]).toContain("뒤입니다");
+    expect(problems[0]).toContain("later than");
+  });
+
+  it("오류 문구는 locale 을 따른다", () => {
+    const raw = { modifiedAfter: "2026-09-30", modifiedBefore: "2026-09-01" };
+    expect(normalizeSearchFilter(raw, "ko").problems[0]).toContain("뒤입니다");
+    expect(normalizeSearchFilter(raw, "ja").problems[0]).toContain("より後");
+  });
+
+  it("조건 요약은 locale 을 따른다", () => {
+    const filter: SearchFilter = { folder: "Projects", tags: ["a", "b"] };
+    expect(describeFilter(filter)).toBe('folder "Projects", tags #a or #b');
+    expect(describeFilter(filter, "ko")).toBe('폴더 "Projects", 태그 #a 또는 #b');
   });
 
   it("같은 날짜를 after/before로 주는 것은 문제가 아니다(그 하루)", () => {
@@ -134,7 +147,7 @@ describe("normalizeSearchFilter", () => {
     const out = normalizeSearchFilter({ properties: ["status active"] });
 
     expect(out.filter.properties).toBeUndefined();
-    expect(out.problems[0]).toContain("키=값");
+    expect(out.problems[0]).toContain("key=value");
   });
 });
 

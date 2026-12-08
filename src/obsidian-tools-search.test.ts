@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import * as fc from "fast-check";
-import { ToolExecutor } from "./obsidian-tools";
+import { ToolExecutor, SEARCH_RESULT_I18N } from "./obsidian-tools";
 import type { VaultIndexer, GraphRagResult, GraphRagSearchItem } from "./vault-indexer";
 import { TOOL_I18N } from "./tool-result-i18n";
 
@@ -202,7 +202,7 @@ describe("검색 결과 인용 앵커", () => {
     );
 
     expect(rendered).not.toContain("[[folder/note#");
-    expect(rendered).not.toContain("맞은 구간");
+    expect(rendered).not.toContain("matched section");
   });
 
   it("헤딩이 없으면 앵커가 없다", async () => {
@@ -211,6 +211,40 @@ describe("검색 결과 인용 앵커", () => {
       { query: "x" }
     );
 
-    expect(rendered).not.toContain("인용:");
+    expect(rendered).not.toContain("Cite:");
+  });
+});
+
+describe("검색 결과 문구의 언어", () => {
+  const result: GraphRagResult = {
+    items: [
+      {
+        path: "folder/note.md",
+        title: "note",
+        excerpt: "excerpt",
+        combinedScore: 0.5,
+        vectorScore: 0.5,
+        hop: 0,
+        isSeed: true,
+        seedPath: null,
+        seedTitle: null,
+        heading: "Result",
+      },
+    ],
+  } as GraphRagResult;
+
+  function executorFor(locale: "en" | "ko"): ToolExecutor {
+    const indexer = { search: async () => result } as unknown as VaultIndexer;
+    return new ToolExecutor({} as any, indexer, () => "templates", undefined, undefined, () => locale);
+  }
+
+  it("en 과 ko 는 서로 다른 머리말과 인용 문구를 쓴다", async () => {
+    const en = await executorFor("en").execute("search_vault", { query: "x" });
+    const ko = await executorFor("ko").execute("search_vault", { query: "x" });
+
+    expect(en).toContain(SEARCH_RESULT_I18N.en.header("Graph RAG", ""));
+    expect(en).toContain("Cite: [[folder/note#Result]]");
+    expect(ko).toContain(SEARCH_RESULT_I18N.ko.header("Graph RAG", ""));
+    expect(ko).toContain("인용: [[folder/note#Result]]");
   });
 });

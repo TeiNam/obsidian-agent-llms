@@ -17,6 +17,7 @@ export const IMPORTANT_NOTICE_MS = 15000;
 
 export const NOTICE_I18N = {
   en: {
+    indexerNotReady: "The indexer is not ready yet",
     toolConfirmEnabled:
       "For safety, the assistant now asks before it creates, edits, deletes, or moves notes, or runs an MCP tool. You can turn this off in settings.",
     // ---- 업데이트 안내(1.0.0 이전에서 올라온 사용자에게 한 번). 항목은 쓴 순서대로 보인다 ----
@@ -262,6 +263,7 @@ export const NOTICE_I18N = {
   },
 
   ko: {
+    indexerNotReady: "색인기가 아직 준비되지 않았습니다",
     toolConfirmEnabled:
       "안전을 위해 이제 AI 가 노트를 만들거나 고치거나 지우거나 옮기기 전, 그리고 MCP 도구를 실행하기 전에 묻습니다. 설정에서 끌 수 있습니다.",
     // ---- 업데이트 안내(1.0.0 이전에서 올라온 사용자에게 한 번). 항목은 쓴 순서대로 보인다 ----
@@ -504,6 +506,7 @@ export const NOTICE_I18N = {
   },
 
   ja: {
+    indexerNotReady: "インデクサーはまだ準備できていません",
     toolConfirmEnabled:
       "安全のため、AIがノートを作成・編集・削除・移動する前と、MCPツールを実行する前に確認するようにしました。設定でオフにできます。",
     // ---- アップデートのお知らせ(1.0.0 より前からの更新時に一度だけ)。項目は書いた順に表示される ----

@@ -77,6 +77,7 @@ function digestSecret(value: string): string {
   return `${s.length}-${sum.toString(36)}`;
 }
 
+/** 플러그인 본체가 사용자에게 돌려주는 오류 문구. */
 export default class GeminiAssistantPlugin extends Plugin {
   declare settings: GeminiAssistantSettings;
   aiClient!: IAiClient;
@@ -145,7 +146,8 @@ export default class GeminiAssistantPlugin extends Plugin {
     // AI 변경 원장은 동기화 대상 data.json과 분리해 플러그인 폴더에 보관한다.
     this.aiChangeLedger = new AiChangeLedger(
       this.app,
-      `${this.app.vault.configDir}/plugins/${BRANDING.pluginId}/ai-change-ledger.json`
+      `${this.app.vault.configDir}/plugins/${BRANDING.pluginId}/ai-change-ledger.json`,
+      () => this.settings.language
     );
     await this.aiChangeLedger.load();
 
@@ -643,7 +645,7 @@ export default class GeminiAssistantPlugin extends Plugin {
 
   /** 볼트를 색인하고 저장한다. 명령과 채팅 뷰 버튼이 함께 쓴다. */
   runVaultIndex(onProgress?: (current: number, total: number) => void): Promise<IndexResult> {
-    if (!this.indexStore) return Promise.reject(new Error("색인기가 아직 준비되지 않았습니다"));
+    if (!this.indexStore) return Promise.reject(new Error(noticeI18n(this.settings.language).indexerNotReady));
     // 노트가 많으면 시작 전에 작업량을 보여 주고 묻는다(IndexStore.indexVault).
     return this.indexStore.indexVault(onProgress, {
       confirm: (estimate) => confirmIndexVault(this.app, this.settings.language, estimate),

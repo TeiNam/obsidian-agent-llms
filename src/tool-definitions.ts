@@ -10,37 +10,37 @@ export const TOOLS: ToolDefinition[] = [
   {
     name: "search_vault",
     description:
-      "볼트에서 시맨틱 검색을 수행합니다. 사용자의 노트 중 질문과 관련된 내용을 찾습니다. " +
-      "folder/tags/수정 기간/프론트매터 속성으로 후보를 좁힐 수 있습니다 — \"지난달 회의록\", " +
-      "\"Projects 폴더의 노트\", \"#urgent 태그\", \"status=active\" 같은 요청에 사용하세요. " +
-      "날짜는 시스템 프롬프트의 현재 날짜를 기준으로 직접 계산해 YYYY-MM-DD로 넘기세요.",
+      "Run a semantic search over the vault to find the user's notes related to the question. " +
+      "You can narrow candidates by folder, tags, modification date range or frontmatter properties — use them for requests like \"last month's meeting notes\", " +
+      "\"notes in the Projects folder\", \"#urgent tag\" or \"status=active\". " +
+      "Compute dates yourself from the current date in the system prompt and pass them as YYYY-MM-DD.",
     input_schema: {
       type: "object",
       properties: {
-        query: { type: "string", description: "검색 쿼리" },
-        limit: { type: "number", description: "결과 수 (기본값: 10, 1~100)" },
+        query: { type: "string", description: "Search query" },
+        limit: { type: "number", description: "Number of results (default: 10, 1-100)" },
         folder: {
           type: "string",
-          description: "이 폴더와 그 하위만 검색 (예: \"Projects\"). 생략하면 볼트 전체.",
+          description: "Search only this folder and its subfolders (e.g. \"Projects\"). Omit to search the whole vault.",
         },
         tags: {
           type: "array",
           items: { type: "string" },
-          description: "이 태그 중 하나라도 가진 노트만 (OR). 선행 # 유무와 대소문자는 무관.",
+          description: "Only notes that have at least one of these tags (OR). A leading # and letter case are ignored.",
         },
         modifiedAfter: {
           type: "string",
-          description: "이 날짜(포함) 이후에 수정된 노트만. \"YYYY-MM-DD\".",
+          description: "Only notes modified on or after this date. \"YYYY-MM-DD\".",
         },
         modifiedBefore: {
           type: "string",
-          description: "이 날짜(포함)까지 수정된 노트만. \"YYYY-MM-DD\".",
+          description: "Only notes modified on or before this date. \"YYYY-MM-DD\".",
         },
         properties: {
           type: "array",
           items: { type: "string" },
           description:
-            "프론트매터 속성 조건(AND). 예: [\"status=active\", \"type=meeting\", \"confidence>=0.8\"]. 지원 연산자: =, !=, >, >=, <, <=, ~.",
+            "Frontmatter property conditions (AND). E.g. [\"status=active\", \"type=meeting\", \"confidence>=0.8\"]. Supported operators: =, !=, >, >=, <, <=, ~.",
         },
       },
       required: ["query"],
@@ -48,66 +48,66 @@ export const TOOLS: ToolDefinition[] = [
   },
   {
     name: "read_note",
-    description: "특정 노트의 전체 내용을 읽습니다. 첫 줄의 경로 안내는 메타정보이며, 빈 줄 다음부터가 실제 본문입니다.",
+    description: "Read the full content of a note. The path line at the top is metadata; the actual body starts after the blank line.",
     input_schema: {
       type: "object",
       properties: {
-        path: { type: "string", description: "노트 파일 경로 (예: folder/note.md)" },
+        path: { type: "string", description: "Note file path (e.g. folder/note.md)" },
       },
       required: ["path"],
     },
   },
   {
     name: "create_note",
-    description: "새 노트를 생성합니다.",
+    description: "Create a new note.",
     input_schema: {
       type: "object",
       properties: {
-        path: { type: "string", description: "생성할 파일 경로" },
-        content: { type: "string", description: "노트 내용 (마크다운)" },
+        path: { type: "string", description: "Path of the file to create" },
+        content: { type: "string", description: "Note content (Markdown)" },
       },
       required: ["path", "content"],
     },
   },
   {
     name: "edit_note",
-    description: "기존 노트의 내용을 수정합니다. 먼저 read_note로 원문을 읽고, 경로 안내를 제외한 본문에서 find를 정확히 복사하세요. find/replace는 일치하는 모든 텍스트를 교체하고, content만 사용하면 전체를 덮어씁니다. 불일치 시 같은 파일을 다시 읽고 재시도하세요.",
+    description: "Edit an existing note. First read it with read_note, then copy find exactly from the body (excluding the path line). find/replace replaces every matching text; using only content overwrites the whole note. If find does not match, read the same file again and retry.",
     input_schema: {
       type: "object",
       properties: {
-        path: { type: "string", description: "수정할 파일 경로" },
-        content: { type: "string", description: "전체 교체 시 새 내용 (find/replace 미사용 시)" },
-        find: { type: "string", description: "실제 본문에서 줄바꿈·공백까지 정확히 복사한 기존 텍스트 (경로 안내·검색 발췌 제외)" },
-        replace: { type: "string", description: "새로 바꿀 텍스트 (부분 수정 시)" },
+        path: { type: "string", description: "Path of the file to edit" },
+        content: { type: "string", description: "New content for a full replacement (when find/replace is not used)" },
+        find: { type: "string", description: "Existing text copied exactly from the actual body, including line breaks and spaces (not from the path line or search excerpts)" },
+        replace: { type: "string", description: "Replacement text (for a partial edit)" },
       },
       required: ["path"],
     },
   },
   {
     name: "append_to_note",
-    description: "기존 노트 끝에 내용을 추가합니다.",
+    description: "Append content to the end of an existing note.",
     input_schema: {
       type: "object",
       properties: {
-        path: { type: "string", description: "파일 경로" },
-        content: { type: "string", description: "추가할 내용" },
+        path: { type: "string", description: "File path" },
+        content: { type: "string", description: "Content to append" },
       },
       required: ["path", "content"],
     },
   },
   {
     name: "list_files",
-    description: "볼트의 파일/폴더 목록을 반환합니다.",
+    description: "List the files and folders in the vault.",
     input_schema: {
       type: "object",
       properties: {
-        folder: { type: "string", description: "폴더 경로 (비어있으면 루트)" },
+        folder: { type: "string", description: "Folder path (empty for the vault root)" },
       },
     },
   },
   {
     name: "get_active_note",
-    description: "현재 열려있는 노트의 경로와 내용을 반환합니다. 첫 줄의 경로 안내는 메타정보이며, 빈 줄 다음부터가 실제 본문입니다.",
+    description: "Return the path and content of the currently open note. The path line at the top is metadata; the actual body starts after the blank line.",
     input_schema: {
       type: "object",
       properties: {},
@@ -115,18 +115,18 @@ export const TOOLS: ToolDefinition[] = [
   },
   {
     name: "open_note",
-    description: "특정 노트를 에디터에서 엽니다.",
+    description: "Open a note in the editor.",
     input_schema: {
       type: "object",
       properties: {
-        path: { type: "string", description: "열 파일 경로" },
+        path: { type: "string", description: "Path of the file to open" },
       },
       required: ["path"],
     },
   },
   {
     name: "list_templates",
-    description: "설정된 템플릿 폴더에서 사용 가능한 템플릿 목록을 반환합니다.",
+    description: "List the templates available in the configured template folder.",
     input_schema: {
       type: "object",
       properties: {},
@@ -134,27 +134,27 @@ export const TOOLS: ToolDefinition[] = [
   },
   {
     name: "save_template",
-    description: "새 템플릿을 생성하여 템플릿 폴더에 저장합니다. 사용자가 원하는 양식을 자연어로 설명하면 마크다운 템플릿을 만들어 저장합니다. 템플릿에는 {{placeholder}} 형식의 치환 변수를 사용하세요.",
+    description: "Create a new template and save it in the template folder. When the user describes the format they want in natural language, build a Markdown template and save it. Use {{placeholder}} variables in the template.",
     input_schema: {
       type: "object",
       properties: {
-        name: { type: "string", description: "템플릿 파일명 (.md 확장자 제외)" },
-        content: { type: "string", description: "템플릿 내용 (마크다운). {{변수명}} 형식으로 치환할 부분을 표시" },
+        name: { type: "string", description: "Template file name (without the .md extension)" },
+        content: { type: "string", description: "Template content (Markdown). Mark the parts to substitute as {{variableName}}" },
       },
       required: ["name", "content"],
     },
   },
   {
     name: "apply_template",
-    description: "기존 템플릿을 불러와서 내용을 채워 새 노트를 생성합니다. 템플릿의 {{placeholder}}를 실제 값으로 치환합니다.",
+    description: "Load an existing template, fill it in and create a new note. Replaces the template's {{placeholder}} variables with actual values.",
     input_schema: {
       type: "object",
       properties: {
-        template_name: { type: "string", description: "사용할 템플릿 파일명 (.md 확장자 제외)" },
-        output_path: { type: "string", description: "생성할 노트 경로 (예: folder/note.md)" },
+        template_name: { type: "string", description: "Name of the template file to use (without the .md extension)" },
+        output_path: { type: "string", description: "Path of the note to create (e.g. folder/note.md)" },
         variables: {
           type: "object",
-          description: "템플릿 변수 치환 맵 (예: {\"제목\": \"회의록\", \"날짜\": \"2025-01-01\"})",
+          description: "Template variable map (e.g. {\"title\": \"Meeting notes\", \"date\": \"2025-01-01\"})",
         },
       },
       required: ["template_name", "output_path"],
@@ -162,23 +162,23 @@ export const TOOLS: ToolDefinition[] = [
   },
   {
     name: "move_file",
-    description: "파일 또는 폴더를 다른 위치로 이동하거나 이름을 변경합니다. 대상 폴더가 없으면 자동으로 생성합니다.",
+    description: "Move or rename a file or folder. Creates the destination folder if it does not exist.",
     input_schema: {
       type: "object",
       properties: {
-        source_path: { type: "string", description: "이동할 파일/폴더의 현재 경로 (예: inbox/note.md)" },
-        destination_path: { type: "string", description: "이동할 목적지 경로 (예: Projects/note.md)" },
+        source_path: { type: "string", description: "Current path of the file or folder to move (e.g. inbox/note.md)" },
+        destination_path: { type: "string", description: "Destination path (e.g. Projects/note.md)" },
       },
       required: ["source_path", "destination_path"],
     },
   },
   {
     name: "delete_file",
-    description: "파일 또는 폴더를 삭제합니다. 폴더의 경우 하위 내용도 함께 삭제됩니다. 삭제된 항목은 옵시디언 휴지통(.trash)으로 이동합니다.",
+    description: "Delete a file or folder. Deleting a folder also deletes its contents. Deleted items go to the Obsidian trash (.trash).",
     input_schema: {
       type: "object",
       properties: {
-        path: { type: "string", description: "삭제할 파일/폴더 경로 (예: old-notes/draft.md)" },
+        path: { type: "string", description: "Path of the file or folder to delete (e.g. old-notes/draft.md)" },
       },
       required: ["path"],
     },
@@ -187,19 +187,19 @@ export const TOOLS: ToolDefinition[] = [
   {
     name: "create_wiki_note",
     description:
-      "Second Brain 위키 폴더에 AI-first 규격 노트를 생성합니다(프론트매터 + '## For future AI' 프리앰블). Second Brain 기능이 활성화되어 있어야 하며, 위키 폴더 밖 경로는 거부됩니다.",
+      "Create an AI-first note in the Second Brain wiki folder (frontmatter + a '## For future AI' preamble). Requires Second Brain to be enabled; paths outside the wiki folder are rejected.",
     input_schema: {
       type: "object",
       properties: {
-        title: { type: "string", description: "노트 제목 (파일명으로 사용)" },
-        body: { type: "string", description: "노트 본문 (마크다운). 다른 노트 참조는 [[노트명]] wikilink 형식 사용" },
+        title: { type: "string", description: "Note title (used as the file name)" },
+        body: { type: "string", description: "Note body (Markdown). Reference other notes with [[note name]] wikilinks" },
         category: {
           type: "string",
-          description: "카테고리 (entities | concepts | projects). 그 외 값은 위키 루트에 생성",
+          description: "Category (entities | concepts | projects). Any other value creates the note at the wiki root",
         },
         meta: {
           type: "object",
-          description: "AI-first 메타데이터 (recency, confidence, valid_from, learned_at, source, tags)",
+          description: "AI-first metadata (recency, confidence, valid_from, learned_at, source, tags)",
         },
       },
       required: ["title", "body"],
@@ -208,7 +208,7 @@ export const TOOLS: ToolDefinition[] = [
   {
     name: "update_index",
     description:
-      "Second Brain 위키 폴더의 노트를 수집하여 index.md 카탈로그를 갱신합니다. 사용자가 직접 추가한 메모(User_Region)는 보존됩니다. Second Brain 기능이 활성화되어 있어야 합니다.",
+      "Collect the notes in the Second Brain wiki folder and update the index.md catalog. Notes the user added by hand (User_Region) are kept. Requires Second Brain to be enabled.",
     input_schema: {
       type: "object",
       properties: {},
@@ -217,11 +217,11 @@ export const TOOLS: ToolDefinition[] = [
   {
     name: "synthesize_topic",
     description:
-      "특정 주제로 볼트를 검색해 관련 노트들의 패턴을 하나의 종합 노트로 모읍니다. 검색 결과가 없으면 노트를 생성하지 않습니다. 재실행 시 사용자가 추가한 주석은 보존됩니다(synthesis 블록만 갱신). Second Brain 기능이 활성화되어 있어야 합니다.",
+      "Search the vault for a topic and gather the patterns across related notes into one synthesis note. Creates no note when the search finds nothing. On re-runs, comments the user added are kept (only the synthesis block is updated). Requires Second Brain to be enabled.",
     input_schema: {
       type: "object",
       properties: {
-        topic: { type: "string", description: "종합할 주제 또는 태그" },
+        topic: { type: "string", description: "Topic or tag to synthesize" },
       },
       required: ["topic"],
     },
@@ -229,11 +229,11 @@ export const TOOLS: ToolDefinition[] = [
   {
     name: "reconcile_topic",
     description:
-      "특정 주제로 볼트를 검색해 노트 간 서로 상충하는 진술(모순)을 점검하고 리포트로 제시합니다. 어떤 노트도 수정하지 않으며(비파괴), 정정안은 사용자 승인 전까지 반영되지 않습니다. 검색 결과나 모순이 없으면 안내만 반환합니다. Second Brain 기능이 활성화되어 있어야 합니다.",
+      "Search the vault for a topic, check notes for statements that conflict with each other (contradictions) and present a report. Modifies no note (non-destructive); corrections are not applied until the user approves them. Returns only a notice when there are no results or contradictions. Requires Second Brain to be enabled.",
     input_schema: {
       type: "object",
       properties: {
-        topic: { type: "string", description: "모순을 점검할 주제 또는 태그" },
+        topic: { type: "string", description: "Topic or tag to check for contradictions" },
       },
       required: ["topic"],
     },
@@ -241,13 +241,13 @@ export const TOOLS: ToolDefinition[] = [
   {
     name: "architect",
     description:
-      "코드베이스 구조(폴더/모듈/진입점)를 스캔하여 아키텍처 노트(Architecture.md)를 생성/갱신합니다. overview/modules/decisions 섹션을 각각 sentinel 블록으로 기록하므로, 재실행 시 사용자가 추가한 메모는 보존됩니다. 볼트 밖 경로는 거부됩니다. Second Brain 기능이 활성화되어 있어야 합니다.",
+      "Scan the codebase structure (folders, modules, entry points) and create or update an architecture note (Architecture.md). The overview/modules/decisions sections are each written as sentinel blocks, so notes the user added are kept on re-runs. Paths outside the vault are rejected. Requires Second Brain to be enabled.",
     input_schema: {
       type: "object",
       properties: {
         path: {
           type: "string",
-          description: "스캔할 볼트 상대 경로(예: src). 미입력 시 볼트 전체를 스캔",
+          description: "Vault-relative path to scan (e.g. src). Omit to scan the whole vault",
         },
       },
     },
@@ -255,11 +255,11 @@ export const TOOLS: ToolDefinition[] = [
   {
     name: "challenge",
     description:
-      "주장(claim)을 받아 볼트의 과거 노트를 검색하고, 그 노트들을 근거로 주장의 허점·반례·전제를 비판적으로 검토한 반론을 반환합니다. 기본적으로 노트를 생성·수정하지 않습니다(읽기 전용). Second Brain 기능이 활성화되어 있어야 합니다.",
+      "Take a claim, search past notes in the vault and return a rebuttal that critically examines the claim's gaps, counterexamples and assumptions based on those notes. Creates or modifies no note by default (read-only). Requires Second Brain to be enabled.",
     input_schema: {
       type: "object",
       properties: {
-        claim: { type: "string", description: "비판적으로 검토할 현재 주장" },
+        claim: { type: "string", description: "The current claim to examine critically" },
       },
       required: ["claim"],
     },
@@ -267,12 +267,12 @@ export const TOOLS: ToolDefinition[] = [
   {
     name: "connect",
     description:
-      "두 주제(topicA, topicB)를 각각 검색해 노트 집합을 교차 컨텍스트로 묶고, 두 주제를 잇는 공통점·긴장·연결 아이디어를 도출하여 반환합니다. 기본적으로 노트를 생성·수정하지 않습니다(읽기 전용). Second Brain 기능이 활성화되어 있어야 합니다.",
+      "Search each of two topics (topicA, topicB), combine the note sets as cross context, and return the common ground, tensions and connecting ideas between them. Creates or modifies no note by default (read-only). Requires Second Brain to be enabled.",
     input_schema: {
       type: "object",
       properties: {
-        topicA: { type: "string", description: "연결할 첫 번째 주제" },
-        topicB: { type: "string", description: "연결할 두 번째 주제" },
+        topicA: { type: "string", description: "First topic to connect" },
+        topicB: { type: "string", description: "Second topic to connect" },
       },
       required: ["topicA", "topicB"],
     },
@@ -280,11 +280,11 @@ export const TOOLS: ToolDefinition[] = [
   {
     name: "emerge",
     description:
-      "최근 N일(days) 이내에 수정된 노트들을 인덱스에서 모아, 아직 이름 붙지 않은(미명명) 떠오르는 패턴·주제·연결을 발견하여 제시합니다. 검색이 아니라 인덱스 전체 항목을 사용합니다. 기본적으로 노트를 생성·수정하지 않습니다(읽기 전용). Second Brain 기능이 활성화되어 있어야 합니다.",
+      "Gather the notes modified in the last N days from the index and surface emerging patterns, themes and connections that have not been named yet. Uses all index entries, not a search. Creates or modifies no note by default (read-only). Requires Second Brain to be enabled.",
     input_schema: {
       type: "object",
       properties: {
-        days: { type: "number", description: "최근 일수(0 이하/비정수는 1 이상 정수로 보정)" },
+        days: { type: "number", description: "Number of recent days (values of 0 or less, or non-integers, are corrected to an integer of at least 1)" },
       },
       required: ["days"],
     },

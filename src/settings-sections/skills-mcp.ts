@@ -1,7 +1,7 @@
 // 설정 탭 섹션: 스킬·MCP 서버 (settings-tab.ts에서 분리)
 import { Notice, Platform } from "obsidian";
 import type { GeminiSettingTab } from "../settings-tab";
-import { SKILLS } from "../skills";
+import { SKILLS, skillDisplay } from "../skills";
 import { SkillEditModal } from "../modals/skill-edit-modal";
 import { McpConfigModal } from "../modals/mcp-config-modal";
 import type { SectionContext } from "./types";
@@ -16,7 +16,8 @@ export function addSkillSettings(tab: GeminiSettingTab, ctx: SectionContext): vo
   // 1) 번들 토글 스킬 (builtin이 아닌 내장 제공 스킬)
   const bundledToggleable = SKILLS.filter((s) => !s.builtin);
   for (const skill of bundledToggleable) {
-    addSetting(tab.plugin.settings.language === "ko" ? skill.name : skill.nameEn ?? skill.name, tab.plugin.settings.language === "ko" ? skill.description : skill.descriptionEn, (setting) => {
+    const label = skillDisplay(skill, tab.plugin.settings.language);
+    addSetting(label.name, label.description, (setting) => {
       setting
         .addToggle((toggle) =>
           toggle

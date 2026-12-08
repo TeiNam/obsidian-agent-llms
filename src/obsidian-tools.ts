@@ -16,6 +16,58 @@ import { planNoteEdit, type NoteEditPlan } from "./note-edit";
 import { formatToolError, isToolError } from "./tool-failure-tracker";
 import type { AiChangeLedger } from "./ai-change-ledger";
 
+/** 검색 결과·템플릿 오류 문구. 도구 결과는 채팅에 그대로 보이므로 사용자 언어를 따른다. */
+export const SEARCH_RESULT_I18N = {
+  en: {
+    staleWarning:
+      "\n\n⚠️ The embedding model changed, so the existing index can't be used for vector search. Please re-index the vault.",
+    filteredOut: (desc: string, count: number) =>
+      `No search results. The filter (${desc}) excluded ${count} notes. Broaden the conditions and try again.`,
+    scope: (desc: string) => ` — filter: ${desc}`,
+    modeKeyword: "keyword search — no embedding index, fell back to keyword search",
+    modeHybrid: "Graph RAG + keyword fusion",
+    header: (mode: string, scope: string) => `Search results (${mode})${scope}:`,
+    unknownSeed: "(unknown seed)",
+    citation: (link: string, heading: string) => `\n   Cite: ${link} (matched section: "${heading}")`,
+    score: (percent: string, anchor: string) => `   Combined score: ${percent}%${anchor}\n`,
+    excerpt: (text: string) => `   Excerpt: ${text}`,
+    templateNotFound: (name: string) =>
+      `Template not found: ${name}\nUse list_templates to see the available templates.`,
+  },
+  ko: {
+    staleWarning:
+      "\n\n⚠️ 임베딩 모델이 변경되어 기존 인덱스를 벡터 검색에 사용할 수 없습니다. 볼트를 다시 인덱싱해 주세요.",
+    filteredOut: (desc: string, count: number) =>
+      `검색 결과가 없습니다. 필터(${desc})가 노트 ${count}개를 제외했습니다. 조건을 넓혀 다시 시도하세요.`,
+    scope: (desc: string) => ` — 필터: ${desc}`,
+    modeKeyword: "키워드 검색 — 임베딩 인덱스가 없어 키워드 검색으로 대체됨",
+    modeHybrid: "Graph RAG + 키워드 융합",
+    header: (mode: string, scope: string) => `검색 결과 (${mode})${scope}:`,
+    unknownSeed: "(알 수 없는 시드)",
+    citation: (link: string, heading: string) => `\n   인용: ${link} (맞은 구간: "${heading}")`,
+    score: (percent: string, anchor: string) => `   통합 점수: ${percent}%${anchor}\n`,
+    excerpt: (text: string) => `   발췌: ${text}`,
+    templateNotFound: (name: string) =>
+      `템플릿을 찾을 수 없습니다: ${name}\n사용 가능한 템플릿을 확인하려면 list_templates를 사용하세요.`,
+  },
+  ja: {
+    staleWarning:
+      "\n\n⚠️ 埋め込みモデルが変更されたため、既存のインデックスはベクトル検索に使えません。ボールトを再インデックスしてください。",
+    filteredOut: (desc: string, count: number) =>
+      `検索結果がありません。フィルター (${desc}) がノート ${count} 件を除外しました。条件を広げて再試行してください。`,
+    scope: (desc: string) => ` — フィルター: ${desc}`,
+    modeKeyword: "キーワード検索 — 埋め込みインデックスがないためキーワード検索で代替",
+    modeHybrid: "Graph RAG + キーワード融合",
+    header: (mode: string, scope: string) => `検索結果 (${mode})${scope}:`,
+    unknownSeed: "(不明なシード)",
+    citation: (link: string, heading: string) => `\n   引用: ${link} (一致した箇所: "${heading}")`,
+    score: (percent: string, anchor: string) => `   統合スコア: ${percent}%${anchor}\n`,
+    excerpt: (text: string) => `   抜粋: ${text}`,
+    templateNotFound: (name: string) =>
+      `テンプレートが見つかりません: ${name}\n利用可能なテンプレートは list_templates で確認してください。`,
+  },
+};
+
 // 도구 실행기
 export class ToolExecutor {
   private app: App;
@@ -66,6 +118,11 @@ export class ToolExecutor {
     return toolI18n(this.getLocale?.());
   }
 
+  /** 검색 결과·템플릿 오류 문구. */
+  private get st(): (typeof SEARCH_RESULT_I18N)["en"] {
+    return SEARCH_RESULT_I18N[this.getLocale?.() ?? "en"];
+  }
+
   /** 현재 언어의 접두어를 붙인 도구 실패 문자열. */
   private toolError(message: string): string {
     return formatToolError(message, this.getLocale?.());
@@ -107,7 +164,7 @@ export class ToolExecutor {
         ? await this.changeLedger.run(toolName, paths, run, isToolError)
         : await run();
     } catch (error) {
-      return formatToolError(`${toolName}: ${(error as Error).message}`);
+      return this.toolError(`${toolName}: ${(error as Error).message}`);
     }
   }
 
@@ -229,11 +286,11 @@ export class ToolExecutor {
   ): Promise<string> {
     // 필터 값 검증을 먼저 한다. 잘못된 값을 조용히 버리면 모델은 조건이 적용됐다고
     // 믿은 채 전체 검색 결과를 근거로 답한다.
-    const { filter, problems } = normalizeSearchFilter(rawInput);
+    const { filter, problems } = normalizeSearchFilter(rawInput, this.getLocale?.());
     if (problems.length > 0) {
       return this.toolError(this.tt.searchFilterInvalid(problems.join("\n- ")));
     }
-    const filterDesc = describeFilter(filter);
+    const filterDesc = describeFilter(filter, this.getLocale?.());
 
     // 검색 실패(throw)와 정상 빈 결과를 구분한다 (Req 7.6).
     // indexer.search 호출만 별도 try/catch로 감싸, 검색 자체가 실패하면
@@ -252,33 +309,29 @@ export class ToolExecutor {
 
     // 임베딩 모델 변경으로 기존 벡터를 신뢰할 수 없는 상태를 명시한다. 이 안내가 없으면
     // 사용자와 LLM 모두 검색 품질이 떨어진 사실을 알 수 없다.
-    const staleWarning = result.staleEmbeddings
-      ? "\n\n⚠️ 임베딩 모델이 변경되어 기존 인덱스를 벡터 검색에 사용할 수 없습니다. 볼트를 다시 인덱싱해 주세요."
-      : "";
+    const st = this.st;
+    const staleWarning = result.staleEmbeddings ? st.staleWarning : "";
 
     // 결과가 비어 있으면 안내 메시지 반환 (Req 7.5)
     if (result.items.length === 0) {
       // 필터가 후보를 다 걷어낸 경우와 인덱스가 없는 경우는 처방이 다르다.
       // 여기서 구분하지 않으면 모델이 불필요한 재인덱싱을 안내한다.
       if (result.filteredOutCount) {
-        return (
-          `검색 결과가 없습니다. 필터(${filterDesc})가 노트 ${result.filteredOutCount}개를 제외했습니다. ` +
-          `조건을 넓혀 다시 시도하세요.${staleWarning}`
-        );
+        return st.filteredOut(filterDesc, result.filteredOutCount) + staleWarning;
       }
       return this.tt.searchNoResults(staleWarning);
     }
 
     // 결과 헤더 — 키워드 폴백이 사용된 경우 대체 검색 사실을 표시 (Req 4.6)
-    const scope = filterDesc ? ` — 필터: ${filterDesc}` : "";
+    const scope = filterDesc ? st.scope(filterDesc) : "";
     // 어떤 신호로 찾았는지 밝힌다. 하이브리드 표시가 있으면 정확한 문자열 일치가
     // 순위에 반영됐다는 뜻이므로, 모델이 결과를 다르게 해석할 근거가 된다.
     const mode = result.usedKeywordFallback
-      ? "키워드 검색 — 임베딩 인덱스가 없어 키워드 검색으로 대체됨"
+      ? st.modeKeyword
       : result.usedHybrid
-        ? "Graph RAG + 키워드 융합"
+        ? st.modeHybrid
         : "Graph RAG";
-    const header = `검색 결과 (${mode})${scope}:`;
+    const header = st.header(mode, scope);
 
     const body = result.items
       .map((item, i) => this.formatSearchItem(item, i + 1))
@@ -295,6 +348,7 @@ export class ToolExecutor {
     // 아래 인용 앵커가 뒤쪽 절을 가리키는데 본문은 도입부인 모순이 생긴다 — 모델이
     // 앵커의 근거를 받지 못한다.
     const excerpt = (item.matchedText || item.excerpt).slice(0, 500);
+    const st = this.st;
 
     // Seed/Neighbor 구분 라벨 생성 (Req 7.3)
     let label: string;
@@ -302,7 +356,7 @@ export class ToolExecutor {
       label = "[Seed]";
     } else {
       // 이웃 결과는 연결된 시드 식별 정보(제목 우선, 없으면 경로)와 hop 수를 포함 (Req 7.4)
-      const seedRef = item.seedTitle || item.seedPath || "(알 수 없는 시드)";
+      const seedRef = item.seedTitle || item.seedPath || st.unknownSeed;
       label = `[Neighbor ← "${seedRef}" / ${item.hop} hop]`;
     }
 
@@ -318,12 +372,12 @@ export class ToolExecutor {
       ? formatAnchorLink(pathWithoutExtension(item.path), item.heading)
       : null;
     const anchor =
-      anchorLink === null ? "" : `\n   인용: ${anchorLink} (맞은 구간: "${item.heading}")`;
+      anchorLink === null || !item.heading ? "" : st.citation(anchorLink, item.heading);
 
     return (
       `${label} ${rank}. **${item.title}** (${item.path})\n` +
-      `   통합 점수: ${scorePercent}%${anchor}\n` +
-      `   발췌: ${excerpt}`
+      st.score(scorePercent, anchor) +
+      st.excerpt(excerpt)
     );
   }
 
@@ -497,9 +551,7 @@ export class ToolExecutor {
 
     const templateFile = this.app.vault.getAbstractFileByPath(templatePath);
     if (!templateFile || !(templateFile instanceof TFile)) {
-      return formatToolError(
-        `템플릿을 찾을 수 없습니다: ${templateName}\n사용 가능한 템플릿을 확인하려면 list_templates를 사용하세요.`
-      );
+      return this.toolError(this.st.templateNotFound(templateName));
     }
 
     let content = await this.app.vault.cachedRead(templateFile);
