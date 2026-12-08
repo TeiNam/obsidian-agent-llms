@@ -111,7 +111,7 @@ export function createInputArea(
 
   // 웹 페이지 요약 버튼
   const webClipBtn = actionToolbar.createDiv({ cls: "ba-action-btn", attr: { "aria-label": t.webClip } });
-  setIcon(webClipBtn, "newspaper");
+  setIcon(webClipBtn, "app-window");
   events.registerDomEvent(webClipBtn, "click", () => handlers.onWebClip());
 
   const inputWrapper = inputContainer.createDiv({ cls: "ba-input-wrapper" });
