@@ -1904,6 +1904,22 @@ body.theme-light .ba-message-content pre {
   gap: 8px;
 }
 
+.ba-approval-select-all {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: var(--font-semibold);
+}
+
+/* P.A.R.A 이동 검토 모달 */
+.ba-para-proposal {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--font-ui-small);
+  word-break: break-all;
+}
+
 /* 중복 후보 검토 모달 */
 .ba-canonical-modal {
   max-width: 720px;

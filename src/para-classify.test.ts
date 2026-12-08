@@ -6,9 +6,11 @@ vi.mock("obsidian", () => ({
   Notice: class {},
 }));
 
+import { TFile } from "obsidian";
 import {
   parseCategory,
-  organizeVaultPara,
+  planParaMoves,
+  applyParaMoves,
   PARA_MAX_CLASSIFICATIONS,
 } from "./para-organizer";
 
@@ -96,34 +98,52 @@ interface FakeFile {
   extension: string;
 }
 
-function makeParaEnv(fileCount: number, existingTargets: Set<string> = new Set()) {
-  const files: FakeFile[] = Array.from({ length: fileCount }, (_, i) => ({
-    path: `note${i}.md`,
-    name: `note${i}.md`,
-    basename: `note${i}`,
+/** 이미 있다고 보는 P.A.R.A 폴더. 코드의 상수를 쓰지 않고 손으로 적는다. */
+const PARA_ROOTS = ["01. Projects", "02. Areas", "03. Resources", "04. Archives"];
+
+function makeFile(path: string): FakeFile {
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  // applyParaMoves 는 instanceof TFile 로 원본이 아직 있는지 확인한다.
+  return Object.assign(new TFile(), {
+    path,
+    name,
+    basename: name.replace(/\.md$/, ""),
     extension: "md",
-  }));
-  const renamed: string[] = [];
+  });
+}
+
+function makeParaEnv(
+  fileCount: number,
+  existingTargets: Set<string> = new Set(),
+  extraPaths: string[] = [],
+  folders: string[] = PARA_ROOTS
+) {
+  const files: FakeFile[] = [
+    ...Array.from({ length: fileCount }, (_, i) => makeFile(`note${i}.md`)),
+    ...extraPaths.map(makeFile),
+  ];
+  const renamed: { from: string; to: string }[] = [];
+  const createdFolders: string[] = [];
   const app = {
     vault: {
       configDir: ".obsidian",
       getMarkdownFiles: () => files,
       cachedRead: async () => "본문",
-      // P.A.R.A 폴더는 이미 존재한다고 보고, 이동 대상 충돌만 제어한다.
+      // 노트는 경로로 찾고, 폴더와 이동 대상 충돌만 따로 제어한다.
       getAbstractFileByPath: (p: string) =>
-        p.startsWith("0") && !p.includes("/") ? {} : existingTargets.has(p) ? {} : null,
-      createFolder: async () => {},
-      rename: async () => {},
-      getAllLoadedFiles: () => [],
-      delete: async () => {},
+        files.find((f) => f.path === p) ??
+        (folders.includes(p) || createdFolders.includes(p) || existingTargets.has(p) ? {} : null),
+      createFolder: async (p: string) => {
+        createdFolders.push(p);
+      },
     },
     fileManager: {
       renameFile: async (f: FakeFile, to: string) => {
-        renamed.push(to);
+        renamed.push({ from: f.path, to });
       },
     },
   };
-  return { app, files, renamed };
+  return { app, files, renamed, createdFolders };
 }
 
 function makePlugin(respond: () => string) {
@@ -139,7 +159,85 @@ function makePlugin(respond: () => string) {
   return { plugin, calls };
 }
 
-describe("organizeVaultPara: LLM 호출 예산", () => {
+describe("planParaMoves: 옮기지 않고 제안만 만든다", () => {
+  it("볼트 루트의 노트만 분류하고 하위 폴더의 노트는 건드리지 않는다", async () => {
+    // 이전 구현은 PARA 폴더 밖의 모든 노트를 대상으로 삼아
+    // Work/Clients/acme.md 를 01. Projects/acme.md 로 옮겼다.
+    const { app } = makeParaEnv(1, new Set(), ["Work/Clients/acme.md"]);
+    const { plugin, calls } = makePlugin(() => "projects");
+
+    const plan = await planParaMoves(app as never, plugin as never);
+
+    expect(calls.count).toBe(1);
+    expect(plan.proposals).toEqual([{ from: "note0.md", to: "01. Projects/note0.md" }]);
+  });
+
+  it("분류만 하고 노트는 옮기지 않는다", async () => {
+    const { app, renamed } = makeParaEnv(2);
+    const { plugin } = makePlugin(() => "areas");
+
+    const plan = await planParaMoves(app as never, plugin as never);
+
+    expect(plan.proposals).toEqual([
+      { from: "note0.md", to: "02. Areas/note0.md" },
+      { from: "note1.md", to: "02. Areas/note1.md" },
+    ]);
+    expect(renamed).toEqual([]);
+  });
+
+  it("취소 신호가 오면 남은 노트는 분류하지 않는다", async () => {
+    // 모달을 닫아도 분류가 계속 돌면 아무도 보지 않을 결과에 호출 비용을 쓴다.
+    const { app } = makeParaEnv(5);
+    const controller = new AbortController();
+    const { plugin, calls } = makePlugin(() => {
+      if (calls.count === 2) controller.abort();
+      return "resources";
+    });
+
+    const plan = await planParaMoves(app as never, plugin as never, undefined, controller.signal);
+
+    expect(calls.count).toBe(2);
+    expect(plan.proposals.map((p) => p.from)).toEqual(["note0.md", "note1.md"]);
+  });
+});
+
+describe("applyParaMoves: 승인한 제안만 옮긴다", () => {
+  it("넘겨받은 제안만 옮긴다", async () => {
+    const { app, renamed } = makeParaEnv(3);
+
+    const result = await applyParaMoves(app as never, [
+      { from: "note1.md", to: "02. Areas/note1.md" },
+    ]);
+
+    expect(renamed).toEqual([{ from: "note1.md", to: "02. Areas/note1.md" }]);
+    expect(result.moved).toEqual([{ from: "note1.md", to: "02. Areas/note1.md" }]);
+    expect(result.skipped).toEqual([]);
+  });
+
+  it("검토하는 사이 원본이 사라졌거나 대상에 같은 이름이 생겼으면 건너뛴다", async () => {
+    const { app, renamed } = makeParaEnv(2, new Set(["03. Resources/note1.md"]));
+
+    const result = await applyParaMoves(app as never, [
+      { from: "gone.md", to: "01. Projects/gone.md" },
+      { from: "note1.md", to: "03. Resources/note1.md" },
+      { from: "note0.md", to: "04. Archives/note0.md" },
+    ]);
+
+    expect(renamed).toEqual([{ from: "note0.md", to: "04. Archives/note0.md" }]);
+    expect(result.skipped).toEqual(["gone.md", "note1.md"]);
+  });
+
+  it("대상 폴더를 지웠으면 다시 만든 뒤 옮긴다", async () => {
+    const { app, renamed, createdFolders } = makeParaEnv(1, new Set(), [], []);
+
+    await applyParaMoves(app as never, [{ from: "note0.md", to: "01. Projects/note0.md" }]);
+
+    expect(createdFolders).toContain("01. Projects");
+    expect(renamed).toEqual([{ from: "note0.md", to: "01. Projects/note0.md" }]);
+  });
+});
+
+describe("planParaMoves: LLM 호출 예산", () => {
   it("네 폴더 모두 이름이 충돌하는 파일은 호출 없이 건너뛴다", async () => {
     // note0은 어떤 분류가 나와도 이동할 수 없다 → 호출 예산을 써서는 안 된다.
     const collide = new Set([
@@ -151,12 +249,12 @@ describe("organizeVaultPara: LLM 호출 예산", () => {
     const { app } = makeParaEnv(3, collide);
     const { plugin, calls } = makePlugin(() => "resources");
 
-    const result = await organizeVaultPara(app as never, plugin as never);
+    const result = await planParaMoves(app as never, plugin as never);
 
     // note1, note2만 호출한다. note0에 호출을 쓰면 매 실행마다 예산을 낭비한다.
     expect(calls.count).toBe(2);
     expect(result.skipped).toContain("note0.md");
-    expect(result.moved.map((m) => m.from)).toEqual(["note1.md", "note2.md"]);
+    expect(result.proposals.map((m) => m.from)).toEqual(["note1.md", "note2.md"]);
   });
 
   it("분류 실패는 skipped가 아니라 errors로 보고한다", async () => {
@@ -164,9 +262,9 @@ describe("organizeVaultPara: LLM 호출 예산", () => {
     // 카테고리로 판별할 수 없는 응답 → 이동하지 않는다.
     const { plugin } = makePlugin(() => "I cannot decide.");
 
-    const result = await organizeVaultPara(app as never, plugin as never);
+    const result = await planParaMoves(app as never, plugin as never);
 
-    expect(result.moved).toEqual([]);
+    expect(result.proposals).toEqual([]);
     expect(result.skipped).toEqual([]);
     expect(result.errors.some((e) => e.includes("note0.md") && e.includes("분류 실패"))).toBe(true);
   });
@@ -177,10 +275,10 @@ describe("organizeVaultPara: LLM 호출 예산", () => {
     let n = 0;
     const { plugin } = makePlugin(() => (n++ < 12 ? "I cannot decide." : "resources"));
 
-    const result = await organizeVaultPara(app as never, plugin as never);
+    const result = await planParaMoves(app as never, plugin as never);
 
     // 핵심: 앞의 실패가 뒤쪽 정상 파일을 굶겨서는 안 된다.
-    expect(result.moved.length).toBe(3);
+    expect(result.proposals.length).toBe(3);
     expect(result.errors.filter((e) => e.includes("분류 실패")).length).toBe(12);
   });
 
@@ -196,7 +294,7 @@ describe("organizeVaultPara: LLM 호출 예산", () => {
       },
     };
 
-    const result = await organizeVaultPara(app as never, plugin as never);
+    const result = await planParaMoves(app as never, plugin as never);
 
     // 상한(200)까지 태우지 않고 연속 예외 임계에서 멈춘다.
     expect(calls.count).toBeLessThan(30);

@@ -1,6 +1,10 @@
-// P.A.R.A 환경 설정 — 볼트를 P.A.R.A 구조로 정리하는 모듈
+// P.A.R.A 환경 설정 — 볼트 루트의 노트를 P.A.R.A 폴더로 정리하는 모듈
+//
+// 두 단계로 나눈다. planParaMoves 는 분류만 해서 이동을 제안하고 파일은 건드리지 않는다.
+// applyParaMoves 는 사용자가 승인한 제안만 옮긴다. 예전에는 분류와 이동을 한 번에 해서
+// 버튼 한 번에 하위 폴더 노트까지 옮겨지고 빈 폴더가 지워졌다.
 
-import { TFile, TFolder } from "obsidian";
+import { TFile } from "obsidian";
 import type { App } from "obsidian";
 import type GeminiAssistantPlugin from "./main";
 import { getErrorMessage } from "./error-utils";
@@ -49,18 +53,33 @@ export const PARA_MAX_CLASSIFICATIONS = 200;
  */
 const MAX_CONSECUTIVE_ERRORS = 10;
 
-/** 분류 결과 */
-export interface ParaResult {
-  created: string[];
-  moved: { from: string; to: string }[];
+/** 노트 하나의 이동 제안. 경로는 볼트 기준이다. */
+export interface ParaProposal {
+  from: string;
+  to: string;
+}
+
+/** 분류 결과. 이 시점에는 파일이 하나도 바뀌지 않았다. */
+export interface ParaPlan {
+  proposals: ParaProposal[];
+  /** 대상 폴더에 같은 이름이 있어 제안하지 못한 노트 */
   skipped: string[];
   errors: string[];
 }
 
+/** 승인한 제안을 반영한 결과 */
+export interface ParaApplyResult {
+  moved: ParaProposal[];
+  /** 검토하는 사이 원본이 사라졌거나 대상 이름이 생겨 옮기지 않은 노트 */
+  skipped: string[];
+}
+
 /**
- * P.A.R.A 폴더 4개를 볼트 루트에 생성
+ * P.A.R.A 폴더 4개 중 없는 것을 볼트 루트에 만든다.
+ *
+ * @returns 새로 만든 폴더 경로
  */
-async function ensureParaFolders(app: App): Promise<string[]> {
+export async function ensureParaFolders(app: App): Promise<string[]> {
   const created: string[] = [];
   for (const folder of PARA_FOLDERS) {
     const existing = app.vault.getAbstractFileByPath(folder);
@@ -73,17 +92,12 @@ async function ensureParaFolders(app: App): Promise<string[]> {
 }
 
 /**
- * P.A.R.A 폴더 내부 또는 시스템 폴더에 속한 파일인지 확인
+ * 볼트 루트에 바로 있는 노트 목록.
+ * 하위 폴더의 노트는 사용자가 이미 정리해 둔 것이라 대상에서 뺀다. P.A.R.A 폴더 안의
+ * 노트와 설정 폴더도 루트가 아니므로 자연히 빠진다.
  */
-function shouldSkip(path: string, configDir: string): boolean {
-  // P.A.R.A 폴더 내부 파일은 이미 분류됨
-  for (const folder of PARA_FOLDERS) {
-    if (path.startsWith(folder + "/")) return true;
-  }
-  // 설정 폴더(기본 ".obsidian", 사용자가 바꿀 수 있음) 하위는 제외한다.
-  if (path.startsWith(configDir + "/")) return true;
-  // 루트의 폴더 자체는 건너뜀 (파일만 이동)
-  return false;
+export function listRootNotes(app: App): TFile[] {
+  return app.vault.getMarkdownFiles().filter((file) => !file.path.includes("/"));
 }
 
 /**
@@ -158,39 +172,27 @@ const CATEGORY_FOLDER: Record<ParaCategory, string> = {
 };
 
 /**
- * P.A.R.A 환경 설정 실행
- * 1) 폴더 생성
- * 2) 루트에 있는 노트를 LLM으로 분류하여 이동
+ * 볼트 루트의 노트를 LLM으로 분류해 이동을 제안한다. 파일은 바꾸지 않는다.
+ *
+ * LLM "호출 수"에 상한을 둔다(파일 수가 아니다). 호출 없이 건너뛴 파일이 상한을
+ * 차지하면, 재실행할 때마다 같은 파일들이 앞자리를 차지해 나머지가 영구히 처리되지
+ * 않는다(굶주림).
+ *
+ * shortcut: 승인하지 않은 노트는 루트에 남아 다음 실행에서 다시 분류된다. 루트 노트가
+ * 상한(200)보다 많고 대부분을 거절하면 뒤쪽 노트까지 닿지 않는다. 그런 볼트가 흔해지면
+ * 거절한 노트를 기억해 뒤로 미룬다.
+ *
+ * @param signal 중단되면 남은 노트는 분류하지 않는다(모달을 닫았을 때)
  */
-export async function organizeVaultPara(
+export async function planParaMoves(
   app: App,
   plugin: GeminiAssistantPlugin,
-  onProgress?: (current: number, total: number, fileName: string) => void
-): Promise<ParaResult> {
-  const result: ParaResult = { created: [], moved: [], skipped: [], errors: [] };
+  onProgress?: (current: number, total: number, fileName: string) => void,
+  signal?: AbortSignal
+): Promise<ParaPlan> {
+  const plan: ParaPlan = { proposals: [], skipped: [], errors: [] };
+  const rootFiles = listRootNotes(app);
 
-  // 1) P.A.R.A 폴더 생성
-  result.created = await ensureParaFolders(app);
-
-  // 2) 루트 레벨 마크다운 파일 수집
-  const configDir = app.vault.configDir; // ".obsidian"
-  const rootFiles: TFile[] = [];
-  const allFiles = app.vault.getMarkdownFiles();
-  for (const file of allFiles) {
-    // 루트 또는 P.A.R.A 외부 폴더에 있는 파일만 대상
-    if (!shouldSkip(file.path, configDir)) {
-      rootFiles.push(file);
-    }
-  }
-
-  if (rootFiles.length === 0) {
-    return result;
-  }
-
-  // 3) 각 파일을 LLM으로 분류 후 이동
-  //    LLM "호출 수"에 상한을 적용한다(파일 수가 아니다). 호출 없이 건너뛴 파일이
-  //    상한을 소진하면, 재실행 때마다 같은 파일들이 앞자리를 점거해 나머지가
-  //    영구히 처리되지 않는다(굶주림).
   let calls = 0;
   let consecutiveErrors = 0;
   let deferred = 0;
@@ -199,57 +201,33 @@ export async function organizeVaultPara(
   for (let i = 0; i < rootFiles.length; i++) {
     const file = rootFiles[i];
 
-    if (calls >= PARA_MAX_CLASSIFICATIONS || aborted) {
+    if (calls >= PARA_MAX_CLASSIFICATIONS || aborted || signal?.aborted) {
       deferred++;
       continue;
     }
 
-    // 네 폴더 모두에 같은 이름이 있으면 어떤 분류가 나와도 이동할 수 없다.
-    // 이런 파일에 호출을 쓰면, 매 실행마다 예산만 소진해 뒤쪽 파일이 영구히
-    // 처리되지 않는다(굶주림). 호출 전에 걸러낸다.
+    // 네 폴더 모두에 같은 이름이 있으면 어떤 분류가 나와도 옮길 수 없다.
+    // 이런 파일에 호출을 쓰면 매 실행마다 예산만 소진한다. 호출 전에 걸러낸다.
     if (isUnmovable(app, file.name)) {
-      result.skipped.push(file.path);
+      plan.skipped.push(file.path);
       continue;
     }
 
     onProgress?.(i + 1, rootFiles.length, file.name);
+    calls++;
 
     try {
-      // 파일 내용 일부 읽기 (분류용)
-      const content = await app.vault.cachedRead(file);
-      const excerpt = content.slice(0, 1000);
-      const title = file.basename;
-
-      // LLM 분류
-      calls++;
-      const category = await classifyNote(plugin, title, excerpt);
-      // 분류 실패(응답 오류·형식 불일치)는 이동하지 않는다. 과거에는 무조건 resources로
-      // 이동시켜 사용자 폴더 구조를 임의로 재배치했다.
-      // "이름 중복으로 건너뜀"과 구분해 오류로 보고한다(조용한 실패 방지).
-      if (category === null) {
-        result.errors.push(`${file.path}: 분류 실패(응답 형식 불일치)`);
-        continue;
-      }
-
-      const targetFolder = CATEGORY_FOLDER[category];
-      const newPath = `${targetFolder}/${file.name}`;
-
-      // 이미 같은 이름의 파일이 있으면 건너뜀
-      if (app.vault.getAbstractFileByPath(newPath)) {
-        result.skipped.push(file.path);
-        continue;
-      }
-
-      const oldPath = file.path;
-      await app.fileManager.renameFile(file, newPath);
-      result.moved.push({ from: oldPath, to: newPath });
+      const proposal = await proposeMove(app, plugin, file);
+      if ("error" in proposal) plan.errors.push(proposal.error);
+      else if ("skipped" in proposal) plan.skipped.push(proposal.skipped);
+      else plan.proposals.push(proposal);
     } catch (e: unknown) {
       // 예외는 백엔드 장애 신호로 본다(자격증명·네트워크·쓰로틀링).
       consecutiveErrors++;
-      result.errors.push(`${file.path}: ${getErrorMessage(e)}`);
+      plan.errors.push(`${file.path}: ${getErrorMessage(e)}`);
       if (consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
         aborted = true;
-        result.errors.push(
+        plan.errors.push(
           `호출이 ${MAX_CONSECUTIVE_ERRORS}회 연속 실패해 중단했습니다. AI 백엔드 설정을 확인하세요.`
         );
       }
@@ -258,19 +236,65 @@ export async function organizeVaultPara(
     consecutiveErrors = 0;
   }
 
-  // 상한으로 처리하지 못한 파일을 사용자에게 알린다(조용한 누락 방지).
-  if (deferred > 0 && !aborted) {
-    result.errors.push(
-      `LLM 호출 상한(${PARA_MAX_CLASSIFICATIONS}건)에 도달해 ${deferred}개 파일을 처리하지 않았습니다. 다시 실행하면 이어서 정리됩니다.`
+  // 처리하지 못한 파일을 알린다(조용한 누락 방지).
+  if (deferred > 0) {
+    plan.errors.push(
+      aborted || signal?.aborted
+        ? `중단으로 ${deferred}개 파일을 처리하지 않았습니다.`
+        : `LLM 호출 상한(${PARA_MAX_CLASSIFICATIONS}건)에 도달해 ${deferred}개 파일을 처리하지 않았습니다. 다시 실행하면 이어서 정리됩니다.`
     );
-  } else if (deferred > 0) {
-    result.errors.push(`중단으로 ${deferred}개 파일을 처리하지 않았습니다.`);
   }
 
-  // 4) 비어있는 원래 폴더 정리 (P.A.R.A 폴더 제외)
-  await cleanEmptyFolders(app, configDir);
+  return plan;
+}
 
-  return result;
+/**
+ * 노트 하나를 분류해 이동 제안을 만든다.
+ *
+ * @throws 백엔드 호출이 실패하면 그대로 전파한다(호출부가 중단 여부를 판단)
+ */
+async function proposeMove(
+  app: App,
+  plugin: GeminiAssistantPlugin,
+  file: TFile
+): Promise<ParaProposal | { error: string } | { skipped: string }> {
+  const content = await app.vault.cachedRead(file);
+  const category = await classifyNote(plugin, file.basename, content.slice(0, 1000));
+  // 분류 실패(형식 불일치)는 제안하지 않는다. 과거에는 무조건 resources로 옮겨
+  // 사용자 폴더 구조를 임의로 바꿨다. "이름 중복으로 건너뜀"과 구분해 오류로 보고한다.
+  if (category === null) return { error: `${file.path}: 분류 실패(응답 형식 불일치)` };
+
+  const to = `${CATEGORY_FOLDER[category]}/${file.name}`;
+  if (app.vault.getAbstractFileByPath(to)) return { skipped: file.path };
+  return { from: file.path, to };
+}
+
+/**
+ * 승인한 제안만 옮긴다.
+ *
+ * 분류와 승인 사이에 시간이 흐르므로 옮기기 직전에 다시 확인한다. 원본이 사라졌거나
+ * 대상에 같은 이름이 생겼으면 건너뛴다. 링크는 fileManager.renameFile 이 사용자 설정에
+ * 따라 고친다.
+ */
+export async function applyParaMoves(
+  app: App,
+  proposals: readonly ParaProposal[]
+): Promise<ParaApplyResult> {
+  // 검토하는 동안 사용자가 폴더를 지웠을 수 있다.
+  await ensureParaFolders(app);
+
+  const moved: ParaProposal[] = [];
+  const skipped: string[] = [];
+  for (const proposal of proposals) {
+    const file = app.vault.getAbstractFileByPath(proposal.from);
+    if (!(file instanceof TFile) || app.vault.getAbstractFileByPath(proposal.to)) {
+      skipped.push(proposal.from);
+      continue;
+    }
+    await app.fileManager.renameFile(file, proposal.to);
+    moved.push(proposal);
+  }
+  return { moved, skipped };
 }
 
 /**
@@ -281,31 +305,4 @@ function isUnmovable(app: App, fileName: string): boolean {
   // truthy 검사를 쓴다. `!== null`로 비교하면 undefined를 반환하는 구현에서
   // 모든 파일이 "충돌"로 판정되어 아무것도 정리되지 않는다.
   return PARA_FOLDERS.every((folder) => Boolean(app.vault.getAbstractFileByPath(`${folder}/${fileName}`)));
-}
-
-/**
- * 빈 폴더 재귀 삭제 (P.A.R.A 폴더와 시스템 폴더 제외)
- */
-async function cleanEmptyFolders(app: App, configDir: string): Promise<void> {
-  const folders = app.vault.getAllLoadedFiles().filter(
-    (f): f is TFolder => f instanceof TFolder && f.path !== "/"
-  );
-  // 깊은 폴더부터 처리
-  folders.sort((a, b) => b.path.length - a.path.length);
-
-  for (const folder of folders) {
-    if (folder.path.startsWith(configDir)) continue;
-    // P.A.R.A 루트 폴더는 유지
-    if ((PARA_FOLDERS as readonly string[]).includes(folder.path)) continue;
-    // P.A.R.A 하위 폴더도 유지
-    let insidePara = false;
-    for (const pf of PARA_FOLDERS) {
-      if (folder.path.startsWith(pf + "/")) { insidePara = true; break; }
-    }
-    if (insidePara) continue;
-
-    if (folder.children.length === 0) {
-      try { await app.fileManager.trashFile(folder); } catch { /* 무시 */ }
-    }
-  }
 }

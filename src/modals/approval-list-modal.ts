@@ -22,6 +22,8 @@ export interface ApprovalLabels {
   applying: string;
   /** 실패 알림 문구. */
   failed: (message: string) => string;
+  /** 있으면 목록 위에 "모두 선택" 체크박스를 둔다. 항목이 많은 모달용. */
+  selectAll?: string;
 }
 
 /**
@@ -34,6 +36,8 @@ export abstract class ApprovalListModal<T> extends Modal {
   protected items: T[];
   /** 승인된 항목의 인덱스. 기본은 빈 집합 — 노트를 고치는 동작은 옵트인이다. */
   private approved = new Set<number>();
+  /** createCheckbox로 만든 체크박스. "모두 선택"이 화면 상태를 맞추는 데 쓴다. */
+  private checkboxes = new Map<number, HTMLInputElement>();
   private applyBtn: HTMLButtonElement | null = null;
   /** 반영 중 중복 제출을 막는 가드. */
   private applying = false;
@@ -67,12 +71,31 @@ export abstract class ApprovalListModal<T> extends Modal {
    */
   protected createCheckbox(parent: HTMLElement, index: number): HTMLInputElement {
     const checkbox = parent.createEl("input", { attr: { type: "checkbox" } });
+    this.checkboxes.set(index, checkbox);
     checkbox.addEventListener("change", () => {
-      if (checkbox.checked) this.approved.add(index);
-      else this.approved.delete(index);
+      this.setApproved(index, checkbox.checked);
       this.refreshApplyBtn();
     });
     return checkbox;
+  }
+
+  private setApproved(index: number, isApproved: boolean): void {
+    if (isApproved) this.approved.add(index);
+    else this.approved.delete(index);
+  }
+
+  /** 모든 항목의 체크박스를 한 번에 켜거나 끈다. */
+  private renderSelectAll(parent: HTMLElement, label: string): void {
+    const row = parent.createEl("label", { cls: "ba-approval-select-all" });
+    const toggle = row.createEl("input", { attr: { type: "checkbox" } });
+    row.createSpan({ text: label });
+    toggle.addEventListener("change", () => {
+      for (const [index, checkbox] of this.checkboxes) {
+        checkbox.checked = toggle.checked;
+        this.setApproved(index, toggle.checked);
+      }
+      this.refreshApplyBtn();
+    });
   }
 
   onOpen(): void {
@@ -84,6 +107,7 @@ export abstract class ApprovalListModal<T> extends Modal {
     this.setTitle(labels.title);
 
     contentEl.createEl("p", { text: labels.intro, cls: "setting-item-description" });
+    if (labels.selectAll) this.renderSelectAll(contentEl, labels.selectAll);
 
     this.renderItems(contentEl.createDiv({ cls: "ba-approval-list" }));
     this.renderFooter(contentEl, labels);

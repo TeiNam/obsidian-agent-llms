@@ -47,7 +47,7 @@ An AI assistant sidebar plugin for Obsidian with multi-provider backend support 
 - **Templates** — Custom templates with variable substitution
 - **To-Do Management** — Daily to-do, automatic carry-over of incomplete items, archiving
 - **Archive Cleanup** — Clean up old archived files from the settings tab
-- **P.A.R.A Organizer** — Set up the P.A.R.A folder structure (Projects, Areas, Resources, Archives) and use AI to classify existing notes
+- **P.A.R.A Organizer** — Set up the P.A.R.A folder structure (Projects, Areas, Resources, Archives); AI suggests a folder for each note at the vault root and moves only the ones you approve
 - **Web Clipper** — Fetch, translate, and summarize web pages as markdown notes
 - **MCP Server Integration (Desktop Only)** — Model Context Protocol servers (uvx, Docker)
 - **File Management** — Create, edit, move, and delete notes through AI
@@ -199,10 +199,10 @@ The generated frontmatter has four fields: `source` (the URL), `created` (the da
 ### P.A.R.A Organizer
 
 1. Open Settings → Agent LLMs and scroll to the **Vault** section
-2. Click the **Set Up P.A.R.A** button, directly below the Template Folder setting
-3. The plugin creates four root folders: `01. Projects`, `02. Areas`, `03. Resources`, `04. Archives`
-4. If existing notes are found, the currently configured AI model classifies each note into the appropriate folder
-5. A progress modal shows real-time status and a summary when complete
+2. Click **Set up P.A.R.A**. The dialog shows how many notes sit at the vault root and changes nothing until you click **Start**
+3. **Start** creates any missing root folders (`01. Projects`, `02. Areas`, `03. Resources`, `04. Archives`), then the configured AI model suggests a folder for each note at the vault root. Notes inside folders are never touched, and no note moves yet
+4. Click **Review suggestions**, check the notes to move (or **Select all**), and confirm. Links are updated according to your Obsidian settings
+5. To revert the moves, run the **Undo last AI change** command
 
 ### MCP Server (Desktop Only)
 
