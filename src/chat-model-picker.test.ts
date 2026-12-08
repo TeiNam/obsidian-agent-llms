@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { getActiveChatModel, getModelDisplayName, setActiveChatModel } from "./chat-model-picker";
+import { getModelDisplayName, setActiveChatModel } from "./chat-model-picker";
+import { activeChatModelId } from "./provider-utils";
 import { DEFAULT_SETTINGS, type ModelInfo } from "./types";
 
 describe("백엔드별 채팅 모델", () => {
@@ -15,7 +16,7 @@ describe("백엔드별 채팅 모델", () => {
       const settings = { ...DEFAULT_SETTINGS, aiBackend: backend };
       setActiveChatModel(settings, `model-${backend}`);
       expect(settings[field]).toBe(`model-${backend}`);
-      expect(getActiveChatModel(settings)).toBe(`model-${backend}`);
+      expect(activeChatModelId(settings)).toBe(`model-${backend}`);
     }
   });
 });

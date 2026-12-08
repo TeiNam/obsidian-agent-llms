@@ -8,25 +8,9 @@ import type GeminiAssistantPlugin from "./main";
 import type { EffortLevel, GeminiAssistantSettings, ModelInfo } from "./types";
 import type { ViewLang } from "./chat-view-i18n";
 // 모델 변경 시 effort 허용 집합 보정에 사용
-import { clampEffort, effortLevels, shortModelName } from "./provider-utils";
+import { activeChatModelId, clampEffort, effortLevels, shortModelName } from "./provider-utils";
 import { resolveEffortCommand } from "./effort-command";
 import { voidAsync } from "./async-utils";
-
-// 현재 백엔드에 해당하는 채팅 모델 ID를 반환한다.
-// 모델 선택 박스가 백엔드별 올바른 설정 필드를 읽도록 한다(bedrock/openai/ollama/gemini).
-export function getActiveChatModel(s: GeminiAssistantSettings): string {
-  switch (s.aiBackend) {
-    case "bedrock":
-      return s.bedrockChatModel;
-    case "openai":
-      return s.openaiChatModel;
-    case "ollama":
-      return s.ollamaChatModel;
-    case "gemini":
-    default:
-      return s.chatModel;
-  }
-}
 
 // 현재 백엔드에 해당하는 채팅 모델 ID를 설정한다.
 export function setActiveChatModel(s: GeminiAssistantSettings, modelId: string): void {
@@ -50,7 +34,7 @@ export function setActiveChatModel(s: GeminiAssistantSettings, modelId: string):
 /** 현재 모델이 받는 effort 레벨과 실제로 전송되는 값. 미지원 모델이면 allowed가 빈 배열. */
 export function getEffortState(settings: GeminiAssistantSettings): { allowed: readonly EffortLevel[]; current: EffortLevel } {
   const { aiBackend, effort } = settings;
-  const modelId = getActiveChatModel(settings);
+  const modelId = activeChatModelId(settings);
   return {
     allowed: effortLevels(aiBackend, modelId),
     current: clampEffort(aiBackend, modelId, effort),
@@ -71,7 +55,7 @@ export function getModelDisplayName(cachedModels: readonly ModelInfo[], modelId:
 /** 하단 모델 버튼의 문구 — 모델명 옆에 현재 effort를 붙인다. */
 export function modelLabelText(settings: GeminiAssistantSettings, cachedModels: readonly ModelInfo[]): string {
   // 드롭다운은 전체 이름, 하단 표시는 별칭·버전만 (예: "Opus 5.5")
-  const displayName = shortModelName(getModelDisplayName(cachedModels, getActiveChatModel(settings)));
+  const displayName = shortModelName(getModelDisplayName(cachedModels, activeChatModelId(settings)));
   const { allowed, current } = getEffortState(settings);
   return allowed.length > 0 ? `${displayName} · ${current}` : displayName;
 }
@@ -227,7 +211,7 @@ export class ChatModelBar {
     // 인라인 드롭다운 생성 (위로 열림)
     this.modelDropdownEl = this.modelSelectorEl.createDiv({ cls: "ba-model-dropdown" });
 
-    const currentModelId = getActiveChatModel(this.plugin.settings);
+    const currentModelId = activeChatModelId(this.plugin.settings);
     for (const model of this.cachedModels) {
       const item = this.modelDropdownEl.createDiv({ cls: "ba-model-dropdown-item" });
       if (model.modelId === currentModelId) {
