@@ -344,6 +344,33 @@ describe("모바일 배포 번들", () => {
     expect(view.abortController).toBeNull();
   });
 
+  it("재생성도 첨부한 노트를 함께 보낸다", async () => {
+    // 예전에는 재생성이 첨부 노트·열린 노트 없이 질문만 다시 보내 다른 답을 냈다.
+    const { plugin } = runtime();
+    await plugin.onload();
+    const view = plugin.registerView.mock.calls[0][1]({});
+    // 루프가 호출 뒤 같은 배열에 답을 붙이므로, 보낸 시점의 메시지를 복사해 둔다.
+    const sent: any[][] = [];
+    plugin.aiClient.converse = vi.fn(async (messages: unknown[]) => {
+      sent.push(JSON.parse(JSON.stringify(messages)));
+      return { stopReason: "end_turn", contentBlocks: [] };
+    });
+    Object.assign(view, {
+      messages: [{ role: "user", content: "요약해 줘" }, { role: "assistant", content: "첫 답" }],
+      messagesEl: element(),
+      setGenerating: vi.fn(), addAssistantLabel: vi.fn(), scrollToBottom: vi.fn(),
+      appendCitationWarning: vi.fn(), persistHistory: vi.fn(),
+    });
+    view.attachedFiles.set("note.md", "첨부한 본문");
+
+    await view.regenerateLastResponse();
+
+    const lastSent = sent[0].at(-1);
+    expect(lastSent.role).toBe("user");
+    expect(lastSent.content[0].text).toContain("첨부한 본문");
+    expect(lastSent.content[0].text).toContain("요약해 줘");
+  });
+
   it("태그 생성은 본문을 바꾸지 않고 frontmatter 의 tags 에만 더한다", async () => {
     // 예전에는 본문의 #이전·#태그 같은 토큰을 지우고(코드의 #include 도 지워졌다) 파일 전체를 덮어썼다.
     const { plugin, app, MarkdownView } = runtime();

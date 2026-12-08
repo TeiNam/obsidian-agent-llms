@@ -464,11 +464,8 @@ export class ChatView extends ItemView {
     this.messages.push(userMsg);
     this.renderUserMessage(userMsg);
 
-    // 첨부 파일 컨텍스트를 별도로 구성 (원본 메시지는 변경하지 않음)
-    const contextPrefix = this.buildContextPrefix();
-
-    // AI 응답 생성 (컨텍스트 접두사는 API 호출용 복사본에만 적용)
-    await this.generateResponse(contextPrefix);
+    // AI 응답 생성 (첨부 노트 컨텍스트는 API 호출용 복사본에만 붙는다)
+    await this.generateResponse();
   }
 
   private handleStop(): void {
@@ -562,7 +559,7 @@ export class ChatView extends ItemView {
   // 응답 생성 (도구 사용 루프 포함)
   // ============================================
 
-  private async generateResponse(contextPrefix?: string): Promise<void> {
+  private async generateResponse(): Promise<void> {
       this.setGenerating(true);
       // 이 응답의 중지 신호. 중지 여부는 이 컨트롤러로만 판단한다.
       const controller = new AbortController();
@@ -576,7 +573,7 @@ export class ChatView extends ItemView {
       contentEl.createSpan({ cls: "ba-thinking", text: this.t.thinking });
       this.scrollToBottom();
 
-      const converseMessages = this.buildConverseMessages(contextPrefix);
+      const converseMessages = this.buildConverseMessages();
       // 옵시디언 내장 도구 + MCP 도구 합치기
       const allTools = [...TOOLS, ...(this.plugin.mcpManager?.getAllTools() ?? [])];
       // ── 대화 히스토리 토큰 트리밍 (REQ-3) ──
@@ -620,9 +617,15 @@ export class ChatView extends ItemView {
       this.setGenerating(false);
     }
 
-  /** API 호출용 대화 복사본을 만든다. 원본 this.messages 는 바꾸지 않는다. */
-  private buildConverseMessages(contextPrefix?: string): ConverseMessage[] {
+  /**
+   * API 호출용 대화 복사본을 만든다. 원본 this.messages 는 바꾸지 않는다.
+   *
+   * 첨부 노트·열린 노트·웹 검색 안내는 보낼 때마다 여기서 붙인다. 재생성도 이 길을 지나므로
+   * 처음 보낼 때와 같은 컨텍스트를 받는다(예전에는 재생성이 질문만 다시 보냈다).
+   */
+  private buildConverseMessages(): ConverseMessage[] {
     // 컨텍스트 접두사는 마지막 사용자 메시지의 복사본에만 붙인다.
+    const contextPrefix = this.buildContextPrefix();
     const converseMessages: ConverseMessage[] = this.messages.map((m, i) => ({
       role: m.role,
       content: [{ text: (contextPrefix && i === this.messages.length - 1 && m.role === "user")
