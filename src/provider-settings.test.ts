@@ -18,9 +18,9 @@ describe("DEFAULT_SETTINGS OpenAI 백엔드 기본값 (Req 2.3, 2.4)", () => {
     expect(DEFAULT_SETTINGS.openaiBaseUrl).toBe("");
   });
 
-  it("openaiChatModel 기본값은 'gpt-5.4-mini'이다", () => {
+  it("openaiChatModel 기본값은 'gpt-6-luna'이다", () => {
     // 채팅 모델 기본값 (Req 2.4)
-    expect(DEFAULT_SETTINGS.openaiChatModel).toBe("gpt-5.4-mini");
+    expect(DEFAULT_SETTINGS.openaiChatModel).toBe("gpt-6-luna");
   });
 
   it("openaiEmbeddingModel 기본값은 'text-embedding-3-large'이다", () => {

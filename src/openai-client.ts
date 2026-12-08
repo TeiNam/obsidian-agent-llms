@@ -13,6 +13,7 @@ import {
   resolveBaseUrl,
   truncateForEmbedding,
   buildEffortParams,
+  curateChatModels,
   supportsEffort,
 } from "./provider-utils";
 import {
@@ -235,10 +236,8 @@ export class OpenAIClient implements IAiClient {
         .filter((m) => !embeddingIds.has(m.modelId))
         .sort((a, b) => a.modelId.localeCompare(b.modelId));
     }
-    // OpenAI 공식 API 의 채팅 목록은 gpt-5.4 / gpt-5.5 계열만 노출한다(드롭다운 큐레이션).
-    return all
-      .filter((m) => /^gpt-5\.(4|5)/.test(m.modelId))
-      .sort((a, b) => b.modelId.localeCompare(a.modelId));
+    // OpenAI 공식 API 는 GPT 6 이상 luna·sol·terra·astra 만 모든 버전 보인다(Bedrock 과 같은 기준).
+    return curateChatModels(all);
   }
 
   /**

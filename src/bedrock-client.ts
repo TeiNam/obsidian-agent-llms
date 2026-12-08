@@ -25,8 +25,7 @@ import type {
 } from "./types";
 import {
   buildEffortParams,
-  chatModelRank,
-  compareModelVersion,
+  curateChatModels,
   inferProviderName,
   supportsPromptCaching,
 } from "./provider-utils";
@@ -232,39 +231,19 @@ export class BedrockClient implements IAiClient {
 
       if (!resp.inferenceProfileSummaries) return [];
 
-      // 채팅 모델 계열(Claude opus/sonnet/haiku, GPT sol/terra/luna)만 필터.
-      // 계열 판별은 provider-utils.chatModelRank에 위임한다.
-      const models: Array<ModelInfo & { rank: number }> = [];
+      // "global." 접두사가 있는 글로벌 프로파일만, 계열 고르기·정렬은 curateChatModels 에 맡긴다.
+      const models: ModelInfo[] = [];
       for (const p of resp.inferenceProfileSummaries) {
         if (!p.inferenceProfileId || !p.inferenceProfileName) continue;
-        // "global." 접두사가 있는 글로벌 프로파일만
         if (!p.inferenceProfileId.startsWith("global.")) continue;
-
-        const rank = chatModelRank(p.inferenceProfileId);
-        if (rank === null) continue;
-
         models.push({
           modelId: p.inferenceProfileId,
           modelName: p.inferenceProfileName,
           provider: inferProviderName(p.inferenceProfileId),
           isProfile: true,
-          rank,
         });
       }
-
-      // 같은 계열에서 최신 버전만 남기기 (계열 = chatModelRank 그룹)
-      const bestByFamily = new Map<number, ModelInfo & { rank: number }>();
-      for (const m of models) {
-        const existing = bestByFamily.get(m.rank);
-        if (!existing || compareModelVersion(m.modelId, existing.modelId) > 0) {
-          bestByFamily.set(m.rank, m);
-        }
-      }
-
-      // 계열 우선순위 순으로 정렬
-      return Array.from(bestByFamily.values())
-        .sort((a, b) => a.rank - b.rank)
-        .map(({ rank: _rank, ...m }) => m);
+      return curateChatModels(models);
     } catch (e) {
       console.error("모델 목록 조회 실패:", e);
       return [];

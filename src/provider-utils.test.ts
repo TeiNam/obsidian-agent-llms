@@ -20,7 +20,7 @@ import {
 	buildEffortParams,
 	legacyTemperatureToEffort,
 	activeChatModelId,
-	chatModelRank,
+	curateChatModels,
 	compareModelVersion,
 	inferProviderName,
 	type AiProvider,
@@ -255,6 +255,13 @@ describe("provider-utils supportsEffort", () => {
 	});
 });
 
+describe("Claude Fable", () => {
+	it("Bedrock 에서 추론 강도와 프롬프트 캐싱을 지원한다", () => {
+		expect(supportsEffort("bedrock", "global.anthropic.claude-fable-5-2")).toBe(true);
+		expect(effortLevels("bedrock", "global.anthropic.claude-fable-5-2")).toContain("max");
+	});
+});
+
 describe("provider-utils effortLevels / clampEffort", () => {
 	it("Anthropic은 low~max를 허용한다", () => {
 		expect(effortLevels("bedrock", "global.anthropic.claude-opus-5")).toEqual([
@@ -426,28 +433,61 @@ describe("provider-utils activeChatModelId", () => {
 // 단위 테스트: Bedrock 채팅 모델 계열 판별/정렬
 // ============================================
 
-describe("provider-utils chatModelRank / compareModelVersion / inferProviderName", () => {
-	it("Claude 계열은 opus > sonnet > haiku 순이다", () => {
-		expect(chatModelRank("global.anthropic.claude-opus-5")).toBe(0);
-		expect(chatModelRank("global.anthropic.claude-sonnet-5")).toBe(1);
-		expect(chatModelRank("global.anthropic.claude-haiku-5")).toBe(2);
+describe("provider-utils curateChatModels / compareModelVersion / inferProviderName", () => {
+	const ids = (models: { modelId: string }[]) => models.map((m) => m.modelId);
+	const of = (...modelIds: string[]) => modelIds.map((modelId) => ({ modelId }));
+
+	it("Claude 는 opus·sonnet·haiku·fable 계열마다 최신 하나만 남긴다", () => {
+		const curated = curateChatModels(of(
+			"global.anthropic.claude-haiku-4",
+			"global.anthropic.claude-haiku-5",
+			"global.anthropic.claude-fable-5-2",
+			"global.anthropic.claude-fable-5",
+			"global.anthropic.claude-sonnet-5",
+			"global.anthropic.claude-opus-4-8",
+			"global.anthropic.claude-opus-5-5",
+		));
+		expect(ids(curated)).toEqual([
+			"global.anthropic.claude-opus-5-5",
+			"global.anthropic.claude-fable-5-2",
+			"global.anthropic.claude-sonnet-5",
+			"global.anthropic.claude-haiku-5",
+		]);
 	});
 
-	it("GPT variant(sol/terra/luna)는 서로 다른 계열로 취급한다", () => {
-		const sol = chatModelRank("global.openai.gpt-5.6-sol");
-		const terra = chatModelRank("global.openai.gpt-5.6-terra");
-		const luna = chatModelRank("global.openai.gpt-5.6-luna");
-		expect(new Set([sol, terra, luna]).size).toBe(3);
-		// GPT 계열은 Claude 계열보다 뒤에 표시된다
-		expect(Math.min(sol!, terra!, luna!)).toBeGreaterThan(
-			chatModelRank("global.anthropic.claude-haiku-5")!
-		);
+	it("GPT 는 6 이상 luna·sol·terra·astra 를 모든 버전 보이고, 새 버전부터 luna 먼저 둔다", () => {
+		const curated = curateChatModels(of(
+			"global.openai.gpt-5.6-sol",
+			"global.openai.gpt-6-terra",
+			"global.openai.gpt-6.1-sol",
+			"global.openai.gpt-6-luna",
+			"global.openai.gpt-6.1-astra",
+			"global.openai.gpt-6-nova",
+			"global.openai.gpt-oss-120b",
+			"global.openai.gpt-10-luna",
+		));
+		expect(ids(curated)).toEqual([
+			"global.openai.gpt-10-luna",
+			"global.openai.gpt-6.1-sol",
+			"global.openai.gpt-6.1-astra",
+			"global.openai.gpt-6-luna",
+			"global.openai.gpt-6-terra",
+		]);
 	});
 
-	it("채팅 모델이 아닌 ID는 null이다", () => {
-		expect(chatModelRank("amazon.titan-embed-text-v2:0")).toBeNull();
-		expect(chatModelRank("cohere.embed-english-v3")).toBeNull();
-		expect(chatModelRank("")).toBeNull();
+	it("OpenAI API 의 접두사 없는 ID 도 같은 기준이고, Claude 가 GPT 보다 먼저다", () => {
+		expect(ids(curateChatModels(of("gpt-6-sol", "gpt-5.5", "gpt-4o", "text-embedding-3-large", "gpt-6-luna")))).toEqual([
+			"gpt-6-luna",
+			"gpt-6-sol",
+		]);
+		expect(ids(curateChatModels(of("global.openai.gpt-6-luna", "global.anthropic.claude-opus-5")))).toEqual([
+			"global.anthropic.claude-opus-5",
+			"global.openai.gpt-6-luna",
+		]);
+	});
+
+	it("채팅 모델이 아닌 ID 는 빠진다", () => {
+		expect(curateChatModels(of("amazon.titan-embed-text-v2:0", "cohere.embed-english-v3", ""))).toEqual([]);
 	});
 
 	it("버전 비교는 숫자 자연 정렬을 따른다", () => {

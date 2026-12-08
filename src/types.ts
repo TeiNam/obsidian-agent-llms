@@ -197,7 +197,7 @@ export interface GeminiAssistantSettings {  language: Locale;
   openaiApiKey: string;
   /** OpenAI API 키를 담은 비밀의 이름 */
   openaiApiKeySecret: string;
-  /** OpenAI 채팅 모델 ID (기본 "gpt-5.4-mini") */
+  /** OpenAI 채팅 모델 ID (기본 "gpt-6-luna") */
   openaiChatModel: string;
   /** OpenAI 임베딩 모델 ID (기본 "text-embedding-3-large") */
   openaiEmbeddingModel: string;
@@ -326,12 +326,12 @@ export const DEFAULT_SETTINGS: GeminiAssistantSettings = {
   bedrockRolesAnywhereProfile: "",
   bedrockSsoProfile: "",
   awsRegion: "us-east-1",
-  bedrockChatModel: "",
+  bedrockChatModel: "global.openai.gpt-6-luna",
   bedrockEmbeddingModel: "",
   // OpenAI 백엔드 기본값 (2026-06 기준)
   openaiApiKey: "",
   openaiApiKeySecret: "",
-  openaiChatModel: "gpt-5.4-mini",
+  openaiChatModel: "gpt-6-luna",
   openaiEmbeddingModel: "text-embedding-3-large",
   openaiBaseUrl: "",
   // Ollama 백엔드 기본값 (2026-06 기준)

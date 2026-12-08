@@ -367,10 +367,11 @@ describe("OpenAIClient.listModels", () => {
     status: 200,
     json: {
       data: [
+        { id: "gpt-6-sol" },
+        { id: "gpt-6.1-luna" },
+        { id: "gpt-6-luna" },
         { id: "gpt-5.5" },
-        { id: "gpt-5.4" },
         { id: "gpt-5.4-mini" },
-        { id: "gpt-5.1" },
         { id: "gpt-4o" },
         { id: "text-embedding-3-large" },
         { id: "text-embedding-3-small" },
@@ -379,17 +380,13 @@ describe("OpenAIClient.listModels", () => {
     text: "",
   };
 
-  it("kind='chat'은 gpt-5.4/5.5 계열 채팅 모델만 완전한 필드로 반환한다 (Req 7.1, 7.3)", async () => {
+  it("kind='chat'은 GPT 6 이상 luna·sol·terra·astra 를 모든 버전 완전한 필드로 반환한다 (Req 7.1, 7.3)", async () => {
     requestUrlMock.mockResolvedValue(modelsResponse);
     const client = new OpenAIClient(makeSettings());
     const models = await client.listModels("chat");
 
-    // gpt-5.4 / gpt-5.5 계열만 포함(내림차순 정렬), 그 외(gpt-5.1/gpt-4o/임베딩)는 제외
-    expect(models.map((m) => m.modelId)).toEqual([
-      "gpt-5.5",
-      "gpt-5.4-mini",
-      "gpt-5.4",
-    ]);
+    // 새 버전부터, 같은 버전은 luna 먼저. 6 미만(gpt-5.x/gpt-4o)과 임베딩은 제외
+    expect(models.map((m) => m.modelId)).toEqual(["gpt-6.1-luna", "gpt-6-luna", "gpt-6-sol"]);
     for (const m of models) {
       expect(m.modelId).not.toBe("");
       expect(m.modelName).not.toBe("");
@@ -412,13 +409,13 @@ describe("OpenAIClient.listModels", () => {
     expect(models.map((m) => m.modelId)).toEqual(["meta-llama/llama-3.1-70b", "qwen2.5-7b-instruct"]);
   });
 
-  it("공식 주소를 끝 슬래시와 함께 적어도 gpt-5.4/5.5 계열로 좁힌다", async () => {
+  it("공식 주소를 끝 슬래시와 함께 적어도 같은 기준으로 좁힌다", async () => {
     requestUrlMock.mockResolvedValue(modelsResponse);
     const client = new OpenAIClient(makeSettings({ openaiBaseUrl: "https://api.openai.com/v1/" }));
 
     const models = await client.listModels("chat");
 
-    expect(models.map((m) => m.modelId)).toEqual(["gpt-5.5", "gpt-5.4-mini", "gpt-5.4"]);
+    expect(models.map((m) => m.modelId)).toEqual(["gpt-6.1-luna", "gpt-6-luna", "gpt-6-sol"]);
   });
 
   it("kind='embedding'은 임베딩 모델만 필터링하여 반환한다 (Req 7.2, 7.4)", async () => {

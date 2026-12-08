@@ -98,34 +98,60 @@ export function truncateForEmbedding(text: string, maxChars: number): string {
 	return text.length <= maxChars ? text : text.slice(0, maxChars);
 }
 
-// === 채팅 모델 계열 식별 (Bedrock 추론 프로파일 목록 필터/정렬) ===
+// === 채팅 모델 목록 큐레이션 (Bedrock 추론 프로파일·OpenAI 공식 API 공용) ===
+
+/** 노출할 Claude 계열. 배열 순서가 표시 순서이고, 계열마다 최신 버전 하나만 남긴다. */
+const CLAUDE_FAMILIES: readonly RegExp[] = [/claude-opus/, /claude-fable/, /claude-sonnet/, /claude-haiku/];
+
+/** 노출할 GPT variant. 같은 버전 안에서 이 순서로 보인다(기본 모델 luna 먼저). */
+const GPT_VARIANTS = ["luna", "sol", "terra", "astra"] as const;
+
+/** 이 주 버전 이상인 GPT 만 보인다. GPT 는 최신만이 아니라 해당 버전 이상을 모두 보인다. */
+const GPT_MIN_MAJOR = 6;
+
+const GPT_MODEL = /gpt-(\d+)(?:\.(\d+))?-([a-z]+)/;
+
+interface GptModel {
+	major: number;
+	minor: number;
+	variantRank: number;
+}
+
+/** `gpt-<주>[.<부>]-<variant>` 를 읽는다. 6 미만이거나 노출하지 않는 variant 면 null. */
+function parseGptModel(modelId: string): GptModel | null {
+	const m = GPT_MODEL.exec(modelId.toLowerCase());
+	if (!m) return null;
+	const variantRank = (GPT_VARIANTS as readonly string[]).indexOf(m[3]);
+	const major = Number(m[1]);
+	if (variantRank === -1 || major < GPT_MIN_MAJOR) return null;
+	return { major, minor: Number(m[2] ?? 0), variantRank };
+}
+
+/** 같은 계열에서 버전이 가장 높은 모델 하나씩, 계열 순서대로. */
+function latestClaudePerFamily<T extends { modelId: string }>(models: readonly T[]): T[] {
+	return CLAUDE_FAMILIES.flatMap((family) => {
+		const members = models.filter((m) => family.test(m.modelId.toLowerCase()));
+		if (members.length === 0) return [];
+		return [members.reduce((best, m) => (compareModelVersion(m.modelId, best.modelId) > 0 ? m : best))];
+	});
+}
 
 /**
- * Bedrock 채팅 모델로 노출할 계열 패턴. 배열 순서가 곧 표시 우선순위이며,
- * 인덱스는 "같은 계열에서 최신 버전만 남기기" 축약의 그룹 키로도 쓰인다.
- * 버전 숫자를 패턴에 넣지 않으므로 신규 버전이 나와도 자동으로 매칭된다.
+ * 채팅 모델 드롭다운에 보일 모델을 고르고 정렬한다.
+ * Claude(opus·fable·sonnet·haiku)는 계열마다 최신 하나, GPT 는 6 이상 luna·sol·terra·astra 를
+ * 모든 버전 보인다(새 버전 먼저). Claude 가 앞, GPT 가 뒤다. 그 밖의 모델은 뺀다.
  */
-const CHAT_MODEL_FAMILIES: readonly RegExp[] = [
-	/claude-opus/,
-	/claude-sonnet/,
-	/claude-haiku/,
-	// OpenAI GPT 계열은 같은 버전 안에서도 variant(sol/terra/luna)가 별개 모델이다.
-	/gpt-[\d.]+-sol/,
-	/gpt-[\d.]+-terra/,
-	/gpt-[\d.]+-luna/,
-	// variant 없는 GPT 계열(gpt-oss 등)은 마지막 그룹으로 묶는다.
-	/gpt-/,
-];
-
-/**
- * 모델 ID가 속한 채팅 모델 계열의 순위를 반환한다.
- * 채팅 모델로 노출하지 않는 모델(임베딩·이미지 등)이면 null.
- * 반환값은 정렬 우선순위(작을수록 먼저)와 계열 그룹 키를 겸한다.
- */
-export function chatModelRank(modelId: string): number | null {
-	const id = (modelId ?? "").toLowerCase();
-	const rank = CHAT_MODEL_FAMILIES.findIndex((re) => re.test(id));
-	return rank === -1 ? null : rank;
+export function curateChatModels<T extends { modelId: string }>(models: readonly T[]): T[] {
+	const gpt = models
+		.map((model) => ({ model, parsed: parseGptModel(model.modelId) }))
+		.filter((x): x is { model: T; parsed: GptModel } => x.parsed !== null)
+		.sort((a, b) =>
+			b.parsed.major - a.parsed.major ||
+			b.parsed.minor - a.parsed.minor ||
+			a.parsed.variantRank - b.parsed.variantRank
+		)
+		.map((x) => x.model);
+	return [...latestClaudePerFamily(models), ...gpt];
 }
 
 /**
@@ -202,6 +228,7 @@ const EFFORT_MODEL_PATTERNS: Record<AiProvider, readonly RegExp[]> = {
 		/claude-opus-(?:[4-9]|\d{2,})/,
 		/claude-sonnet-(?:[5-9]|\d{2,})/,
 		/claude-haiku-(?:[5-9]|\d{2,})/,
+		/claude-fable-(?:[5-9]|\d{2,})/,
 		/gpt-(?:[5-9]|\d{2,})/,
 	],
 	ollama: [],
@@ -229,6 +256,7 @@ const CACHING_MODEL_PATTERNS: readonly RegExp[] = [
 	/claude-opus-(?:[4-9]|\d{2,})/,
 	/claude-sonnet-(?:[4-9]|\d{2,})/,
 	/claude-haiku-(?:[4-9]|\d{2,})/,
+	/claude-fable-(?:[5-9]|\d{2,})/,
 	/nova-(?:lite|pro|premier)/,
 ];
 
