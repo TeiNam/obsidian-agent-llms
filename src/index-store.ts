@@ -24,6 +24,8 @@ export class IndexStore {
   private savedChanges = 0;
   // 색인 쓰기는 한 번에 하나씩 한다. 겹치면 백업·원본 순서가 섞인다.
   private readonly writeSerially = createSerialWriter<void>(() => this.writeIfChanged());
+  // 저장 실패를 이미 알렸는지. 실패가 이어지는 동안 체크포인트마다 알림이 쌓이지 않게 한다.
+  private isSaveFailureShown = false;
 
   constructor(
     private readonly app: App,
@@ -41,8 +43,13 @@ export class IndexStore {
   async save(): Promise<void> {
     try {
       await this.writeSerially();
+      this.isSaveFailureShown = false;
     } catch (error) {
       console.error("인덱스 저장 실패:", error);
+      // 로그만 남기면 사용자는 모른 채 닫고, 마지막 저장 뒤에 낸 임베딩 비용을 잃는다.
+      if (this.isSaveFailureShown) return;
+      this.isSaveFailureShown = true;
+      new Notice(noticeI18n(this.getSettings().language).indexSaveFailed, IMPORTANT_NOTICE_MS);
     }
   }
 
