@@ -58,6 +58,7 @@ An AI assistant sidebar plugin for Obsidian with multi-provider backend support 
 - **Conversation Search** — Search through saved chat sessions
 - **MCP JSON Editor** — Real-time validation, auto-formatting, bracket matching, and templates
 - **Note Change and MCP Tool Confirmation** — Approval before file-changing tools and every MCP tool call (on by default)
+- **Answers Load Nothing From the Web** — Images and embeds in an answer show as links, HTML that loads resources shows as text, and code blocks that other plugins run (such as `dataviewjs`) show as plain code. A hidden instruction cannot send note content out through an image address
 - **Context Window Management** — Automatic token trimming
 
 ## Installation

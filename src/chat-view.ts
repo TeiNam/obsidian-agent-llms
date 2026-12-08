@@ -1,4 +1,4 @@
-import { Component, ItemView, WorkspaceLeaf, MarkdownRenderer, setIcon, MarkdownView, TFile, FuzzySuggestModal, Notice, Platform, getFrontMatterInfo } from "obsidian";
+import { Component, ItemView, WorkspaceLeaf, setIcon, MarkdownView, TFile, FuzzySuggestModal, Notice, Platform, getFrontMatterInfo } from "obsidian";
 import type GeminiAssistantPlugin from "./main";
 import type { ChatMessage, ConverseMessage, ContentBlockToolUse, ModelInfo, ChatSession, EffortLevel } from "./types";
 import { TOOLS } from "./obsidian-tools";
@@ -7,6 +7,7 @@ import { trimConversationHistory, CHARS_PER_TOKEN } from "./token-trimmer";
 import { isToolError } from "./tool-failure-tracker";
 import { MAX_TOOL_ROUNDS, runAgentLoop, type AgentLoopEnd } from "./agent-loop";
 import { createStreamRenderer } from "./chat-stream-renderer";
+import { renderUntrustedMarkdown } from "./untrusted-markdown";
 import { prepareRegeneration } from "./regenerate-helper";
 import { needsToolConfirmation } from "./tool-confirm-utils";
 import {
@@ -499,7 +500,7 @@ export class ChatView extends ItemView {
     const msgEl = this.messagesEl.createDiv({ cls: "ba-message ba-message-assistant" });
     this.addAssistantLabel(msgEl);
     const contentEl = msgEl.createDiv({ cls: "ba-message-content" });
-    await MarkdownRenderer.render(this.app, content, contentEl, "", this);
+    await renderUntrustedMarkdown(this.app, content, contentEl, this);
 
     // 경고는 저장되지 않으므로 복원할 때 다시 검증한다. 그러지 않으면 같은 허위 인용이
     // 아무 표시 없이 근거처럼 보인다.

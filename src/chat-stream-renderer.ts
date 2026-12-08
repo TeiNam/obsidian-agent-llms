@@ -2,7 +2,8 @@
 //
 // Dataview 등 다른 플러그인 간섭을 막으려고 MarkdownRenderer 는 라운드가 끝난 뒤에만 부른다.
 
-import { MarkdownRenderer, type App, type Component } from "obsidian";
+import type { App, Component } from "obsidian";
+import { renderUntrustedMarkdown } from "./untrusted-markdown";
 
 export interface StreamRenderer {
   /** 텍스트 조각을 더한다. 화면은 다음 프레임에 한 번만 갱신한다. */
@@ -56,7 +57,7 @@ export function createStreamRenderer(
 
       const el = target ?? contentEl.createDiv({ cls: "ba-streaming-wrapper" });
       el.empty();
-      await MarkdownRenderer.render(app, text, el, "", component);
+      await renderUntrustedMarkdown(app, text, el, component);
       onPaint();
     },
   };
