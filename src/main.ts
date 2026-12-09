@@ -11,7 +11,7 @@ import { ToolExecutor } from "./obsidian-tools";
 import { ChatView, VIEW_TYPE } from "./chat-view";
 import { GeminiSettingTab } from "./settings-tab";
 import type { McpManager } from "./mcp-client";
-import { DEFAULT_SETTINGS, filterStaleCredentials, normalizeSecondBrainSettings, type GeminiAssistantSettings, type IAiClient, type ChatMessage, type ChatSession, type IndexResult } from "./types";
+import { DEFAULT_SETTINGS, filterStaleCredentials, normalizeSecondBrainSettings, UPDATE_NOTICE_VERSION, type GeminiAssistantSettings, type IAiClient, type ChatMessage, type ChatSession, type IndexResult } from "./types";
 import { BRANDING, updateBranding, getBranding } from "./branding";
 import {
   decryptSettings,
@@ -26,7 +26,7 @@ import { createAiClient } from "./ai-client-factory";
 import {
   dropRemovedSettings,
   enableToolConfirmationOnce,
-  isUpgradeFromLegacySettings,
+  isUpdateNoticeDue,
   replaceRetiredEmbeddingModel,
 } from "./settings-migration";
 import { WEB_SEARCH_ICON_ID, WEB_SEARCH_ICON_SVG } from "./web-search-icon";
@@ -108,7 +108,7 @@ export default class GeminiAssistantPlugin extends Plugin {
   private indexStore: IndexStore | null = null;
   // 마지막으로 관측한 계정 스코프(백엔드·인증·리전). 변경 시 모델 캐시를 비운다.
   private lastAccountScope = "";
-  /** 1.0.0 이전에서 올라왔다. 시작할 때 기능 정리 공지를 한 번 띄운다. */
+  /** 이번 업데이트 안내를 아직 보지 않았다. 시작할 때 안내 창을 한 번 띄운다. */
   private isUpdateNoticePending = false;
 
   async onload(): Promise<void> {
@@ -380,9 +380,11 @@ export default class GeminiAssistantPlugin extends Plugin {
     // 종료된 임베딩 모델은 병합 전에 후속 모델로 바꾼다(재색인 안내는 임베딩 시그니처가 띄운다).
     const embeddingMigration = replaceRetiredEmbeddingModel(toolConfirmation.settings);
     // 공지를 띄울 사용자는 버전 표시를 저장해야 다음 실행에서 다시 띄우지 않는다(아래 needsSave).
-    const isUpgrade = isUpgradeFromLegacySettings(loaded);
+    const isUpgrade = isUpdateNoticeDue(loaded);
     if (isUpgrade) this.isUpdateNoticePending = true;
     const raw = Object.assign({}, DEFAULT_SETTINGS, embeddingMigration.settings);
+    // 이전 안내 버전이 저장돼 있으면 기본값을 덮으므로 직접 남긴다.
+    if (isUpgrade) raw.lastUpdateNotice = UPDATE_NOTICE_VERSION;
 
     // 마이그레이션: 시스템 프롬프트는 이제 내장 기본 프롬프트(BASE_SYSTEM_PROMPT)를 항상 사용하고,
     // 설정의 systemPrompt는 "추가 지침"으로만 동작한다. 기존 사용자가 과거 기본 프롬프트를
