@@ -194,6 +194,10 @@ export const I18N = {
     secondBrainSchedulerDesc: "Automatically run the non-destructive cleanup pipeline on app startup once the interval has elapsed",
     secondBrainInterval: "Scheduler interval (hours)",
     secondBrainIntervalDesc: "Minimum hours between automatic scheduler runs (minimum 1, default 24)",
+    secondBrainGuide: "Getting started",
+    secondBrainGuideDesc: "1. Run \"Index vault\". 2. Turn on Second Brain. 3. Create wiki notes with \"Synthesize topic\" or by asking in chat. 4. Connect them with \"Suggest links across the wiki\". 5. Turn on the scheduler to keep the index and Knowledge Gaps up to date.",
+    secondBrainGuideButton: "Full guide",
+    secondBrainGuideFile: "docs/second-brain-en.md",
     // JSON 에디터 관련 I18N 키
     mcpFormatBtn: "Format",
     mcpTemplateBtn: "Insert template",
@@ -394,6 +398,10 @@ export const I18N = {
     secondBrainSchedulerDesc: "주기가 지났으면 앱 시작 시 비파괴 정리 파이프라인을 자동 실행합니다",
     secondBrainInterval: "스케줄러 주기 (시간)",
     secondBrainIntervalDesc: "자동 스케줄러 실행 간 최소 시간 (최소 1, 기본값 24)",
+    secondBrainGuide: "사용 방법",
+    secondBrainGuideDesc: "1. \"볼트 인덱싱\"을 실행합니다. 2. Second Brain을 켭니다. 3. \"주제 종합\"이나 채팅 요청으로 위키 노트를 만듭니다. 4. \"위키 전체 링크 제안\"으로 위키 노트를 엮습니다. 5. 스케줄러를 켜면 목록과 Knowledge Gaps가 저절로 갱신됩니다.",
+    secondBrainGuideButton: "자세한 사용 방법",
+    secondBrainGuideFile: "docs/second-brain-kr.md",
     // JSON 에디터 관련 I18N 키
     mcpFormatBtn: "포맷",
     mcpTemplateBtn: "템플릿 삽입",
@@ -594,6 +602,10 @@ export const I18N = {
     secondBrainSchedulerDesc: "間隔が経過した場合、アプリ起動時に非破壊的なクリーンアップパイプラインを自動実行します",
     secondBrainInterval: "スケジューラ間隔（時間）",
     secondBrainIntervalDesc: "自動スケジューラ実行間の最小時間（最小1、デフォルト24）",
+    secondBrainGuide: "使い方",
+    secondBrainGuideDesc: "1.「ボルトをインデックス」を実行します。2. Second Brainを有効にします。3.「トピックを統合」かチャットでの依頼でWikiノートを作ります。4.「Wiki全体のリンク提案」でWikiノートをつなぎます。5. スケジューラを有効にすると、一覧とKnowledge Gapsが自動で更新されます。",
+    secondBrainGuideButton: "詳しい使い方",
+    secondBrainGuideFile: "docs/second-brain-ja.md",
     // JSON エディター関連 I18N キー
     mcpFormatBtn: "フォーマット",
     mcpTemplateBtn: "テンプレート挿入",

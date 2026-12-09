@@ -10,6 +10,11 @@
 // (types.ts는 branding을 import하지 않으므로 순환 의존 없음)
 import type { GeminiAssistantSettings } from "./types";
 
+/** GitHub 레포 main 브랜치의 파일 주소 (문서·변경 내역 링크용). */
+export function repoFileUrl(path: string): string {
+  return `https://github.com/TeiNam/obsidian-agent-llms/blob/main/${path}`;
+}
+
 /** 브랜딩 설정 타입 (플러그인 전체에서 사용) */
 export interface BrandingConfig {
   pluginId: string;

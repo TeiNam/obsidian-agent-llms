@@ -2,7 +2,7 @@
 import { Platform } from "obsidian";
 import type { GeminiSettingTab } from "../settings-tab";
 import type { Locale } from "../types";
-import { updateBranding } from "../branding";
+import { repoFileUrl, updateBranding } from "../branding";
 import { activeChatModelId, clampEffort } from "../provider-utils";
 import { forEachChatView } from "../chat-view-hooks";
 import type { SectionContext } from "./types";
@@ -91,7 +91,7 @@ export function addAboutSettings(ctx: SectionContext): void {
     });
     readmeLink.addEventListener("click", (e) => {
       e.preventDefault();
-      window.open(`https://github.com/teinam/obsidian-agent-llms/blob/main/${t.readmeFile}`);
+      window.open(repoFileUrl(t.readmeFile));
     });
   }, false);
 }

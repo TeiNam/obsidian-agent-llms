@@ -4,9 +4,10 @@
 import { Modal, type App } from "obsidian";
 import { updateNoticeI18n } from "../update-notice-i18n";
 import { renderSponsorBanner } from "../sponsor-banner";
+import { repoFileUrl } from "../branding";
 import type { Locale } from "../types";
 
-const CHANGELOG_URL = "https://github.com/TeiNam/obsidian-agent-llms/blob/main/CHANGELOG.md";
+const CHANGELOG_URL = repoFileUrl("CHANGELOG.md");
 
 interface NoticeSection {
   heading: string;

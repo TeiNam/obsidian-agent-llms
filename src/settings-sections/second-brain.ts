@@ -4,6 +4,7 @@ import type { GeminiSettingTab } from "../settings-tab";
 import { normalizeSecondBrainSettings } from "../types";
 import { FolderSuggestModal } from "../modals/folder-suggest-modal";
 import { voidAsync } from "../async-utils";
+import { repoFileUrl } from "../branding";
 import type { SectionContext } from "./types";
 
 export function addSecondBrainSettings(tab: GeminiSettingTab, ctx: SectionContext): void {
@@ -11,6 +12,15 @@ export function addSecondBrainSettings(tab: GeminiSettingTab, ctx: SectionContex
   // === Second Brain Layer 설정 (Req 12.1, 12.2) ===
   // 옵트인 능동 지식 레이어. enabled가 false면 어떤 자동 변경도 일어나지 않는다.
   addHeading(t.secondBrain);
+
+  // 사용 방법: 처음 쓰는 사람이 켜기 전에 순서를 본다. 자세한 문서는 GitHub 에서 연다.
+  addSetting(t.secondBrainGuide, t.secondBrainGuideDesc, (setting) => {
+    setting.addButton((btn) =>
+      btn.setButtonText(t.secondBrainGuideButton).onClick(() => {
+        window.open(repoFileUrl(t.secondBrainGuideFile));
+      })
+    );
+  });
 
   // 기능 활성화 토글 (Req 1.1, 12.1)
   addSetting(t.secondBrainEnabled, t.secondBrainEnabledDesc, (setting) => {
