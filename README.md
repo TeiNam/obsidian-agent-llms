@@ -180,6 +180,8 @@ It is **off by default** — enable it explicitly under Settings → Second Brai
 - Generation tools (synthesize, architect, and others) write only inside the wiki folder you configure.
 - Generated regions are wrapped in `<!-- @generated:KEY -->` markers, so regenerating **keeps any notes you wrote yourself in the same file**.
 
+**Quick start:** Index the vault → turn on Second Brain → create wiki notes with "Synthesize topic" or a chat request → connect them with "Suggest links across the wiki" → let the scheduler refresh the index and Knowledge Gaps. Step by step: [Quick start](docs/second-brain-en.md#quick-start). The same steps are at the top of Settings → Second Brain.
+
 Details: [Graph RAG & Second Brain](docs/second-brain-en.md)
 
 ### Web Clipper
@@ -253,7 +255,7 @@ gh attestation verify main.js --repo TeiNam/obsidian-agent-llms
 
 ## Desktop and Mobile
 
-Chat, vault search, note editing, Graph RAG, Second Brain, and to-do management share the same code on desktop and mobile. Local MCP server execution and MCP settings are desktop-only.
+Chat, vault search, note editing, Graph RAG, and Second Brain share the same code on desktop and mobile. Local MCP server execution and MCP settings are desktop-only.
 
 For Ollama on mobile, configure a server address reachable from that device; `localhost` refers to the phone or tablet itself. Keep the app in the foreground for long indexing or agent tasks. See the [device setup and testing guide (Korean)](docs/mobile-support.md).
 
