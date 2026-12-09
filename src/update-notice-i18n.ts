@@ -1,10 +1,17 @@
-// 1.0.0 업데이트 안내 창 문구 — CHANGELOG 1.0.0 의 전체 변경을 사용자 말로 간추린다.
+// 업데이트 안내 창 문구 — 이번 버전(latest)의 추가 사항과 CHANGELOG 1.0.0 의 전체 변경을 사용자 말로 간추린다.
 import type { Locale } from "./types";
 
 export const UPDATE_NOTICE_I18N = {
   en: {
-    title: "Agent LLMs 1.0.0 major update",
-    intro: "This is a big update that focuses Agent LLMs on AI chat and the LLM wiki (knowledge base). Here is everything that changed.",
+    title: "Agent LLMs 1.0.1 update",
+    intro: "1.0.1 follows the 1.0.0 major update, which focused Agent LLMs on AI chat and the LLM wiki (knowledge base). Here is what is new in 1.0.1 and everything that changed in 1.0.0.",
+    latest: {
+      heading: "New in 1.0.1",
+      items: {
+        guide: "Settings → Second Brain now starts with the steps to build the LLM wiki and a button that opens the full guide. The README and the Second Brain guide have a quick start too.",
+      },
+    },
+    majorHeading: "1.0.0 major update",
     sections: {
       removed: {
         heading: "Removed",
@@ -80,8 +87,15 @@ export const UPDATE_NOTICE_I18N = {
     sponsor: "If Agent LLMs helps you, please consider supporting its development.",
   },
   ko: {
-    title: "Agent LLMs 1.0.0 대규모 업데이트 안내",
-    intro: "AI 채팅과 LLM 위키(지식 베이스)에 집중하도록 크게 바꾼 업데이트입니다. 바뀐 내용을 모두 정리했습니다.",
+    title: "Agent LLMs 1.0.1 업데이트 안내",
+    intro: "1.0.1은 AI 채팅과 LLM 위키(지식 베이스)에 집중하도록 크게 바꾼 1.0.0에 이어지는 업데이트입니다. 1.0.1에서 더한 것과 1.0.0에서 바뀐 내용을 모두 정리했습니다.",
+    latest: {
+      heading: "1.0.1에서 더한 것",
+      items: {
+        guide: "설정 → Second Brain 맨 위에 LLM 위키를 만드는 순서와 자세한 사용 방법을 여는 버튼이 생겼습니다. README와 Second Brain 문서에도 \"빠르게 시작하기\"를 넣었습니다.",
+      },
+    },
+    majorHeading: "1.0.0 대규모 업데이트",
     sections: {
       removed: {
         heading: "뺀 기능",
@@ -157,8 +171,15 @@ export const UPDATE_NOTICE_I18N = {
     sponsor: "Agent LLMs가 도움이 되었다면 개발을 후원해 주세요.",
   },
   ja: {
-    title: "Agent LLMs 1.0.0 大型アップデートのお知らせ",
-    intro: "AIチャットとLLM Wiki(ナレッジベース)に集中するための大型アップデートです。変更点をすべてまとめました。",
+    title: "Agent LLMs 1.0.1 アップデートのお知らせ",
+    intro: "1.0.1は、AIチャットとLLM Wiki(ナレッジベース)に集中するための大型アップデート1.0.0に続くアップデートです。1.0.1で追加したものと、1.0.0の変更点をすべてまとめました。",
+    latest: {
+      heading: "1.0.1で追加したもの",
+      items: {
+        guide: "設定 → Second Brainの一番上に、LLM Wikiを作る手順と詳しい使い方を開くボタンを追加しました。READMEとSecond Brainのドキュメントにも「クイックスタート」を追加しました。",
+      },
+    },
+    majorHeading: "1.0.0 大型アップデート",
     sections: {
       removed: {
         heading: "削除した機能",

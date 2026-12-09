@@ -178,6 +178,8 @@ PC에서는 Enter로 전송합니다. 모바일에서는 Enter가 줄바꿈이�
 - 생성 도구(synthesize, architect 등)는 설정한 위키 폴더 내부에만 씁니다
 - 생성된 영역은 `<!-- @generated:KEY -->` 마커로 감싸지므로, 재생성해도 **같은 파일에 직접 작성한 노트는 보존됩니다**
 
+**빠르게 시작하기:** 볼트 인덱싱 → Second Brain 활성화 → "주제 종합"이나 채팅 요청으로 위키 노트 만들기 → "위키 전체 링크 제안"으로 엮기 → 스케줄러로 목록·Knowledge Gaps 자동 갱신. 단계별 안내: [빠르게 시작하기](docs/second-brain-kr.md#빠르게-시작하기). 설정 → Second Brain 맨 위에도 같은 순서가 있습니다.
+
 자세한 내용: [Graph RAG & Second Brain](docs/second-brain-kr.md)
 
 ### 웹 클리퍼

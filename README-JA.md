@@ -178,6 +178,8 @@ PCではEnterで送信します。モバイルではEnterは改行となり、�
 - 生成ツール(synthesize、architectなど)は設定したWikiフォルダ内にのみ書き込みます
 - 生成された領域は`<!-- @generated:KEY -->`マーカーでラップされるため、再生成しても**同じファイル内に自分で書いたノートは保持されます**
 
+**クイックスタート:** ボルトをインデックス → Second Brainを有効化 →「トピックを統合」かチャットでの依頼でWikiノートを作成 →「Wiki全体のリンク提案」でつなぐ → スケジューラで一覧とKnowledge Gapsを自動更新。手順: [クイックスタート](docs/second-brain-ja.md#クイックスタート)。設定 → Second Brainの一番上にも同じ手順があります。
+
 詳細: [Graph RAG & Second Brain](docs/second-brain-ja.md)
 
 ### Webクリッパー

@@ -31,7 +31,7 @@ function fakeElement(tag = "div", options: Record<string, unknown> = {}): any {
 const allElements = (el: any): any[] => [el, ...el.children.flatMap(allElements)];
 
 describe("UpdateNoticeModal", () => {
-  it("대규모 업데이트 제목과 전체 변경 내역을 사용자 언어로 보여 주고, 확인을 누르면 닫힌다", () => {
+  it("1.0.1 추가 사항과 1.0.0 전체 변경 내역을 사용자 언어로 보여 주고, 확인을 누르면 닫힌다", () => {
     const t = UPDATE_NOTICE_I18N.ko;
     const modal = new UpdateNoticeModal({} as never, "ko");
     (modal as any).contentEl = fakeElement();
@@ -47,12 +47,15 @@ describe("UpdateNoticeModal", () => {
     modal.onOpen();
     const elements = allElements((modal as any).contentEl);
 
-    expect(title).toBe("Agent LLMs 1.0.0 대규모 업데이트 안내");
+    expect(title).toBe("Agent LLMs 1.0.1 업데이트 안내");
+    // 이번 버전(1.0.1)의 추가 사항이 먼저, 그 아래에 1.0.0 대규모 업데이트 전체가 온다.
+    expect(elements.filter((el) => el.tag === "h4").map((el) => el.text)).toEqual([t.latest.heading, t.majorHeading]);
     const sections = [t.sections.removed, t.sections.added, t.sections.changed, t.sections.fixed, t.sections.security];
-    expect(elements.filter((el) => el.tag === "h4").map((el) => el.text)).toEqual(sections.map((s) => s.heading));
-    expect(elements.filter((el) => el.tag === "li").map((el) => el.text)).toEqual(
-      sections.flatMap((s) => Object.values(s.items))
-    );
+    expect(elements.filter((el) => el.tag === "h5").map((el) => el.text)).toEqual(sections.map((s) => s.heading));
+    expect(elements.filter((el) => el.tag === "li").map((el) => el.text)).toEqual([
+      ...Object.values(t.latest.items),
+      ...sections.flatMap((s) => Object.values(s.items)),
+    ]);
     expect(elements.some((el) => el.text === t.sections.removed.note)).toBe(true);
     expect(elements.some((el) => el.tag === "a" && el.href.includes("CHANGELOG.md"))).toBe(true);
     // 하단 후원 배너: 안내 문구와 후원 링크

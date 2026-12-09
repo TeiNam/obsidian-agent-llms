@@ -2,10 +2,10 @@ import { describe, it, expect } from "vitest";
 import {
   dropRemovedSettings,
   enableToolConfirmationOnce,
-  isUpgradeFromLegacySettings,
+  isUpdateNoticeDue,
   replaceRetiredEmbeddingModel,
 } from "./settings-migration";
-import { SETTINGS_VERSION } from "./types";
+import { SETTINGS_VERSION, UPDATE_NOTICE_VERSION } from "./types";
 
 describe("dropRemovedSettings: 없앤 기능의 설정 키", () => {
   it("To-Do·아카이브 설정과 읽지 않던 키를 버리고 나머지는 그대로 둔다", () => {
@@ -71,18 +71,21 @@ describe("enableToolConfirmationOnce: 노트를 바꾸는 도구의 실행 확�
   });
 });
 
-describe("isUpgradeFromLegacySettings: 기능 정리 공지를 띄울 사용자", () => {
-  it("버전 표시가 없는 저장된 설정은 1.0.0 이전에서 올라온 것이다", () => {
-    expect(isUpgradeFromLegacySettings({ language: "ko" })).toBe(true);
+describe("isUpdateNoticeDue: 업데이트 안내 창을 띄울 사용자", () => {
+  it("1.0.0 이전에서 올라온 설정(버전 표시 없음)에는 띄운다", () => {
+    expect(isUpdateNoticeDue({ language: "ko" })).toBe(true);
+  });
+
+  it("1.0.0 에서 올라온 설정(안내 버전 기록 없음)에도 띄운다", () => {
+    expect(isUpdateNoticeDue({ settingsVersion: SETTINGS_VERSION })).toBe(true);
+  });
+
+  it("이미 이번 안내를 본 설정에는 띄우지 않는다", () => {
+    expect(isUpdateNoticeDue({ settingsVersion: SETTINGS_VERSION, lastUpdateNotice: UPDATE_NOTICE_VERSION })).toBe(false);
   });
 
   it("처음 설치해 저장된 설정이 없으면 띄우지 않는다", () => {
-    // 없앤 기능을 써 본 적이 없는 사용자다.
-    expect(isUpgradeFromLegacySettings(null)).toBe(false);
-  });
-
-  it("버전 표시가 있으면 이미 공지를 본 설정이다", () => {
-    expect(isUpgradeFromLegacySettings({ settingsVersion: SETTINGS_VERSION })).toBe(false);
+    expect(isUpdateNoticeDue(null)).toBe(false);
   });
 });
 

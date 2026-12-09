@@ -164,6 +164,8 @@ export interface GeminiAssistantSettings {  language: Locale;
   confirmToolExecution: boolean;
   // 저장된 설정의 버전 (settings-migration.ts SETTINGS_VERSION)
   settingsVersion: number;
+  // 마지막으로 보여 준 업데이트 안내 창의 버전 (UPDATE_NOTICE_VERSION)
+  lastUpdateNotice: string;
   // MCP 도구 요청 타임아웃 (초)
   mcpTimeout: number;
   // 웹 클리퍼 저장 폴더 경로
@@ -296,6 +298,9 @@ export function filterStaleCredentials(
  */
 export const SETTINGS_VERSION = 1;
 
+/** 업데이트 안내 창의 버전. 안내 내용을 바꿔 다시 보여 주려면 올린다(settings-migration.ts isUpdateNoticeDue). */
+export const UPDATE_NOTICE_VERSION = "1.0.1";
+
 export const DEFAULT_SETTINGS: GeminiAssistantSettings = {
   language: "en",
   geminiApiKey: "",
@@ -317,6 +322,7 @@ export const DEFAULT_SETTINGS: GeminiAssistantSettings = {
   chatFontSize: 14,
   confirmToolExecution: true,
   settingsVersion: SETTINGS_VERSION,
+  lastUpdateNotice: UPDATE_NOTICE_VERSION,
   mcpTimeout: 10,
   webClipFolder: "WebClips",
   // AI 백엔드 통합 기본값

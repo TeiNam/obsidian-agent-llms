@@ -1,7 +1,7 @@
 // 저장된 설정(data.json)을 현재 버전에 맞추는 순수 함수 모음.
 // DEFAULT_SETTINGS 와 병합하기 전의 원본에 적용한다.
 
-import { SETTINGS_VERSION } from "./types";
+import { SETTINGS_VERSION, UPDATE_NOTICE_VERSION } from "./types";
 
 /**
  * 기능과 함께 없앤 설정 키.
@@ -52,11 +52,11 @@ export function enableToolConfirmationOnce(loaded: Record<string, unknown>): Too
 }
 
 /**
- * 1.0.0 이전 버전에서 올라온 사용자인지. 저장된 설정이 있는데 버전 표시가 없으면 그렇다.
- * 처음 설치한 사용자(저장된 설정 없음)는 없앤 기능을 써 본 적이 없으므로 제외한다.
+ * 업데이트 안내 창을 띄울 사용자인지. 저장된 설정이 있는데 이번 안내 버전을 본 기록이 없으면 그렇다.
+ * 처음 설치한 사용자(저장된 설정 없음)는 바뀐 것을 겪지 않았으므로 제외한다.
  */
-export function isUpgradeFromLegacySettings(loaded: Record<string, unknown> | null): boolean {
-  return loaded !== null && typeof loaded.settingsVersion !== "number";
+export function isUpdateNoticeDue(loaded: Record<string, unknown> | null): boolean {
+  return loaded !== null && loaded.lastUpdateNotice !== UPDATE_NOTICE_VERSION;
 }
 
 /** 종료된 임베딩 모델과 그 후속 모델. text-embedding-004 는 2026-01-14 에 종료됐다. */

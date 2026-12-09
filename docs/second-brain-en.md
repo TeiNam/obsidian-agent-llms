@@ -10,6 +10,16 @@ This document covers the vault search (Graph RAG) and knowledge-writing (Second 
 
 > Command palette labels follow the UI language you pick in settings. The names quoted below are the English ones; restart Obsidian after switching languages, since the palette is cached at load time.
 
+### Quick start
+
+1. **Index the vault** — Pick an embedding model in settings, then run "Index vault". Changed notes are re-indexed on their own after that.
+2. **Turn on Second Brain** — Settings → Second Brain → "Enable Second Brain". The wiki folder defaults to `Second Brain`.
+3. **Create wiki notes** — Run "Synthesize topic (synthesize)", or ask in chat: "Summarize X as a wiki note." For past chats, the sprout icon in the history list saves just the conclusions as a note.
+4. **Connect the wiki** — Run "Suggest links across the wiki" to link notes that are close in meaning. Only the links you approve are written.
+5. **Automate the cleanup** — Turn on the scheduler to refresh `index.md`, `Knowledge Gaps.md`, and the dashboard on a schedule. It makes no LLM calls.
+
+From there, grow the wiki by synthesizing the missing topics that Knowledge Gaps lists. Each feature is described in detail below.
+
 ### Graph RAG Vault Search
 
 Search combines vector similarity with the link graph instead of ranking whole notes by a single embedding.
