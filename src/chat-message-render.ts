@@ -59,7 +59,7 @@ export function renderLoopLimit(contentEl: HTMLElement, end: AgentLoopEnd, t: Vi
   }
   let message: string;
   if (end === "tool-failures") message = t.toolConsecutiveFailures;
-  // 라운드 한도에 걸리면 모델이 마지막 도구 결과를 보지 못한 채 끝난다.
+  // 라운드 한도 뒤 마지막 호출에서도 답을 마치지 못했다(빈 답·도구 호출·호출 실패).
   else if (end === "round-limit") message = t.toolRoundLimit(MAX_TOOL_ROUNDS);
   else return false;
   contentEl.createDiv({ cls: "ba-error", text: message });

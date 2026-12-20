@@ -200,6 +200,22 @@ describe("runAgentLoop", () => {
     expect(hooks.executeTool).toHaveBeenCalledTimes(MAX_TOOL_ROUNDS);
   });
 
+  it("마지막 답이 글을 쓰고 도구 호출로 끝나면 답한 것으로 치지 않고 round-limit 으로 끝나며 글은 남긴다", async () => {
+    // "더 찾아보겠습니다" 뒤에 도구를 부른 응답은 답이 아니다. 답했다고 안내하면 사용자가 속는다.
+    const preamble: ConverseResult = {
+      stopReason: "tool_use",
+      contentBlocks: [
+        { type: "text", text: "노트를 더 찾아보겠습니다." },
+        { type: "tool_use", toolUseId: "last", name: "read_note", input: { path: "b.md" } },
+      ],
+    };
+    const client = fakeClient(...toolRounds(MAX_TOOL_ROUNDS), preamble);
+    const hooks = makeHooks();
+
+    await expect(run(client, hooks)).resolves.toMatchObject({ text: "노트를 더 찾아보겠습니다.", end: "round-limit" });
+    expect(hooks.executeTool).toHaveBeenCalledTimes(MAX_TOOL_ROUNDS);
+  });
+
   it("마지막 답을 받다가 중지하면 받은 글을 남기고 aborted 로 끝난다", async () => {
     const controller = new AbortController();
     const client = fakeClient(...toolRounds(MAX_TOOL_ROUNDS), async (emit) => {
