@@ -199,13 +199,17 @@ export function bestLexicalChunk(
 }
 
 /**
- * 청크 안에서 주어진 오프셋보다 앞에 있는 마지막 ATX 헤딩. 없으면 null.
+ * 청크 안에서 적중 오프셋이 든 줄까지의 마지막 ATX 헤딩. 없으면 null.
  *
  * 청크 텍스트에는 헤딩 줄이 그대로 들어 있다(청커는 크기로 자른다). 그래서 청크 안에서
  * 절이 바뀌는 경우가 있고, 그때 청크 시작 헤딩을 앵커로 쓰면 다른 절을 가리킨다.
+ *
+ * 적중 줄은 끝까지 본다. 헤딩에는 주제어가 흔해 적중이 헤딩 줄 안에 자주 오는데, 줄 중간에서
+ * 자르면 그 줄이 헤딩으로 잡히지 않거나(앞 절이 앵커가 된다) 이름이 잘린다.
  */
 function headingAtOffset(text: string, offset: number): string | null {
-  const before = text.slice(0, offset);
+  const lineEnd = text.indexOf("\n", offset);
+  const before = text.slice(0, lineEnd === -1 ? text.length : lineEnd);
   let found: string | null = null;
   // chunker와 같은 규칙 — 닫는 표식은 앞에 공백이 있을 때만 벗긴다.
   for (const m of before.matchAll(/^[ \t]{0,3}#{1,6}[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/gm)) {

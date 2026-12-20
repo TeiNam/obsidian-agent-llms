@@ -20,14 +20,22 @@ export function headingSections(
   headings: readonly SectionHeading[],
   heading: string
 ): string[] {
-  const wanted = heading.trim();
-  let picked = indexesNamed(headings, wanted);
-  if (picked.length === 0) picked = indexesNamed(headings, wanted.replace(/^#{1,6}\s+/, ""));
-  return picked.map((i) => {
+  return matchingIndexes(headings, heading).map((i) => {
     const { level, offset } = headings[i];
     const next = headings.slice(i + 1).find((h) => h.level <= level);
     return content.slice(offset, next?.offset ?? content.length).trimEnd();
   });
+}
+
+/** 헤딩 목록에 그 이름의 헤딩이 있는가. headingSections 와 같은 규칙으로 맞춘다. */
+export function hasHeading(headings: readonly SectionHeading[], heading: string): boolean {
+  return matchingIndexes(headings, heading).length > 0;
+}
+
+function matchingIndexes(headings: readonly SectionHeading[], heading: string): number[] {
+  const wanted = heading.trim();
+  const exact = indexesNamed(headings, wanted);
+  return exact.length > 0 ? exact : indexesNamed(headings, wanted.replace(/^#{1,6}\s+/, ""));
 }
 
 function indexesNamed(headings: readonly SectionHeading[], name: string): number[] {

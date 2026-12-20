@@ -13,11 +13,26 @@ import { SecondBrainToolHandlers } from "./second-brain/tool-handlers";
 // 볼트 경로 탈출 방지 가드 (normalizePath는 ".." 를 해석하지 않는다)
 import { ensureWithinFolder, escapesVault } from "./second-brain/vault-path-guard";
 import { planNoteEdit, type NoteEditPlan } from "./note-edit";
-import { headingSections, type SectionHeading } from "./note-section";
+import { hasHeading, headingSections, type SectionHeading } from "./note-section";
 import { MATCHED_TEXT_MAX_CHARS } from "./index-search";
 import { withoutWindowMarks } from "./graph-rag/lexical-search";
 import { formatToolError, isToolError } from "./tool-failure-tracker";
 import type { AiChangeLedger } from "./ai-change-ledger";
+
+/** 한 번의 검색 결과에 싣는 발췌의 대략적 총량. 결과가 많으면 결과마다 발췌를 줄인다. */
+const SEARCH_EXCERPT_BUDGET_CHARS = 20_000;
+/** 결과가 아무리 많아도 결과마다 보이는 발췌 길이(1.0.1까지의 상한). */
+const MIN_EXCERPT_CHARS = 500;
+
+/**
+ * 결과 수에 맞춘 결과당 발췌 상한. 10개까지는 2,000자이고, 더 많으면 줄인다(최소 500자).
+ * 도구 결과는 루프 안에서 줄지 않고 라운드마다 다시 보내므로, 한 번의 검색이 대화를 채우면
+ * 이어지는 라운드가 문맥 한도를 넘는다.
+ */
+function excerptLimit(resultCount: number): number {
+  const share = Math.floor(SEARCH_EXCERPT_BUDGET_CHARS / Math.max(1, resultCount));
+  return Math.max(MIN_EXCERPT_CHARS, Math.min(MATCHED_TEXT_MAX_CHARS, share));
+}
 
 /** 검색 결과·템플릿 오류 문구. 도구 결과는 채팅에 그대로 보이므로 사용자 언어를 따른다. */
 export const SEARCH_RESULT_I18N = {
@@ -336,22 +351,19 @@ export class ToolExecutor {
         : "Graph RAG";
     const header = st.header(mode, scope);
 
-    const sections = await Promise.all(result.items.map((item) => this.matchedSection(item)));
-    const body = result.items
-      .map((item, i) => this.formatSearchItem(item, i + 1, sections[i]))
+    const excerptMax = excerptLimit(result.items.length);
+    const shown = await Promise.all(result.items.map((item) => this.presentResult(item, excerptMax)));
+    const body = shown
+      .map(({ item, excerpt }, i) => this.formatSearchItem(item, i + 1, excerpt))
       .join("\n\n");
 
     return `${header}\n\n${body}${staleWarning}`;
   }
 
   // 단일 검색 결과 항목을 Seed/Neighbor 구분 및 관계 정보와 함께 렌더링한다 (Req 7.2~7.4).
-  private formatSearchItem(item: GraphRagSearchItem, rank: number, section: string | null): string {
+  private formatSearchItem(item: GraphRagSearchItem, rank: number, excerpt: string): string {
     // 통합 점수를 0.0~1.0 → 백분율로 표현 (Req 7.2)
     const scorePercent = (item.combinedScore * 100).toFixed(1);
-    // 맞은 조각을 통째로 담은 절(2,000자 이하)이 있으면 그 절을, 없으면 적중 청크 본문을
-    // 2,000자까지 보인다. item.excerpt는 노트 앞부분이라, 인용 앵커가 뒤쪽 절을 가리키는데
-    // 본문은 도입부인 모순이 생긴다 — 모델이 앵커의 근거를 받지 못한다.
-    const excerpt = section ?? (item.matchedText || item.excerpt).slice(0, MATCHED_TEXT_MAX_CHARS);
     const st = this.st;
 
     // Seed/Neighbor 구분 라벨 생성 (Req 7.3)
@@ -405,13 +417,36 @@ export class ToolExecutor {
   }
 
   /**
-   * 검색 결과의 맞은 조각을 통째로 담은 절. 상한(2,000자)을 넘거나 찾지 못하면 null.
+   * 결과 하나를 보일 모양으로 고른다.
+   * - 헤딩은 Obsidian 메타데이터 캐시가 아는 것만 남긴다. 청커는 코드 펜스 안의 `# 주석` 줄도
+   *   헤딩으로 세는데, 그 이름은 인용 앵커로도 read_note 의 heading 으로도 쓸 수 없다.
+   * - 발췌는 맞은 조각을 통째로 담은 절(상한 이하)이 있으면 그 절, 없으면 적중 청크 본문을 상한까지다.
+   *   item.excerpt 는 노트 앞부분이라, 인용 앵커가 뒤쪽 절을 가리키는데 본문은 도입부인 모순이 생긴다.
+   */
+  private async presentResult(
+    item: GraphRagSearchItem,
+    excerptMax: number
+  ): Promise<{ item: GraphRagSearchItem; excerpt: string }> {
+    const fallback = (item.matchedText || item.excerpt).slice(0, excerptMax);
+    const file = this.app.vault.getAbstractFileByPath(item.path);
+    if (!item.heading || !(file instanceof TFile)) return { item, excerpt: fallback };
+    const headings = this.noteHeadings(file);
+    if (!hasHeading(headings, item.heading)) return { item: { ...item, heading: null }, excerpt: fallback };
+    const section = await this.matchedSection(file, headings, item, excerptMax);
+    return { item, excerpt: section ?? fallback };
+  }
+
+  /**
+   * 맞은 조각을 통째로 담은 그 헤딩의 절. 상한을 넘거나 찾지 못하면 null.
    * 청크는 크기로 잘려 절 중간에서 시작하거나 다음 절로 넘어가므로, 절을 보이면 앞뒤 문맥이 산다.
    */
-  private async matchedSection(item: GraphRagSearchItem): Promise<string | null> {
+  private async matchedSection(
+    file: TFile,
+    headings: readonly SectionHeading[],
+    item: GraphRagSearchItem,
+    excerptMax: number
+  ): Promise<string | null> {
     if (!item.heading || !item.matchedText) return null;
-    const file = this.app.vault.getAbstractFileByPath(item.path);
-    if (!(file instanceof TFile)) return null;
     let content: string;
     try {
       content = await this.app.vault.cachedRead(file);
@@ -421,8 +456,8 @@ export class ToolExecutor {
       return null;
     }
     const matched = withoutWindowMarks(item.matchedText);
-    const sections = headingSections(content, this.noteHeadings(file), item.heading);
-    return sections.find((s) => s.length <= MATCHED_TEXT_MAX_CHARS && s.includes(matched)) ?? null;
+    const sections = headingSections(content, headings, item.heading);
+    return sections.find((s) => s.length <= excerptMax && s.includes(matched)) ?? null;
   }
 
   /** 메타데이터 캐시의 헤딩 목록. 코드 펜스 안의 `#` 줄은 Obsidian 이 헤딩으로 치지 않는다. */
