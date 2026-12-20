@@ -26,7 +26,7 @@ import { contentHash } from "./content-hash";
  *
  * 기본 청크 크기(2000)와 같게 잡아 기본 설정에서는 아무것도 잘리지 않는다.
  */
-const MATCHED_TEXT_MAX_CHARS = 2000;
+export const MATCHED_TEXT_MAX_CHARS = 2000;
 
 /**
  * 적중 청크에서 검색 결과에 실을 필드를 뽑는다.

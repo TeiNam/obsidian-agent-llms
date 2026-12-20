@@ -12,8 +12,8 @@ import { contentHash } from "../content-hash";
 /**
  * 어휘 적중 구간의 길이(문자).
  *
- * 소비자가 앞부분만 잘라 쓰는 가장 짧은 경계(obsidian-tools의 500자)에 맞춘다. 청크 전체를
- * 돌려주면 적중어가 그 경계 밖으로 밀려 모델이 정작 맞은 문자열을 못 본다.
+ * 적중어 주변만 담아야 맞은 문자열이 보인다. 청크 전체(최대 2,000자)를 돌려주면 적중어가
+ * 뒤쪽에 묻힌다. 채팅 도구는 이 창을 통째로 담은 절이 2,000자 이하면 그 절 전체를 보인다.
  */
 const LEXICAL_WINDOW_CHARS = 500;
 
@@ -189,8 +189,8 @@ export function bestLexicalChunk(
   }
 
   if (best === null) return null;
-  // 적중어 **주변**을 자른다. 청크 전체를 돌려주면 소비자가 앞부분만 잘라 쓸 때
-  // (obsidian-tools는 500자) 정작 맞은 문자열이 사라진다.
+  // 적중어 **주변**을 자른다. 청크 전체를 돌려주면 적중어가 뒤쪽에 묻혀, 앞부분부터
+  // 읽는 모델이 정작 맞은 문자열을 놓친다.
   return {
     heading: best.heading,
     text: windowAround(best.text, best.at),
@@ -222,4 +222,10 @@ function windowAround(text: string, at: number, size = LEXICAL_WINDOW_CHARS): st
   const start = Math.max(0, Math.min(at - Math.floor(size / 4), text.length - size));
   const slice = text.slice(start, start + size);
   return (start > 0 ? "… " : "") + slice + (start + size < text.length ? " …" : "");
+}
+
+/** windowAround 가 붙인 앞뒤 생략 표시를 벗긴다. 창이 원문의 어느 절에 있는지 찾을 때 쓴다. */
+export function withoutWindowMarks(text: string): string {
+  const head = text.startsWith("… ") ? text.slice(2) : text;
+  return head.endsWith(" …") ? head.slice(0, -2) : head;
 }

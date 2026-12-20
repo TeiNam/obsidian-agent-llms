@@ -321,3 +321,43 @@ describe("applyTemplate() 변수 치환", () => {
     expect(app.vault.create).toHaveBeenCalledWith("result.md", "$& / $1");
   });
 });
+
+describe("read_note heading", () => {
+  const NOTE = "# 노트\n도입\n## 결론\n핵심\n## 다음\n다음 절\n";
+
+  /** makeApp 에 메타데이터 캐시의 헤딩 목록(HeadingCache 모양)을 붙인다. */
+  function appWithHeadings(content: string): any {
+    const headings = [...content.matchAll(/^(#{1,6}) (.+)$/gm)].map((m) => ({
+      heading: m[2],
+      level: m[1].length,
+      position: { start: { offset: m.index ?? 0 } },
+    }));
+    return { ...makeApp(content), metadataCache: { getFileCache: () => ({ headings }) } };
+  }
+
+  it("heading 을 주면 그 절만 경로 안내와 함께 돌려준다", async () => {
+    const executor = new ToolExecutor(appWithHeadings(NOTE), makeIndexer(), () => "templates");
+
+    const result = await executor.execute("read_note", { path: "test/note.md", heading: "결론" });
+
+    expect(result).toBe(TOOL_I18N.en.pathHeader("test/note.md", "## 결론\n핵심"));
+  });
+
+  it("없는 헤딩이면 노트의 헤딩 목록을 담아 오류를 낸다", async () => {
+    const executor = new ToolExecutor(appWithHeadings(NOTE), makeIndexer(), () => "templates");
+
+    const result = await executor.execute("read_note", { path: "test/note.md", heading: "없음" });
+
+    expect(isToolError(result)).toBe(true);
+    expect(result).toContain("결론");
+    expect(result).toContain("다음");
+  });
+
+  it("heading 이 없으면 노트 전체를 그대로 돌려준다", async () => {
+    const executor = new ToolExecutor(appWithHeadings(NOTE), makeIndexer(), () => "templates");
+
+    const result = await executor.execute("read_note", { path: "test/note.md" });
+
+    expect(result).toBe(TOOL_I18N.en.pathHeader("test/note.md", NOTE));
+  });
+});
