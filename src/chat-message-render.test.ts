@@ -27,4 +27,16 @@ describe("renderLoopLimit", () => {
       [{ cls: "ba-error", text: t.toolConsecutiveFailures }],
     ]);
   });
+
+  it("한도에 닿아 답을 쓴 경우는 오류가 아니라 안내로 붙인다", () => {
+    const createDiv = vi.fn();
+    const contentEl = { createDiv } as unknown as HTMLElement;
+    const t = VIEW_I18N.en;
+
+    expect(renderLoopLimit(contentEl, "round-limit-answered", t)).toBe(true);
+    expect(createDiv).toHaveBeenCalledWith({
+      cls: "ba-citation-warning",
+      text: t.toolRoundLimitAnswered(MAX_TOOL_ROUNDS),
+    });
+  });
 });
