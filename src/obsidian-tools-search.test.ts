@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import * as fc from "fast-check";
+import { TFile } from "obsidian";
 import { ToolExecutor, SEARCH_RESULT_I18N } from "./obsidian-tools";
 import type { VaultIndexer, GraphRagResult, GraphRagSearchItem } from "./vault-indexer";
 import { TOOL_I18N } from "./tool-result-i18n";
@@ -17,6 +18,12 @@ import { TOOL_I18N } from "./tool-result-i18n";
 // 제목/경로/발췌를 영숫자로 제한하여 substring 단언을 견고하게 한다.
 const ALNUM = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".split("");
 
+// 노트 파일이 하나도 없는 앱. 검색 결과의 절을 찾으려다 실패하면 맞은 조각으로 물러나는 경로다.
+const NO_FILES_APP = {
+  vault: { getAbstractFileByPath: () => null },
+  metadataCache: { getFileCache: () => null },
+} as any;
+
 function alnum(minLength: number, maxLength: number): fc.Arbitrary<string> {
   return fc
     .array(fc.constantFrom(...ALNUM), { minLength, maxLength })
@@ -28,8 +35,9 @@ const itemArb: fc.Arbitrary<GraphRagSearchItem> = fc
   .record({
     path: alnum(1, 20).map((s) => `folder/${s}.md`),
     title: alnum(1, 20),
-    // 발췌는 500자 초과 케이스도 포함하도록 최대 600자까지 생성
-    excerpt: alnum(0, 600),
+    // 발췌는 짧은 것과 2,000자 상한을 넘는 것을 섞는다. fast-check 는 기본 크기에서 배열을
+    // 10개 안팎으로만 만들어, 최대 길이만 늘려서는 상한을 넘는 발췌가 생성되지 않는다.
+    excerpt: fc.oneof(alnum(0, 50), alnum(2001, 2100)),
     combinedScore: fc.double({ min: 0, max: 1, noNaN: true }),
     vectorScore: fc.double({ min: 0, max: 1, noNaN: true }),
     isSeed: fc.boolean(),
@@ -73,7 +81,7 @@ const resultArb: fc.Arbitrary<GraphRagResult> = fc
 // 주입할 가짜 인덱서: 생성된 결과를 그대로 반환한다.
 function makeExecutor(result: GraphRagResult): ToolExecutor {
   const fakeIndexer = { search: async () => result } as unknown as VaultIndexer;
-  return new ToolExecutor({} as any, fakeIndexer, () => "templates");
+  return new ToolExecutor(NO_FILES_APP, fakeIndexer, () => "templates");
 }
 
 describe("Graph_RAG_Search 결과 렌더링 (Property 22)", () => {
@@ -92,8 +100,9 @@ describe("Graph_RAG_Search 결과 렌더링 (Property 22)", () => {
           // 통합 점수가 0.0~1.0 → 백분율로 렌더링됨 (Req 7.2)
           const scorePercent = `${(item.combinedScore * 100).toFixed(1)}%`;
           expect(rendered).toContain(scorePercent);
-          // 발췌는 최대 500자 (Req 7.2)
-          expect(rendered).toContain(item.excerpt.slice(0, 500));
+          // 발췌는 최대 2,000자 (Req 7.2)
+          expect(rendered).toContain(item.excerpt.slice(0, 2000));
+          if (item.excerpt.length > 2000) expect(rendered).not.toContain(item.excerpt.slice(0, 2001));
 
           if (item.isSeed) {
             // Seed/Neighbor 구분 — 시드 라벨 (Req 7.3)
@@ -124,7 +133,7 @@ describe("Graph_RAG_Search 결과 렌더링 (Property 22)", () => {
 // 임의의 search 구현을 받아 ToolExecutor를 생성하는 헬퍼
 function makeExecutorWith(search: VaultIndexer["search"]): ToolExecutor {
   const fakeIndexer = { search } as unknown as VaultIndexer;
-  return new ToolExecutor({} as any, fakeIndexer, () => "templates");
+  return new ToolExecutor(NO_FILES_APP, fakeIndexer, () => "templates");
 }
 
 describe("Graph_RAG_Search 빈 결과/실패 메시지 (단위)", () => {
@@ -235,7 +244,7 @@ describe("검색 결과 문구의 언어", () => {
 
   function executorFor(locale: "en" | "ko"): ToolExecutor {
     const indexer = { search: async () => result } as unknown as VaultIndexer;
-    return new ToolExecutor({} as any, indexer, () => "templates", undefined, undefined, () => locale);
+    return new ToolExecutor(NO_FILES_APP, indexer, () => "templates", undefined, undefined, () => locale);
   }
 
   it("en 과 ko 는 서로 다른 머리말과 인용 문구를 쓴다", async () => {
@@ -246,5 +255,162 @@ describe("검색 결과 문구의 언어", () => {
     expect(en).toContain("Cite: [[folder/note#Result]]");
     expect(ko).toContain(SEARCH_RESULT_I18N.ko.header("Graph RAG", ""));
     expect(ko).toContain("인용: [[folder/note#Result]]");
+  });
+});
+
+describe("검색 결과 절 발췌", () => {
+  const NOTE = "# 노트\n도입\n## 결론\n" + "가".repeat(300) + "\n" + "나".repeat(300) + "\n## 다음\n다음 절\n";
+
+  interface NoteOptions {
+    /** 메타데이터 캐시의 헤딩. 없으면 본문의 `#` 줄로 만든다(코드 펜스는 따지지 않는다). */
+    headings?: Array<{ heading: string; level: number; position: { start: { offset: number } } }>;
+    /** 같은 노트를 맞은 결과 수. 결과당 발췌 상한이 결과 수를 따르는지 볼 때 쓴다. */
+    count?: number;
+  }
+
+  /** 노트 한 개를 가진 앱과, 그 노트를 맞은 결과(기본 한 개)를 돌려주는 인덱서. */
+  function executorWithNote(content: string, hit: Partial<GraphRagSearchItem>, options: NoteOptions = {}): ToolExecutor {
+    const file = new TFile();
+    file.path = "folder/note.md";
+    const headings =
+      options.headings ??
+      [...content.matchAll(/^(#{1,6}) (.+)$/gm)].map((m) => ({
+        heading: m[2],
+        level: m[1].length,
+        position: { start: { offset: m.index ?? 0 } },
+      }));
+    const app = {
+      vault: { getAbstractFileByPath: () => file, cachedRead: async () => content },
+      metadataCache: { getFileCache: () => ({ headings }) },
+    } as any;
+    const item: GraphRagSearchItem = {
+      path: "folder/note.md",
+      title: "note",
+      excerpt: "도입",
+      combinedScore: 0.5,
+      vectorScore: 0.5,
+      hop: 0,
+      isSeed: true,
+      seedPath: null,
+      seedTitle: null,
+      ...hit,
+    };
+    const items = Array.from({ length: options.count ?? 1 }, () => item);
+    const indexer = { search: async () => ({ items }) } as unknown as VaultIndexer;
+    return new ToolExecutor(app, indexer, () => "templates");
+  }
+
+  it("맞은 조각을 통째로 담은 절이 2,000자 이하면 절 전체를 보이고 다음 절은 보이지 않는다", async () => {
+    const executor = executorWithNote(NOTE, { heading: "결론", matchedText: "나".repeat(300) });
+
+    const rendered = await executor.execute("search_vault", { query: "x" });
+
+    expect(rendered).toContain("가".repeat(300));
+    expect(rendered).not.toContain("다음 절");
+    expect(rendered).toContain("[[folder/note#결론]]");
+  });
+
+  it("Obsidian 이 헤딩으로 치지 않는 이름(코드 펜스 안의 # 주석)은 인용 헤딩으로 보이지 않는다", async () => {
+    // 청커는 코드 펜스 안의 `# 설치` 주석도 헤딩으로 센다. 그 이름을 보이면 인용 앵커가 깨지고,
+    // 모델이 read_note 에 넘겨 "헤딩 없음" 오류가 나며, 그 오류가 도구 실패 횟수에 쌓인다.
+    const note = "## 준비\n```bash\n# 설치\nnpm i\n```\n";
+    const headings = [{ heading: "준비", level: 2, position: { start: { offset: 0 } } }];
+    const executor = executorWithNote(note, { heading: "설치", matchedText: "npm i" }, { headings });
+
+    const rendered = await executor.execute("search_vault", { query: "x" });
+
+    expect(rendered).not.toContain("note#설치");
+    expect(rendered).toContain("npm i");
+  });
+
+  it("결과가 많아 결과당 상한이 줄면 그보다 긴 절은 통째로 보이지 않는다", async () => {
+    // 결과 20개면 결과당 1,000자다. 1,500자 절을 통째로 보이면 상한이 무의미해진다.
+    const note = "## 긴 절\n" + "가".repeat(1500) + "\n";
+    const executor = executorWithNote(note, { heading: "긴 절", matchedText: "가".repeat(300) }, { count: 20 });
+
+    const rendered = await executor.execute("search_vault", { query: "x" });
+
+    expect(rendered).not.toContain("가".repeat(301));
+  });
+
+  it("어휘 창의 생략 표시가 붙어 있어도 그 절을 찾는다", async () => {
+    const executor = executorWithNote(NOTE, { heading: "결론", matchedText: "… " + "나".repeat(100) + " …" });
+
+    const rendered = await executor.execute("search_vault", { query: "x" });
+
+    expect(rendered).toContain("가".repeat(300));
+  });
+
+  it("맞은 조각이 다음 절로 이어지면 맞은 조각을 보인다", async () => {
+    // 청크는 여러 절에 걸칠 수 있다. 시작 절만 보이면 맞은 뒷부분이 빠진다.
+    const matchedText = "나".repeat(300) + "\n## 다음\n다음 절";
+    const executor = executorWithNote(NOTE, { heading: "결론", matchedText });
+
+    const rendered = await executor.execute("search_vault", { query: "x" });
+
+    expect(rendered).toContain(matchedText);
+    expect(rendered).not.toContain("가".repeat(300));
+  });
+
+  it("같은 헤딩이 여럿이면 맞은 조각이 든 절을 보인다", async () => {
+    const note = "## 메모\n첫째 " + "가".repeat(50) + "\n## 메모\n둘째 " + "나".repeat(50) + "\n";
+    const executor = executorWithNote(note, { heading: "메모", matchedText: "나".repeat(50) });
+
+    const rendered = await executor.execute("search_vault", { query: "x" });
+
+    expect(rendered).toContain("둘째");
+    expect(rendered).not.toContain("첫째");
+  });
+
+  it("절이 2,000자를 넘으면 맞은 조각을 2,000자까지만 보인다", async () => {
+    const note = "## 긴 절\n" + "가".repeat(2500) + "\n";
+    const executor = executorWithNote(note, { heading: "긴 절", matchedText: "가".repeat(2500) });
+
+    const rendered = await executor.execute("search_vault", { query: "x" });
+
+    expect(rendered).toContain("가".repeat(2000));
+    expect(rendered).not.toContain("가".repeat(2001));
+  });
+});
+
+describe("검색 결과 발췌 예산", () => {
+  /** 맞은 본문이 같은 결과 count 개. 파일이 없는 앱이라 절은 찾지 않는다. */
+  function executorWithResults(count: number, matchedText: string): ToolExecutor {
+    const items: GraphRagSearchItem[] = Array.from({ length: count }, (_, i) => ({
+      path: `folder/n${i}.md`,
+      title: `n${i}`,
+      excerpt: "",
+      matchedText,
+      combinedScore: 0.5,
+      vectorScore: 0.5,
+      hop: 0,
+      isSeed: true,
+      seedPath: null,
+      seedTitle: null,
+    }));
+    const indexer = { search: async () => ({ items }) } as unknown as VaultIndexer;
+    return new ToolExecutor(NO_FILES_APP, indexer, () => "templates");
+  }
+
+  it("결과가 10개 이하면 결과마다 2,000자까지 보인다", async () => {
+    const rendered = await executorWithResults(10, "가".repeat(2500)).execute("search_vault", { query: "x" });
+
+    expect(rendered).toContain("가".repeat(2000));
+    expect(rendered).not.toContain("가".repeat(2001));
+  });
+
+  it("결과가 많으면 결과마다 보이는 길이를 줄인다", async () => {
+    // 한 번의 검색이 대화를 채우면 이어지는 라운드에서 문맥 한도를 넘고, 라운드마다 다시 보내 비용도 커진다.
+    const rendered = await executorWithResults(20, "가".repeat(2500)).execute("search_vault", { query: "x", limit: 20 });
+
+    expect(rendered).toContain("가".repeat(1000));
+    expect(rendered).not.toContain("가".repeat(1001));
+  });
+
+  it("결과가 아무리 많아도 결과마다 500자(예전 상한)는 보인다", async () => {
+    const rendered = await executorWithResults(100, "가".repeat(2500)).execute("search_vault", { query: "x", limit: 100 });
+
+    expect(rendered).toContain("가".repeat(500));
+    expect(rendered).not.toContain("가".repeat(501));
   });
 });

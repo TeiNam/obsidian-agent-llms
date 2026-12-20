@@ -1,11 +1,35 @@
-// 업데이트 안내 창 문구 — 이번 버전(latest)의 추가 사항과 CHANGELOG 1.0.0 의 전체 변경을 사용자 말로 간추린다.
+// 업데이트 안내 창 문구 — 이번 버전(latest)·이전 버전(previous)의 변경과 CHANGELOG 1.0.0 의 전체 변경을 사용자 말로 간추린다.
 import type { Locale } from "./types";
 
 export const UPDATE_NOTICE_I18N = {
   en: {
-    title: "Agent LLMs 1.0.1 update",
-    intro: "1.0.1 follows the 1.0.0 major update, which focused Agent LLMs on AI chat and the LLM wiki (knowledge base). Here is what is new in 1.0.1 and everything that changed in 1.0.0.",
+    title: "Agent LLMs 1.0.2 update",
+    intro: "1.0.2 improves how chat searches your vault to answer questions (RAG). Below that are what is new in 1.0.1 and everything that changed in the 1.0.0 major update, which focused Agent LLMs on AI chat and the LLM wiki (knowledge base).",
     latest: {
+      heading: "Changed in 1.0.2",
+      sections: {
+        rag: {
+          heading: "Improved vault search in chat (RAG)",
+          items: {
+            routing: "General questions, such as explaining a concept, writing code, or everyday questions, are answered directly without searching the vault. If your notes might add something, the reply ends with a one-line offer to look in the vault.",
+            vaultQuestions: "The vault is searched when you ask about your own records, decisions, people, or projects, or mention your notes or vault. To make sure it searches, say \"in my notes\" or \"in my vault\". When an answer mixes your notes and general knowledge, it says which part came from where.",
+            excerpt: "Search results show up to 2,000 characters of the matched text instead of 500. When the section that fully contains the match is 2,000 characters or shorter, the whole section is shown, so more questions are answered without opening the note.",
+            budget: "With more than 10 results, each result is shortened so that one search does not grow too large (to no less than 500 characters).",
+            section: "Notes are read only when the search results are not enough, and then only the section under the heading shown with the result. This keeps long notes from using up the tool round limit.",
+          },
+        },
+        fixed: {
+          heading: "Fixed",
+          items: {
+            roundLimit: "A long research request without attached notes no longer stops without an answer when tool calls reach the 10-round limit. It answers once more from what it found so far, with a note below the answer that the limit was reached. If it still cannot finish, it asks you to send another message to continue.",
+            headingLine: "When the search term was on a heading line, search results named the previous section or a cut-off heading. They now name that heading.",
+            codeComment: "`#` comments inside code blocks, such as shell or Python comments, are no longer reported as headings.",
+            codeStyler: "The built-in system prompt no longer mentions the Code Styler plugin. Its recommendation was removed in 1.0.0.",
+          },
+        },
+      },
+    },
+    previous: {
       heading: "New in 1.0.1",
       items: {
         guide: "Settings → Second Brain now starts with the steps to build the LLM wiki and a button that opens the full guide. The README and the Second Brain guide have a quick start too.",
@@ -87,9 +111,33 @@ export const UPDATE_NOTICE_I18N = {
     sponsor: "If Agent LLMs helps you, please consider supporting its development.",
   },
   ko: {
-    title: "Agent LLMs 1.0.1 업데이트 안내",
-    intro: "1.0.1은 AI 채팅과 LLM 위키(지식 베이스)에 집중하도록 크게 바꾼 1.0.0에 이어지는 업데이트입니다. 1.0.1에서 더한 것과 1.0.0에서 바뀐 내용을 모두 정리했습니다.",
+    title: "Agent LLMs 1.0.2 업데이트 안내",
+    intro: "1.0.2는 채팅이 볼트를 찾아 답하는 방식(RAG)을 다듬은 업데이트입니다. 그 아래에 1.0.1에서 더한 것과, AI 채팅과 LLM 위키(지식 베이스)에 집중하도록 크게 바꾼 1.0.0의 변경을 모두 정리했습니다.",
     latest: {
+      heading: "1.0.2에서 바뀐 것",
+      sections: {
+        rag: {
+          heading: "채팅 볼트 검색(RAG) 강화",
+          items: {
+            routing: "개념 설명, 코드 작성, 일상 질문 같은 일반 질문에는 볼트를 찾지 않고 바로 답합니다. 노트가 도움이 될 것 같으면 답 끝에 볼트에서 찾아볼지 한 줄로 묻습니다.",
+            vaultQuestions: "내 기록·결정·사람·프로젝트를 묻거나 노트나 볼트를 언급하면 볼트를 찾습니다. 꼭 찾게 하려면 질문에 \"내 노트에서\", \"볼트에서\"를 넣으세요. 볼트 내용과 일반 지식을 섞어 답할 때는 어느 부분이 어디서 왔는지 밝힙니다.",
+            excerpt: "검색 결과가 맞은 부분을 500자가 아니라 최대 2,000자까지 보여 줍니다. 맞은 부분을 통째로 담은 절이 2,000자 이하면 그 절 전체를 보여 줘서, 노트를 다시 열지 않고 답하는 경우가 늘었습니다.",
+            budget: "결과가 10개를 넘으면 한 번의 검색 결과가 너무 커지지 않게 결과마다 보여 주는 길이를 줄입니다(최소 500자).",
+            section: "검색 결과로 부족할 때만 노트를 읽고, 이때도 결과에 표시된 헤딩의 절만 읽습니다. 긴 노트를 통째로 읽느라 도구 호출 한도를 다 쓰는 일이 줄었습니다.",
+          },
+        },
+        fixed: {
+          heading: "고친 점",
+          items: {
+            roundLimit: "노트를 첨부하지 않고 긴 조사를 시켜 도구 호출이 10라운드를 채우면 답 없이 멈추던 문제를 고쳤습니다. 이제 그때까지 찾은 내용으로 한 번 더 답하고, 답 아래에 한도에 닿았다는 안내를 붙입니다. 그래도 답을 마치지 못하면 다시 요청해 이어 가라는 안내가 뜹니다.",
+            headingLine: "검색어가 헤딩 줄에 있으면 검색 결과가 앞 절의 헤딩이나 잘린 헤딩 이름을 알려 주던 문제를 고쳤습니다. 이제 그 헤딩을 알려 줍니다.",
+            codeComment: "코드 블록 안의 `#` 주석(셸·파이썬 주석 등)을 헤딩으로 알려 주지 않습니다.",
+            codeStyler: "기본 시스템 프롬프트에 남아 있던 Code Styler 플러그인 언급을 지웠습니다. 추천 플러그인 안내는 1.0.0에서 뺐습니다.",
+          },
+        },
+      },
+    },
+    previous: {
       heading: "1.0.1에서 더한 것",
       items: {
         guide: "설정 → Second Brain 맨 위에 LLM 위키를 만드는 순서와 자세한 사용 방법을 여는 버튼이 생겼습니다. README와 Second Brain 문서에도 \"빠르게 시작하기\"를 넣었습니다.",
@@ -171,9 +219,33 @@ export const UPDATE_NOTICE_I18N = {
     sponsor: "Agent LLMs가 도움이 되었다면 개발을 후원해 주세요.",
   },
   ja: {
-    title: "Agent LLMs 1.0.1 アップデートのお知らせ",
-    intro: "1.0.1は、AIチャットとLLM Wiki(ナレッジベース)に集中するための大型アップデート1.0.0に続くアップデートです。1.0.1で追加したものと、1.0.0の変更点をすべてまとめました。",
+    title: "Agent LLMs 1.0.2 アップデートのお知らせ",
+    intro: "1.0.2は、チャットがボルトを検索して回答する仕組み(RAG)を改善したアップデートです。その下に、1.0.1で追加したものと、AIチャットとLLM Wiki(ナレッジベース)に集中するための大型アップデート1.0.0の変更点をすべてまとめました。",
     latest: {
+      heading: "1.0.2の変更点",
+      sections: {
+        rag: {
+          heading: "チャットのボルト検索(RAG)の強化",
+          items: {
+            routing: "概念の説明、コードの作成、日常的な質問などの一般的な質問には、ボルトを検索せずにそのまま回答します。ノートが役立ちそうなときは、回答の最後にボルトを探すかどうかを一行で尋ねます。",
+            vaultQuestions: "自分の記録・決定・人・プロジェクトについて尋ねたり、ノートやボルトに触れたりすると、ボルトを検索します。必ず検索させたいときは、質問に「ノートから」「ボルトから」を入れてください。ボルトの内容と一般知識を混ぜて回答するときは、どの部分がどこから来たかを明示します。",
+            excerpt: "検索結果で一致した部分を、500文字ではなく最大2,000文字まで示します。一致した部分を丸ごと含む節が2,000文字以下なら節全体を示すため、ノートを開き直さずに回答できる場面が増えました。",
+            budget: "結果が10件を超えると、1回の検索結果が大きくなりすぎないよう、結果ごとに示す長さを短くします(最短500文字)。",
+            section: "ノートは検索結果だけでは足りないときにだけ読み、そのときも結果に表示された見出しの節だけを読みます。長いノートを丸ごと読んでツール呼び出しの上限を使い切ることが減りました。",
+          },
+        },
+        fixed: {
+          heading: "修正点",
+          items: {
+            roundLimit: "ノートを添付せずに長い調査を頼み、ツール呼び出しが10ラウンドに達すると、回答なしで止まっていた問題を修正しました。今はそこまでに見つかった内容でもう一度回答し、回答の下に上限に達したことを表示します。それでも回答を終えられないときは、続けるにはもう一度依頼するよう案内します。",
+            headingLine: "検索語が見出しの行にあるとき、検索結果が前の節の見出しや途中で切れた見出し名を示していた問題を修正しました。今はその見出しを示します。",
+            codeComment: "コードブロック内の`#`コメント(シェルやPythonのコメントなど)を見出しとして示さなくなりました。",
+            codeStyler: "組み込みのシステムプロンプトに残っていたCode Stylerプラグインへの言及を削除しました。おすすめプラグインの案内は1.0.0で削除済みです。",
+          },
+        },
+      },
+    },
+    previous: {
       heading: "1.0.1で追加したもの",
       items: {
         guide: "設定 → Second Brainの一番上に、LLM Wikiを作る手順と詳しい使い方を開くボタンを追加しました。READMEとSecond Brainのドキュメントにも「クイックスタート」を追加しました。",

@@ -63,6 +63,8 @@ export const TOOL_I18N = {
     emptyFolder: "The folder is empty.",
     noActiveNote: "No note is currently open.",
     pathHeader: (path: string, content: string) => `Path: ${path}\n\n${content}`,
+    headingNotFound: (heading: string, available: string) =>
+      `Heading "${heading}" was not found in this note. Headings: ${available}`,
 
     // ---- 템플릿 ----
     templateFolderMissing: (folder: string) =>
@@ -179,6 +181,8 @@ export const TOOL_I18N = {
     emptyFolder: "빈 폴더입니다.",
     noActiveNote: "현재 열려있는 노트가 없습니다.",
     pathHeader: (path: string, content: string) => `경로: ${path}\n\n${content}`,
+    headingNotFound: (heading: string, available: string) =>
+      `이 노트에 "${heading}" 헤딩이 없습니다. 헤딩 목록: ${available}`,
 
     templateFolderMissing: (folder: string) =>
       `템플릿 폴더가 없습니다: ${folder}\n템플릿을 저장하면 자동으로 생성됩니다.`,
@@ -290,6 +294,8 @@ export const TOOL_I18N = {
     emptyFolder: "空のフォルダです。",
     noActiveNote: "現在開いているノートがありません。",
     pathHeader: (path: string, content: string) => `パス: ${path}\n\n${content}`,
+    headingNotFound: (heading: string, available: string) =>
+      `このノートに見出し「${heading}」はありません。見出し一覧: ${available}`,
 
     templateFolderMissing: (folder: string) =>
       `テンプレートフォルダがありません: ${folder}\nテンプレートを保存すると自動的に作成されます。`,

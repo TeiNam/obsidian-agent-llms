@@ -44,6 +44,31 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+// 도구 라운드 한도에서 마지막 답을 받을 때, 지시를 마지막 도구 결과 메시지에 붙인다(agent-loop.ts).
+describe("GeminiClient: 한도 마지막 턴", () => {
+  it("도구 결과와 지시가 한 user 턴에 있으면 functionResponse 뒤에 text 파트로 보낸다", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(streamResponse("답"));
+    vi.stubGlobal("fetch", fetchMock);
+    const limitTurn: ConverseMessage[] = [
+      {
+        role: "user",
+        content: [
+          { toolResult: { toolUseId: "t1", name: "read_note", content: [{ text: "본문" }] } },
+          { text: "지시" },
+        ],
+      },
+    ];
+
+    await new GeminiClient(makeSettings()).converse(limitTurn, []);
+
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.contents.at(-1)).toEqual({
+      role: "user",
+      parts: [{ functionResponse: { name: "read_note", response: { result: "본문" } } }, { text: "지시" }],
+    });
+  });
+});
+
 describe("GeminiClient: API 키 전달", () => {
   // URL 쿼리에 넣으면 개발자 도구의 네트워크 기록과 오류 로그에 키가 그대로 남는다.
   it("스트리밍 요청은 키를 URL 이 아니라 x-goog-api-key 헤더로 보낸다", async () => {

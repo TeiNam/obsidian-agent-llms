@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { MAX_TOOL_ROUNDS, runAgentLoop, type AgentLoopHooks } from "./agent-loop";
+import { MAX_TOOL_ROUNDS, ROUND_LIMIT_INSTRUCTION, runAgentLoop, type AgentLoopHooks } from "./agent-loop";
 import { formatToolError } from "./tool-failure-tracker";
-import type { ConverseMessage, ConverseResult } from "./types";
+import type { ConverseMessage, ConverseResult, ToolDefinition } from "./types";
 
 const textReply = (text: string): ConverseResult => ({
   stopReason: "end_turn",
@@ -40,14 +40,22 @@ function makeHooks(overrides: Partial<AgentLoopHooks> = {}): AgentLoopHooks {
 }
 
 const QUESTION: ConverseMessage[] = [{ role: "user", content: [{ text: "질문" }] }];
+const TOOLS: ToolDefinition[] = [{ name: "read_note", description: "", input_schema: {} }];
+/** 도구만 부르는 응답 n개. 라운드 한도를 채울 때 쓴다. */
+const toolRounds = (n: number) => Array.from({ length: n }, (_, i) => toolReply("read_note", `t${i}`));
 
-function run(client: ReturnType<typeof fakeClient>, hooks: AgentLoopHooks, controller = new AbortController()) {
+function run(
+  client: ReturnType<typeof fakeClient>,
+  hooks: AgentLoopHooks,
+  controller = new AbortController(),
+  webSearch = false
+) {
   return runAgentLoop({
     client,
     messages: QUESTION,
-    tools: [],
+    tools: TOOLS,
     signal: controller.signal,
-    webSearch: false,
+    webSearch,
     hooks,
   });
 }
@@ -161,12 +169,78 @@ describe("runAgentLoop", () => {
     await expect(run(client, makeHooks())).rejects.toThrow("503");
   });
 
-  it("라운드 한도까지 도구만 부르면 round-limit 으로 끝난다", async () => {
-    const replies = Array.from({ length: MAX_TOOL_ROUNDS }, (_, i) => toolReply("read_note", `t${i}`));
-    const client = fakeClient(...replies);
+  it("라운드 한도에 닿으면 지시를 붙여 웹 검색 없이 한 번 더 묻고, 그 답으로 round-limit-answered 로 끝난다", async () => {
+    const client = fakeClient(...toolRounds(MAX_TOOL_ROUNDS), textReply("모은 근거로 쓴 답"));
+    const hooks = makeHooks();
 
-    await expect(run(client, makeHooks())).resolves.toMatchObject({ text: "", end: "round-limit" });
-    expect(client.converse).toHaveBeenCalledTimes(MAX_TOOL_ROUNDS);
+    await expect(run(client, hooks, new AbortController(), true)).resolves.toMatchObject({
+      text: "모은 근거로 쓴 답",
+      end: "round-limit-answered",
+    });
+    expect(client.converse).toHaveBeenCalledTimes(MAX_TOOL_ROUNDS + 1);
+    expect(hooks.executeTool).toHaveBeenCalledTimes(MAX_TOOL_ROUNDS);
+    const finalTurn = client.requests[MAX_TOOL_ROUNDS].at(-1)!;
+    expect(finalTurn.role).toBe("user");
+    expect(finalTurn.content[0]).toHaveProperty("toolResult");
+    expect(finalTurn.content.at(-1)).toEqual({ text: ROUND_LIMIT_INSTRUCTION });
+    // Bedrock 은 대화에 toolUse 가 있으면 toolConfig 를 요구한다
+    expect(client.converse.mock.calls[MAX_TOOL_ROUNDS][1]).toBe(TOOLS);
+    // Gemini 는 webSearch 면 google_search 를 붙여 마지막 답에서도 검색할 수 있다
+    expect(client.converse.mock.calls[0][4]).toBe(true);
+    expect(client.converse.mock.calls[MAX_TOOL_ROUNDS][4]).toBe(false);
+    expect(hooks.onRoundEnd).toHaveBeenLastCalledWith("모은 근거로 쓴 답");
+  });
+
+  it("마지막 답에서도 도구만 부르면 실행하지 않고 round-limit 으로 끝난다", async () => {
+    const client = fakeClient(...toolRounds(MAX_TOOL_ROUNDS + 1));
+    const hooks = makeHooks();
+
+    await expect(run(client, hooks)).resolves.toMatchObject({ text: "", end: "round-limit" });
+    expect(client.converse).toHaveBeenCalledTimes(MAX_TOOL_ROUNDS + 1);
+    expect(hooks.executeTool).toHaveBeenCalledTimes(MAX_TOOL_ROUNDS);
+  });
+
+  it("마지막 답이 글을 쓰고 도구 호출로 끝나면 답한 것으로 치지 않고 round-limit 으로 끝나며 글은 남긴다", async () => {
+    // "더 찾아보겠습니다" 뒤에 도구를 부른 응답은 답이 아니다. 답했다고 안내하면 사용자가 속는다.
+    const preamble: ConverseResult = {
+      stopReason: "tool_use",
+      contentBlocks: [
+        { type: "text", text: "노트를 더 찾아보겠습니다." },
+        { type: "tool_use", toolUseId: "last", name: "read_note", input: { path: "b.md" } },
+      ],
+    };
+    const client = fakeClient(...toolRounds(MAX_TOOL_ROUNDS), preamble);
+    const hooks = makeHooks();
+
+    await expect(run(client, hooks)).resolves.toMatchObject({ text: "노트를 더 찾아보겠습니다.", end: "round-limit" });
+    expect(hooks.executeTool).toHaveBeenCalledTimes(MAX_TOOL_ROUNDS);
+  });
+
+  it("마지막 답을 받다가 중지하면 받은 글을 남기고 aborted 로 끝난다", async () => {
+    const controller = new AbortController();
+    const client = fakeClient(...toolRounds(MAX_TOOL_ROUNDS), async (emit) => {
+      emit("부분");
+      controller.abort();
+      throw abortError();
+    });
+    const hooks = makeHooks();
+
+    await expect(run(client, hooks, controller)).resolves.toMatchObject({ text: "부분", end: "aborted" });
+    expect(hooks.onRoundEnd).toHaveBeenLastCalledWith("부분");
+  });
+
+  it("마지막 답 호출이 실패하면 지금처럼 round-limit 으로 끝나고 도구 기록을 남긴다", async () => {
+    const client = fakeClient(...toolRounds(MAX_TOOL_ROUNDS), async () => {
+      throw new Error("API error 400: input is too long");
+    });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const result = await run(client, makeHooks());
+
+    expect(result).toMatchObject({ text: "", end: "round-limit" });
+    expect(result.toolCalls).toHaveLength(MAX_TOOL_ROUNDS);
+    expect(errorSpy).toHaveBeenCalled();
+    errorSpy.mockRestore();
   });
 
   it("같은 도구가 거듭 실패하면 tool-failures 로 끝난다", async () => {

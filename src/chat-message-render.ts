@@ -52,9 +52,14 @@ export function addRegenerateButton(footer: HTMLElement, t: ViewLang, onClick: (
  * @returns 알림을 붙였으면 true (스크롤은 부르는 쪽이 한다)
  */
 export function renderLoopLimit(contentEl: HTMLElement, end: AgentLoopEnd, t: ViewLang): boolean {
+  // 한도에서 모은 근거로 답을 썼다. 오류가 아니라 "근거가 덜 모였을 수 있다"는 안내다.
+  if (end === "round-limit-answered") {
+    contentEl.createDiv({ cls: "ba-citation-warning", text: t.toolRoundLimitAnswered(MAX_TOOL_ROUNDS) });
+    return true;
+  }
   let message: string;
   if (end === "tool-failures") message = t.toolConsecutiveFailures;
-  // 라운드 한도에 걸리면 모델이 마지막 도구 결과를 보지 못한 채 끝난다.
+  // 라운드 한도 뒤 마지막 호출에서도 답을 마치지 못했다(빈 답·도구 호출·호출 실패).
   else if (end === "round-limit") message = t.toolRoundLimit(MAX_TOOL_ROUNDS);
   else return false;
   contentEl.createDiv({ cls: "ba-error", text: message });

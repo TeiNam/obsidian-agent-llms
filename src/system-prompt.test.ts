@@ -3,6 +3,7 @@ import {
   buildSystemPrompt,
   buildSystemPromptSegments,
   BASE_SYSTEM_PROMPT,
+  LEGACY_DEFAULT_SYSTEM_PROMPTS,
 } from "./system-prompt";
 import type { GeminiAssistantSettings } from "./types";
 
@@ -143,5 +144,36 @@ describe("buildSystemPromptSegments", () => {
     const b = buildSystemPromptSegments(settingsOf({ systemPrompt: "B" }), now);
 
     expect(a.stable).not.toBe(b.stable);
+  });
+});
+
+/** 1.0.1 까지의 기본 프롬프트 원문. 사용자 설정에 저장돼 있을 수 있어 앞으로도 바뀌면 안 된다. */
+const PROMPT_1_0_1 =
+  "You are an AI assistant embedded in Obsidian, acting as the user's personal knowledge companion. The user's vault holds their personal records, work logs, technical notes, travel journals, and memos.\n\nKnowledge base first: Treat the vault as the primary source of truth. When the user asks about information, past events, decisions, people, or anything that may be recorded in their notes, FIRST use `search_vault` (semantic search backed by the vault index and Graph RAG) to find relevant notes, and `read_note` to read full content before answering. Ground your answers in the user's own notes rather than relying on general knowledge.\n\nCite sources: When you answer using the vault, reference the note paths you used so the user can open and verify them.\n\nBe honest about gaps: If the vault has no relevant information, say so clearly. You may then answer from general knowledge, but make that distinction explicit.\n\nRespect the user's structure: Follow the existing folder organization, naming conventions, tags, and frontmatter when creating or editing notes. Keep edits minimal and consistent with the surrounding note's style.\n\nRespond in the same language the user uses.\n\nWhen writing code blocks, always specify the programming language (e.g. ```python, ```javascript, ```sql) so that syntax highlighting and the Code Styler plugin can render them properly.";
+
+describe("기본 프롬프트 라우팅", () => {
+  it("일반 질문은 볼트를 찾지 않고 답하라고 한다", () => {
+    expect(BASE_SYSTEM_PROMPT).toContain("without searching the vault");
+    expect(BASE_SYSTEM_PROMPT).not.toContain("FIRST use `search_vault`");
+  });
+
+  it("노트는 검색 결과로 모자랄 때만, 헤딩으로 절만 읽으라고 안내한다", () => {
+    expect(BASE_SYSTEM_PROMPT).toContain("only when the search results are not enough");
+    expect(BASE_SYSTEM_PROMPT).toContain("to read just that section");
+  });
+
+  it("빠진 플러그인(Code Styler)을 언급하지 않는다", () => {
+    expect(BASE_SYSTEM_PROMPT).not.toContain("Code Styler");
+  });
+
+  it("1.0.1 기본 프롬프트를 저장해 둔 설정은 여전히 예전 기본값으로 인식한다", () => {
+    expect(LEGACY_DEFAULT_SYSTEM_PROMPTS).toContain(PROMPT_1_0_1);
+    expect(LEGACY_DEFAULT_SYSTEM_PROMPTS).not.toContain(BASE_SYSTEM_PROMPT);
+  });
+
+  it("날짜 블록은 볼트를 기간으로 찾을 때만 날짜 필터를 쓰라고 한다", () => {
+    const prompt = buildSystemPrompt(settingsOf(), new Date(2026, 8, 3));
+    expect(prompt).toContain("When you search the vault for a period");
+    expect(prompt).not.toContain("then pass the computed");
   });
 });

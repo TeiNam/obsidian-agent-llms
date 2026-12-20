@@ -174,6 +174,8 @@ export const VIEW_I18N = {
     toolConsecutiveFailures: "Tool execution failed 3 times (in a row or on the same tool). Stopping the tool loop to prevent further errors.",
     toolRoundLimit: (max: number) =>
       `Reached the tool round limit (${max}) before finishing. Send another message to continue.`,
+    toolRoundLimitAnswered: (max: number) =>
+      `Reached the tool round limit (${max}), so this answer is based only on what was found so far.`,
     attachedFileLabel: (path: string) => `[Attached file: ${path}]`,
     activeNoteLabel: (path: string) => `[Currently open note (user is viewing this page): ${path}]`,
     removeAllFiles: "Remove all files",
@@ -364,6 +366,8 @@ ${content}`,
     toolConsecutiveFailures: "도구 실행이 3회 실패하여(연속 또는 같은 도구) 루프를 중단합니다. 추가 오류를 방지하기 위해 중단되었습니다.",
     toolRoundLimit: (max: number) =>
       `도구 호출 한도(${max}라운드)에 도달해 작업을 마치지 못하고 중단했습니다. 이어서 진행하려면 다시 요청하세요.`,
+    toolRoundLimitAnswered: (max: number) =>
+      `도구 호출 한도(${max}라운드)에 닿아, 지금까지 찾은 내용으로 답했습니다.`,
     attachedFileLabel: (path: string) => `[첨부 파일: ${path}]`,
     activeNoteLabel: (path: string) => `[현재 열린 노트 (사용자가 보고 있는 페이지): ${path}]`,
     removeAllFiles: "전체 문서 해제",
@@ -554,6 +558,8 @@ ${content}`,
     toolConsecutiveFailures: "ツール実行が3回失敗したため(連続または同じツール)、ループを停止します。",
     toolRoundLimit: (max: number) =>
       `ツール呼び出しの上限(${max}ラウンド)に達したため、完了前に停止しました。続けるにはもう一度依頼してください。`,
+    toolRoundLimitAnswered: (max: number) =>
+      `ツール呼び出しの上限(${max}ラウンド)に達したため、ここまでに見つかった内容で回答しました。`,
     attachedFileLabel: (path: string) => `[添付ファイル: ${path}]`,
     activeNoteLabel: (path: string) => `[現在開いているノート (ユーザーが閲覧中のページ): ${path}]`,
     removeAllFiles: "すべてのファイルを解除",

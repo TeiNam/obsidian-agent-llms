@@ -400,6 +400,28 @@ describe("VaultIndexer 적중 위치·절", () => {
     expect(result.items[0].heading).toBe("결정");
   });
 
+  it("질의어가 헤딩 줄에 처음 나오면 그 헤딩을 앵커로 쓴다", async () => {
+    // 헤딩 줄 중간에서 자르면 그 줄이 헤딩으로 잡히지 않아 앞 절(개요)이 앵커가 된다.
+    // 결과의 헤딩은 read_note 에도 넘어가므로, 틀리면 모델이 엉뚱한 절을 읽는다.
+    const body = ["# 개요", "개요 문단", "", "## 특이한식별자ZZ 설정", "본문"].join("\n");
+    const indexer = new VaultIndexer(makeApp(makeTFile("note.md")), makeClient());
+    indexer.deserialize(makeSingleChunk(body));
+
+    const result = await indexer.search("특이한식별자zz");
+
+    expect(result.items[0].heading).toBe("특이한식별자ZZ 설정");
+  });
+
+  it("질의어가 헤딩 줄 가운데 있으면 잘린 이름이 아니라 헤딩 전체를 쓴다", async () => {
+    const body = ["# 개요", "개요 문단", "", "## 배포 특이한식별자ZZ 절차", "본문"].join("\n");
+    const indexer = new VaultIndexer(makeApp(makeTFile("note.md")), makeClient());
+    indexer.deserialize(makeSingleChunk(body));
+
+    const result = await indexer.search("특이한식별자zz");
+
+    expect(result.items[0].heading).toBe("배포 특이한식별자ZZ 절차");
+  });
+
   it("적중 앞에 헤딩이 없으면 청크 헤딩을 쓴다", async () => {
     const body = "도입부에 특이한식별자ZZ 가 있다";
     const indexer = new VaultIndexer(makeApp(makeTFile("note.md")), makeClient());

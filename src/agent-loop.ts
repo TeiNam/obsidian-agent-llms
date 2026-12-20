@@ -16,18 +16,26 @@ import type {
   ToolDefinition,
 } from "./types";
 
-/** 무한 루프 방지용 모델 호출 상한 */
+/** 무한 루프 방지용 도구 라운드 상한. 닿으면 도구를 실행하지 않는 마지막 호출로 답을 받는다(answerFromGathered). */
 export const MAX_TOOL_ROUNDS = 10;
 /** 연속 또는 같은 도구의 실패 허용 횟수 */
 export const MAX_TOOL_FAILURES = 3;
 
+/** 라운드 한도에 닿았을 때 마지막 도구 결과 뒤에 붙이는 지시. */
+export const ROUND_LIMIT_INSTRUCTION =
+  "You have reached the tool call limit. Do not call any more tools. " +
+  "Answer the user's question now with what you have gathered above. " +
+  "Do not present anything as coming from the vault unless it appears above, " +
+  "and say clearly what you could not find and what could be searched next.";
+
 /**
  * - done: 모델이 도구 없이 답을 마쳤다
  * - aborted: 사용자가 중지했다. 그때까지 받은 텍스트는 남긴다
- * - round-limit: 도구 호출이 상한까지 이어졌다
+ * - round-limit: 도구 호출이 상한까지 이어졌고, 마지막 호출에서도 답을 마치지 못했다(빈 답·도구 호출·호출 실패)
+ * - round-limit-answered: 한도에 닿아 모은 근거로 마지막 답을 썼다
  * - tool-failures: 도구 실패가 한도를 넘었다
  */
-export type AgentLoopEnd = "done" | "aborted" | "round-limit" | "tool-failures";
+export type AgentLoopEnd = "done" | "aborted" | "round-limit" | "round-limit-answered" | "tool-failures";
 
 export interface AgentLoopHooks {
   /** 텍스트 조각이 왔다. 스트리밍 표시에 쓴다. */
@@ -72,8 +80,74 @@ function toolUseBlocks(result: ConverseResult): ContentBlockToolUse[] {
   return result.contentBlocks.filter((block): block is ContentBlockToolUse => block.type === "tool_use");
 }
 
-export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoopResult> {
+/**
+ * 한 라운드의 응답을 스트리밍으로 받는다. 중지되면 result 가 null 이고, 받던 글은 roundText 에 남는다.
+ * 중지가 아닌 오류는 그대로 던진다.
+ */
+async function converseRound(
+  messages: ConverseMessage[],
+  options: AgentLoopOptions
+): Promise<{ roundText: string; result: ConverseResult | null }> {
   const { client, tools, signal, webSearch, hooks } = options;
+  let roundText = "";
+  const onTextDelta = (delta: string): void => {
+    if (signal.aborted) return;
+    roundText += delta;
+    hooks.onText(delta);
+  };
+
+  let result: ConverseResult;
+  try {
+    result = await client.converse(messages, tools, onTextDelta, signal, webSearch);
+  } catch (error) {
+    if (!signal.aborted) throw error;
+    await hooks.onRoundEnd(roundText);
+    return { roundText, result: null };
+  }
+  await hooks.onRoundEnd(roundText);
+  // 중지된 뒤 돌아온 도구 호출은 실행하지 않는다(일부 클라이언트는 받던 블록을 그대로 돌려준다).
+  return { roundText, result: signal.aborted ? null : result };
+}
+
+/**
+ * 마지막 메시지(도구 결과)에 한도 지시를 붙인 새 대화. 원래 대화는 바꾸지 않는다.
+ * 새 사용자 메시지로 넣지 않는 이유: 사용자·어시스턴트 역할이 번갈아야 하는 API 가 있다(Bedrock 등).
+ */
+function withRoundLimitInstruction(conversation: readonly ConverseMessage[]): ConverseMessage[] {
+  const last = conversation.at(-1);
+  if (!last) return [...conversation];
+  return [...conversation.slice(0, -1), { ...last, content: [...last.content, { text: ROUND_LIMIT_INSTRUCTION }] }];
+}
+
+/**
+ * 라운드 한도에 닿았을 때, 모은 도구 결과만으로 마지막 답을 한 번 받는다.
+ *
+ * 예전에는 여기서 바로 끝내, 모델이 마지막 도구 결과를 보지 못한 채 답 없이 멈췄다.
+ * - 도구 정의는 그대로 넘긴다. Bedrock Converse 는 대화에 toolUse 가 있으면 toolConfig 를 요구한다.
+ * - 웹 검색은 끈다. Gemini 는 webSearch 면 google_search 를 붙여 마지막 답에서 새로 검색한다.
+ * - 이 응답의 도구 호출은 실행하지 않는다.
+ */
+async function answerFromGathered(
+  conversation: readonly ConverseMessage[],
+  options: AgentLoopOptions
+): Promise<{ roundText: string; end: AgentLoopEnd }> {
+  try {
+    const request = withRoundLimitInstruction(conversation);
+    const { roundText, result } = await converseRound(request, { ...options, webSearch: false });
+    if (result === null) return { roundText, end: "aborted" };
+    // 글 뒤에 도구를 부른 응답("더 찾아보겠습니다")은 답을 마친 게 아니다. 예전 한도 안내를 띄운다.
+    const isAnswered = roundText.trim() !== "" && toolUseBlocks(result).length === 0;
+    return { roundText, end: isAnswered ? "round-limit-answered" : "round-limit" };
+  } catch (error) {
+    // 마지막 답은 덤이다. 실패해도(컨텍스트 초과 등) 10라운드 동안의 기록은 예전처럼 남긴다.
+    // 던지면 채팅 뷰가 응답을 기록하지 않아, 모델이 다음 턴에 한 일을 모른다.
+    console.error("[agent-loop] 도구 한도 뒤 마지막 답 호출 실패:", error);
+    return { roundText: "", end: "round-limit" };
+  }
+}
+
+export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoopResult> {
+  const { signal, hooks } = options;
   const conversation = [...options.messages];
   let text = "";
   let failures: ToolFailureState = { consecutive: 0, byTool: {} };
@@ -84,25 +158,9 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
     if (signal.aborted) return finish("aborted");
 
-    let roundText = "";
-    const onTextDelta = (delta: string): void => {
-      if (signal.aborted) return;
-      roundText += delta;
-      text += delta;
-      hooks.onText(delta);
-    };
-
-    let result: ConverseResult;
-    try {
-      result = await client.converse(conversation, tools, onTextDelta, signal, webSearch);
-    } catch (error) {
-      if (!signal.aborted) throw error;
-      await hooks.onRoundEnd(roundText);
-      return finish("aborted");
-    }
-    await hooks.onRoundEnd(roundText);
-    // 중지된 뒤 돌아온 도구 호출은 실행하지 않는다(일부 클라이언트는 받던 블록을 그대로 돌려준다).
-    if (signal.aborted) return finish("aborted");
+    const { roundText, result } = await converseRound(conversation, options);
+    text += roundText;
+    if (result === null) return finish("aborted");
 
     conversation.push({ role: "assistant", content: toAssistantContent(result.contentBlocks) });
     const blocks = toolUseBlocks(result);
@@ -125,5 +183,8 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
     conversation.push({ role: "user", content: toolResults });
     hooks.onNextRound();
   }
-  return finish("round-limit");
+
+  const final = await answerFromGathered(conversation, options);
+  text += final.roundText;
+  return finish(final.end);
 }

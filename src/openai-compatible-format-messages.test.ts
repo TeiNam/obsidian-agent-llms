@@ -347,3 +347,31 @@ describe("변환기가 첨부를 실제로 전달한다", () => {
 		expect(toOllamaMessages(imageOnly)).toHaveLength(1);
 	});
 });
+
+// 도구 라운드 한도에서 마지막 답을 받을 때, 지시를 마지막 도구 결과 메시지에 붙인다(agent-loop.ts).
+// 공급자 형식으로 바꿔도 도구 결과(본문 포함)가 먼저 가고 지시 글이 뒤따라야 한다.
+describe("한도 마지막 턴: 도구 결과와 지시가 한 user 메시지에 있을 때", () => {
+	const LIMIT_TURN: ConverseMessage[] = [
+		{
+			role: "user",
+			content: [
+				{ toolResult: { toolUseId: "t1", name: "read_note", content: [{ text: "본문" }] } },
+				{ text: "지시" },
+			],
+		},
+	];
+
+	it("OpenAI 는 tool 메시지(본문 포함) 뒤에 user 글을 둔다", () => {
+		expect(toOpenAIMessages(LIMIT_TURN)).toMatchObject([
+			{ role: "tool", tool_call_id: "t1", content: "본문" },
+			{ role: "user", content: "지시" },
+		]);
+	});
+
+	it("Ollama 도 tool 메시지(본문 포함) 뒤에 user 글을 둔다", () => {
+		expect(toOllamaMessages(LIMIT_TURN)).toMatchObject([
+			{ role: "tool", content: "본문" },
+			{ role: "user", content: "지시" },
+		]);
+	});
+});

@@ -48,11 +48,18 @@ export const TOOLS: ToolDefinition[] = [
   },
   {
     name: "read_note",
-    description: "Read the full content of a note. The path line at the top is metadata; the actual body starts after the blank line.",
+    description:
+      "Read the full content of a note. The path line at the top is metadata; the actual body starts after the blank line." +
+      " Pass heading to read one section instead of the whole note.",
     input_schema: {
       type: "object",
       properties: {
         path: { type: "string", description: "Note file path (e.g. folder/note.md)" },
+        heading: {
+          type: "string",
+          description:
+            "Optional. A heading of the note, such as the one shown with a search result. Returns only that section, including its subsections. If several sections share the heading, all of them are returned.",
+        },
       },
       required: ["path"],
     },
