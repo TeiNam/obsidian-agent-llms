@@ -331,6 +331,23 @@ describe("runAgentLoop", () => {
 });
 
 describe("runAgentLoop 한 답의 문맥 예산", () => {
+  it("한글 도구 결과는 글자마다 한 토큰으로 재어, 예산을 넘는 부분을 자른다", async () => {
+    // 한글 2,000자를 800토큰으로 재면 1,500토큰 예산에 다 들어가 보이지만, 실제로는 2,000토큰 꼴이다.
+    const client = fakeClient(toolReply("read_note", "r0"), textReply("읽은 만큼으로 쓴 답"));
+    const hooks = makeHooks({ executeTool: vi.fn(async () => "가".repeat(2_000)) });
+
+    const result = await runAgentLoop({
+      client, messages: QUESTION, tools: TOOLS, signal: new AbortController().signal, webSearch: false, hooks,
+      contextBudgetTokens: 1_500,
+    });
+
+    expect(result.end).toBe("context-limit-answered");
+    const sent = client.requests[1].at(-1)!.content[0] as { toolResult: { content: Array<{ text: string }> } };
+    const output = sent.toolResult.content[0].text;
+    expect(output.endsWith(CONTEXT_CUT_MARK)).toBe(true);
+    expect(output.length).toBeLessThan(1_500);
+  });
+
   it("도구 결과가 예산을 넘으면 넘치는 결과를 자르고 남은 호출은 실행하지 않은 채, 모은 결과로 한 번 더 답한다", async () => {
     // 노트를 거듭 읽어 문맥 한도를 넘기면, 예전에는 요청이 통째로 거절돼 읽은 것까지 잃었다.
     const paths = ["01.md", "02.md", "03.md"];
@@ -339,7 +356,7 @@ describe("runAgentLoop 한 답의 문맥 예산", () => {
       contentBlocks: paths.map((path, i) => ({ type: "tool_use" as const, toolUseId: `r${i}`, name: "read_note", input: { path } })),
     };
     const client = fakeClient(batch, textReply("읽은 만큼으로 쓴 답"));
-    // 2,000자 ≈ 800토큰. 예산 1,000토큰이면 첫 결과만 다 들어간다.
+    // 한글 2,000자 ≈ 2,000토큰. 예산 2,500토큰이면 첫 결과만 다 들어간다.
     const hooks = makeHooks({ executeTool: vi.fn(async () => "가".repeat(2_000)) });
 
     const result = await runAgentLoop({
@@ -349,7 +366,7 @@ describe("runAgentLoop 한 답의 문맥 예산", () => {
       signal: new AbortController().signal,
       webSearch: false,
       hooks,
-      contextBudgetTokens: 1_000,
+      contextBudgetTokens: 2_500,
     });
 
     expect(result).toMatchObject({ text: "읽은 만큼으로 쓴 답", end: "context-limit-answered" });

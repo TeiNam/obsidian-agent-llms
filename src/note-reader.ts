@@ -2,8 +2,6 @@
 
 import type { SectionHeading } from "./note-section";
 
-import { CHARS_PER_TOKEN } from "./token-trimmer";
-
 /**
  * 모델에 보내는 노트 글자 수 상한. noteChars 는 노트(첨부) 하나, bundleChars 는 read_notes 한 번(첨부 전체)이다.
  * 도구 결과는 한 답 안에서 줄지 않고 라운드마다 다시 가므로, 노트 하나가 그 답의 문맥을 다 채우지 않게 한다.
@@ -13,17 +11,17 @@ export interface ReadLimits {
   bundleChars: number;
 }
 
-/** 문맥이 작은 모델에도 보장하는 한도. 묶음이 노트 하나보다 커야 첫 노트가 늘 들어간다. */
+/** 예산을 셀 수 없거나 한도를 받지 못했을 때 쓰는 한도. 묶음이 노트 하나보다 커야 첫 노트가 늘 들어간다. */
 export const DEFAULT_READ_LIMITS: ReadLimits = { noteChars: 40_000, bundleChars: 100_000 };
 
-/** 대화 예산(토큰)에 맞춘 한도. 노트 하나는 예산의 1/4, 한 번에 읽는 묶음은 1/2 까지 쓴다. */
+/**
+ * 대화 예산(토큰)에 맞춘 한도. 노트 하나는 예산의 1/4, 한 번에 읽는 묶음은 1/2 까지 쓴다.
+ * 한글·한자·가나는 글자마다 한 토큰이라 글자 수를 토큰 수와 같게 잡는다. 영문만 쓰면 2.5배 넉넉하다.
+ */
 export function readLimitsFor(budgetTokens: number): ReadLimits {
   if (!Number.isFinite(budgetTokens)) return DEFAULT_READ_LIMITS;
-  const chars = budgetTokens * CHARS_PER_TOKEN;
-  return {
-    noteChars: Math.max(DEFAULT_READ_LIMITS.noteChars, Math.floor(chars / 4)),
-    bundleChars: Math.max(DEFAULT_READ_LIMITS.bundleChars, Math.floor(chars / 2)),
-  };
+  const chars = Math.max(0, budgetTokens);
+  return { noteChars: Math.floor(chars / 4), bundleChars: Math.floor(chars / 2) };
 }
 
 /** 첨부(경로 → 본문)마다 보낼 앞부분 길이. 파일마다 노트 한도, 모두 합쳐 묶음 한도까지다. */

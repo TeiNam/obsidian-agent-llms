@@ -1,7 +1,21 @@
 import type { ConverseMessage, ToolDefinition } from "./types";
 
-// 토큰 추정 비율: 한국어 혼합 기준 약 2.5자/토큰
+// ASCII(영문·숫자·기호) 몇 자가 한 토큰인지. 한글·한자·가나는 estimateTextTokens 가 글자마다 한 토큰으로 센다.
 export const CHARS_PER_TOKEN = 2.5;
+/** 이 코드 미만은 ASCII 다 */
+const ASCII_END = 0x80;
+
+/**
+ * 글의 토큰 수 어림. ASCII 는 CHARS_PER_TOKEN 자에 한 토큰, 그 밖의 글자는 UTF-16 단위마다 한 토큰이다.
+ * Claude 는 한글·한자를 글자마다 한 토큰 꼴로 쓴다. 모든 글자를 2.5자로 나누면 한글 대화를 2배 넘게 적게 센다.
+ */
+export function estimateTextTokens(text: string): number {
+  let ascii = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text.charCodeAt(i) < ASCII_END) ascii++;
+  }
+  return Math.ceil(ascii / CHARS_PER_TOKEN + (text.length - ascii));
+}
 
 // 컨텍스트 윈도우 기본값 (토큰 단위, 200K)
 // trimConversationHistory()에 contextWindow 파라미터가 전달되지 않을 때 사용
@@ -61,7 +75,7 @@ const DOCUMENT_BYTES_PER_TOKEN = 40;
 
 /**
  * 메시지 배열의 토큰 수를 추정합니다.
- * 한국어 혼합 기준 약 2.5자/토큰 비율을 사용하고, 첨부(이미지·문서)는 따로 셉니다.
+ * JSON 으로 쓴 글을 estimateTextTokens 로 재고, 첨부(이미지·문서)는 따로 셉니다.
  */
 export function estimateTokens(messages: readonly ConverseMessage[]): number {
   let attachmentTokens = 0;
@@ -72,7 +86,7 @@ export function estimateTokens(messages: readonly ConverseMessage[]): number {
     attachmentTokens += key === "image" ? IMAGE_TOKENS : Math.ceil(bytes / DOCUMENT_BYTES_PER_TOKEN);
     return key;
   });
-  return Math.ceil(json.length / CHARS_PER_TOKEN) + attachmentTokens;
+  return estimateTextTokens(json) + attachmentTokens;
 }
 
 /** Converse 첨부 블록(`image`·`document` 의 source.bytes)이면 바이트 수, 아니면 null. */
@@ -86,15 +100,17 @@ function attachmentBytes(key: string, value: unknown): number | null {
  * 대화 메시지에 쓸 수 있는 토큰. 문맥 한도의 80% 와 (한도 − 출력 몫) 중 작은 쪽에서
  * 시스템 프롬프트·도구 정의 몫을 뺀다. Claude·GPT 는 입력과 출력(모델 최대 출력)이 같은 한도를
  * 나눠 쓰고, 합이 넘으면 요청을 거절한다.
+ * 시스템 프롬프트는 systemTokens 와 기본 예약 중 큰 쪽을 뺀다. 스킬·추가 지침이 붙으면 기본 예약을 넘는다.
  */
 export function messageTokenBudget(
   tools: readonly ToolDefinition[],
   contextWindow = DEFAULT_CONTEXT_WINDOW,
-  maxOutputTokens = 0
+  maxOutputTokens = 0,
+  systemTokens = 0
 ): number {
-  const toolTokens = tools.length === 0 ? 0 : Math.ceil(JSON.stringify(tools).length / CHARS_PER_TOKEN);
+  const toolTokens = tools.length === 0 ? 0 : estimateTextTokens(JSON.stringify(tools));
   const usable = Math.min(contextWindow * CONTEXT_USAGE_RATIO, contextWindow - maxOutputTokens);
-  return usable - (BASE_RESERVED_TOKENS + toolTokens);
+  return usable - (Math.max(BASE_RESERVED_TOKENS, systemTokens) + toolTokens);
 }
 
 /**

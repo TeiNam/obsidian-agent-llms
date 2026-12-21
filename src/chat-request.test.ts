@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { buildConverseMessages, chatReadLimits, chatTokenBudget, hasWebSearchMcp, trimMessages } from "./chat-request";
-import { DEFAULT_READ_LIMITS } from "./note-reader";
 import { VIEW_I18N } from "./chat-view-i18n";
 import { DEFAULT_SETTINGS, type ChatMessage, type ConverseMessage } from "./types";
 
@@ -101,12 +100,20 @@ describe("chatReadLimits", () => {
     const legacy = onBedrock("global.anthropic.claude-opus-4-5-20251101-v1:0");
 
     expect(big.noteChars).toBeGreaterThan(legacy.noteChars);
-    expect(legacy.noteChars).toBeGreaterThan(DEFAULT_READ_LIMITS.noteChars);
     expect(big.bundleChars).toBeGreaterThan(big.noteChars);
   });
 });
 
 describe("chatTokenBudget", () => {
+  it("시스템 프롬프트(사용자 추가 지침·스킬 포함)의 실제 크기를 뺀다", () => {
+    const settings = { ...DEFAULT_SETTINGS, aiBackend: "openai" as const, openaiChatModel: "gpt-6-luna" };
+
+    const plain = chatTokenBudget(settings, []);
+    const withLongPrompt = chatTokenBudget({ ...settings, systemPrompt: "가".repeat(20_000) }, []);
+
+    expect(plain - withLongPrompt).toBeGreaterThanOrEqual(20_000);
+  });
+
   it("입력과 출력이 한도를 나눠 쓰는 모델은 모델의 최대 출력 몫을 남긴다", () => {
     // GPT-5: 문맥 400K 중 출력 128K. 최대 출력을 다 쓸 수 있게 입력은 272K 안쪽이어야 한다.
     const budget = chatTokenBudget({ ...DEFAULT_SETTINGS, aiBackend: "openai", openaiChatModel: "gpt-5.1" }, []);

@@ -6,7 +6,7 @@
 
 import { updateToolFailureState, type ToolFailureState } from "./tool-failure-tracker";
 import { toToolCallRecord } from "./chat-memory";
-import { CHARS_PER_TOKEN, estimateTokens } from "./token-trimmer";
+import { estimateTextTokens, estimateTokens } from "./token-trimmer";
 import { keptLength } from "./note-reader";
 import type {
   ContentBlock,
@@ -236,11 +236,24 @@ function toolResultOf(block: ContentBlockToolUse, output: string): unknown {
   return { toolResult: { toolUseId: block.toolUseId, name: block.name, content: [{ text: output }] } };
 }
 
-/** 도구 결과를 남은 자리(토큰)에 맞춘다. 넘치면 앞부분만 두고 잘린 표시를 붙인다. */
+/** 도구 결과가 대화에서 차지하는 토큰. 다음 라운드의 roomFor(estimateTokens)처럼 JSON 으로 쓴 글을 잰다. */
+function resultTokens(output: string): number {
+  return estimateTextTokens(JSON.stringify(output));
+}
+
+/** 도구 결과를 남은 자리(토큰)에 맞춘다. 넘치면 들어가는 가장 긴 앞부분만 두고 잘린 표시를 붙인다. */
 function fitToRoom(output: string, roomTokens: number): string {
-  if (output.length / CHARS_PER_TOKEN <= roomTokens) return output;
-  const room = Math.max(0, Math.floor(roomTokens * CHARS_PER_TOKEN) - CONTEXT_CUT_MARK.length);
-  return output.slice(0, keptLength(output, room)) + CONTEXT_CUT_MARK;
+  if (resultTokens(output) <= roomTokens) return output;
+  const room = roomTokens - resultTokens(CONTEXT_CUT_MARK);
+  // 글자마다 무게가 달라(한글 1, 영문 0.4 토큰) 비율로는 못 자른다. 앞부분이 길수록 토큰이 늘므로 이분 탐색한다.
+  let low = 0;
+  let high = output.length;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (resultTokens(output.slice(0, mid)) <= room) low = mid;
+    else high = mid - 1;
+  }
+  return output.slice(0, keptLength(output, low)) + CONTEXT_CUT_MARK;
 }
 
 /**
@@ -278,7 +291,7 @@ async function runToolBatch(
     failures = tracked.state;
     if (tracked.shouldStop) hasTooManyFailures = true;
     const fitted = fitToRoom(output, room);
-    room = fitted === output ? room - output.length / CHARS_PER_TOKEN : 0;
+    room = fitted === output ? room - resultTokens(output) : 0;
     toolResults.push(toolResultOf(block, fitted));
   }
   return outcome(false);

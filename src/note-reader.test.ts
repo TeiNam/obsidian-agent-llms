@@ -1,20 +1,15 @@
 import { describe, it, expect } from "vitest";
 import { DEFAULT_READ_LIMITS, attachmentShownLengths, readLimitsFor } from "./note-reader";
-import { CHARS_PER_TOKEN } from "./token-trimmer";
 
 describe("readLimitsFor", () => {
-  it("문맥 예산에 비례한다. 노트 하나는 예산의 1/4, read_notes 한 번은 1/2 이다", () => {
-    // 1M 모델(최대 토큰 32,000)의 대화 예산
-    const budget = 797_000;
-
-    expect(readLimitsFor(budget)).toEqual({
-      noteChars: Math.floor((budget * CHARS_PER_TOKEN) / 4),
-      bundleChars: Math.floor((budget * CHARS_PER_TOKEN) / 2),
-    });
+  it("문맥 예산에 비례한다. 한글은 글자마다 한 토큰이라 노트 하나는 예산의 1/4, read_notes 한 번은 1/2 글자다", () => {
+    expect(readLimitsFor(800_000)).toEqual({ noteChars: 200_000, bundleChars: 400_000 });
+    // 128K 모델(출력 32K)의 대화 예산. 예전 하한 4만·10만 자는 한글이면 이 모델의 예산을 넘었다.
+    expect(readLimitsFor(93_000)).toEqual({ noteChars: 23_250, bundleChars: 46_500 });
   });
 
-  it("작은 모델도 기본 한도는 보장한다", () => {
-    expect(readLimitsFor(10_000)).toEqual(DEFAULT_READ_LIMITS);
+  it("예산이 0 이하이면 한도도 0 이다. 음수 길이로 자르면 끝에서부터 잘린다", () => {
+    expect(readLimitsFor(-5_000)).toEqual({ noteChars: 0, bundleChars: 0 });
   });
 
   it("예산을 셀 수 없으면 기본 한도다", () => {

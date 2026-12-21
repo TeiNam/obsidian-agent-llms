@@ -1,10 +1,10 @@
 // 컨텍스트 사용량 링 — 입력창 옆 SVG 링으로 대화가 컨텍스트 윈도우를 얼마나 쓰는지 보인다
 //
-// 토큰 수는 글자 수로 어림한다(CHARS_PER_TOKEN). 넘치기 전에 알리려는 표시라 정확하지 않아도 된다.
+// 토큰 수는 글자 수로 어림한다(estimateTextTokens). 넘치기 전에 알리려는 표시라 정확하지 않아도 된다.
 
 import type { ChatMessage } from "./types";
 import type { ViewLang } from "./chat-view-i18n";
-import { CHARS_PER_TOKEN } from "./token-trimmer";
+import { CHARS_PER_TOKEN, estimateTextTokens } from "./token-trimmer";
 import { attachmentShownLengths, type ReadLimits } from "./note-reader";
 import { messageTextForModel } from "./chat-memory";
 
@@ -74,38 +74,26 @@ export function createContextRing(parent: HTMLElement, ariaLabel: string): Conte
 
 /** 대화·첨부·입력·시스템 프롬프트를 합친 토큰 수를 어림한다. */
 export function estimateContextTokens(usage: ContextUsage): number {
-  // 현재 사용 중인 토큰 추정
-  let totalChars = 0;
+  // 텍스트 첨부는 보내는 앞부분만 센다
+  const shown = attachmentShownLengths(usage.attachedFiles, usage.limits);
+  const texts = [
+    // 대화 히스토리 — 도구·첨부 기록까지 모델에 보내는 글 그대로 센다
+    ...usage.messages.map((msg) => messageTextForModel(msg, usage.t)),
+    ...[...usage.attachedFiles].map(([path, text]) => text.slice(0, shown.get(path) ?? text.length)),
+    usage.input,
+    usage.systemPrompt,
+  ];
 
-  // 대화 히스토리 — 도구·첨부 기록까지 모델에 보내는 글 그대로 센다
-  for (const msg of usage.messages) {
-    totalChars += messageTextForModel(msg, usage.t).length;
-  }
-
-  // 텍스트 첨부 파일
-  for (const shown of attachmentShownLengths(usage.attachedFiles, usage.limits).values()) {
-    totalChars += shown;
-  }
-
-  // 바이너리 첨부 파일 (이미지: ~765토큰, 문서: 바이트/3 추정)
+  // 바이너리 첨부 파일 (이미지: ~765토큰, 문서: 바이트/3 글자로 추정)
+  let binaryTokens = 0;
   for (const [path, data] of usage.attachedBinaryFiles) {
     const ext = path.split(".").pop()?.toLowerCase() || "";
     const imageExts = ["png", "jpg", "jpeg", "gif", "webp"];
-    if (imageExts.includes(ext)) {
-      totalChars += 765 * CHARS_PER_TOKEN; // 이미지 토큰을 문자 수로 환산
-    } else {
-      totalChars += data.byteLength / 3; // 문서 바이트 기반 추정
-    }
+    binaryTokens += imageExts.includes(ext) ? 765 : data.byteLength / 3 / CHARS_PER_TOKEN;
   }
 
-  // 현재 입력
-  totalChars += usage.input.length;
-
-  // 시스템 프롬프트
-  totalChars += usage.systemPrompt.length;
-
-  // 대략적 토큰 추정 (CHARS_PER_TOKEN 상수 사용)
-  return Math.ceil(totalChars / CHARS_PER_TOKEN);
+  // 글은 estimateTokens 와 같은 잣대(한글은 글자마다 한 토큰)로 한 번에 잰다
+  return Math.ceil(estimateTextTokens(texts.join("")) + binaryTokens);
 }
 
 /** 어림한 토큰 수를 링과 라벨에 그린다. 70%·90%를 넘으면 색을 바꾼다. */

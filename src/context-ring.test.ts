@@ -25,6 +25,15 @@ describe("estimateContextTokens", () => {
     expect(tokens).toBe(Math.ceil(chars / CHARS_PER_TOKEN));
   });
 
+  it("한글은 글자마다 한 토큰으로 센다", () => {
+    const tokens = estimateContextTokens({
+      messages: [{ role: "user", content: "가".repeat(1_000), timestamp: 0 }],
+      attachedFiles: new Map(), attachedBinaryFiles: new Map(), limits, input: "", systemPrompt: "", t: VIEW_I18N.en,
+    });
+
+    expect(tokens).toBe(1_000);
+  });
+
   it("대화 기록의 도구 기록도 모델에 보내는 만큼 센다", () => {
     const answer: ChatMessage = {
       role: "assistant", content: "답", timestamp: 0,

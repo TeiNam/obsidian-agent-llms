@@ -5,6 +5,7 @@ import {
   contextWindowFor,
   maxOutputTokensFor,
   messageTokenBudget,
+  estimateTextTokens,
   CHARS_PER_TOKEN,
 } from "./token-trimmer";
 import type { ConverseMessage, ToolDefinition } from "./types";
@@ -28,7 +29,23 @@ function makeConversation(pairs: number, charsPerMessage = 100): ConverseMessage
 // 빈 도구 목록 (테스트 단순화)
 const emptyTools: ToolDefinition[] = [];
 
+describe("estimateTextTokens", () => {
+  it("영문(ASCII)은 2.5자에 한 토큰, 한글·한자·가나는 글자마다 한 토큰으로 센다", () => {
+    expect(estimateTextTokens("abcde")).toBe(2);
+    expect(estimateTextTokens("가나다")).toBe(3);
+    expect(estimateTextTokens("日本語です")).toBe(5);
+    expect(estimateTextTokens("가a")).toBe(2);
+    expect(estimateTextTokens("")).toBe(0);
+  });
+});
+
 describe("estimateTokens", () => {
+  it("한글 대화는 글자 수보다 적게 세지 않는다. Claude 는 한글을 글자마다 한 토큰 꼴로 쓴다", () => {
+    const messages: ConverseMessage[] = [{ role: "user", content: [{ text: "가".repeat(1_000) }] }];
+
+    expect(estimateTokens(messages)).toBeGreaterThanOrEqual(1_000);
+  });
+
   it("메시지 배열의 토큰 수를 추정한다", () => {
     const messages = [makeMessage("user", 100)];
     const tokens = estimateTokens(messages);
@@ -339,6 +356,11 @@ describe("messageTokenBudget", () => {
 
   it("출력 몫(최대 토큰)을 빼면 더 작을 때는 그 값을 쓴다. 입력과 출력은 같은 한도를 나눠 쓴다", () => {
     expect(messageTokenBudget(emptyTools, 128_000, 32_000)).toBe(96_000 - 3_000);
+  });
+
+  it("시스템 프롬프트가 기본 예약(3,000토큰)보다 크면 실제 크기만큼 뺀다", () => {
+    expect(messageTokenBudget(emptyTools, 1_000_000, 128_000, 10_000)).toBe(800_000 - 10_000);
+    expect(messageTokenBudget(emptyTools, 1_000_000, 128_000, 1_000)).toBe(800_000 - 3_000);
   });
 
   it("대화 자르기도 출력 몫을 뺀 한도를 따른다", () => {
