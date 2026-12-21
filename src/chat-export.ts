@@ -5,6 +5,7 @@ import type { App } from "obsidian";
 import type { ChatMessage } from "./types";
 import type { ViewLang } from "./chat-view-i18n";
 import { toolSummaryLine } from "./chat-memory";
+import { storedAnswerNotices } from "./chat-message-render";
 
 // 현재 대화를 마크다운 파일로 내보내기
 export async function exportChatToVault(app: App, messages: readonly ChatMessage[], t: ViewLang): Promise<void> {
@@ -18,9 +19,10 @@ export async function exportChatToVault(app: App, messages: readonly ChatMessage
   const lines: string[] = [];
   for (const msg of messages) {
     const role = msg.role === "user" ? "User" : "Assistant";
-    // 쓴 도구는 다시 연 대화처럼 한 줄로만 적는다. 결과 발췌는 모델용이라 넣지 않는다.
+    // 다시 연 대화처럼 오류·한도 안내 뒤에 쓴 도구를 한 줄로 적는다. 결과 발췌는 모델용이라 넣지 않는다.
+    const notices = storedAnswerNotices(msg, t).map((notice) => `\n\n> ${notice.text}`).join("");
     const tools = toolSummaryLine(msg.toolCalls, t);
-    lines.push(`## ${role}\n${msg.content}${tools ? `\n\n> ${tools}` : ""}\n\n---\n`);
+    lines.push(`## ${role}\n${msg.content}${notices}${tools ? `\n\n> ${tools}` : ""}\n\n---\n`);
   }
   const markdown = lines.join("\n");
 

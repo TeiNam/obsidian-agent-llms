@@ -35,9 +35,11 @@ import {
   addRegenerateButton,
   appendCitationWarning,
   lastAssistantIndex,
+  renderAnswerNotice,
   renderLoopLimit,
   renderUserMessage,
   renderWelcome,
+  storedAnswerNotices,
 } from "./chat-message-render";
 import { openLocalFilePicker, readLocalAttachment, registerFileDrop, renderFileChips } from "./chat-attachments";
 import { ChatModelBar, runEffortCommand } from "./chat-model-picker";
@@ -291,9 +293,8 @@ export class ChatView extends ItemView {
     this.addAssistantLabel(msgEl);
     const contentEl = msgEl.createDiv({ cls: "ba-message-content" });
     await renderUntrustedMarkdown(this.app, message.content, contentEl, this);
-    // 답할 때 보인 오류·한도 안내도 다시 그린다. 세션 파일은 손으로 고칠 수 있어 오류는 글일 때만 쓴다.
-    if (typeof message.error === "string") this.showError(contentEl, message.error);
-    if (message.end !== undefined) renderLoopLimit(contentEl, message.end, this.t);
+    // 답할 때 보인 오류·한도 안내도 다시 그린다(내보내기와 같은 문구·순서).
+    for (const notice of storedAnswerNotices(message, this.t)) renderAnswerNotice(contentEl, notice);
     // 도구 진행 상자는 저장하지 않는다. 무엇을 썼는지 한 줄만 남긴다.
     const tools = toolSummaryLine(message.toolCalls, this.t);
     if (tools) msgEl.createDiv({ cls: "ba-tool-summary-line", text: tools });
