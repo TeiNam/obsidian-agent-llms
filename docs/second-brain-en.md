@@ -244,7 +244,7 @@ Four metrics:
 | Orphan | No outlinks and no backlinks — searchable, but unreachable by graph traversal |
 | One-way link | A links to B with no reference back |
 
-The top 20 entries are written to `{Wiki Folder}/Knowledge Gaps.md` inside a sentinel block. Ordering is deterministic so the block does not churn between runs. Nothing is auto-fixed — the report only tells you where to look. Notes inside the Wiki Folder are excluded so generated output does not pollute the statistics.
+The top 20 entries are written to `{Wiki Folder}/Knowledge Gaps.md` inside a sentinel block. Ordering is deterministic so the block does not churn between runs. Nothing is auto-fixed — the report only tells you where to look. Notes inside the Wiki Folder are excluded so generated output does not pollute the statistics. When you run **Refresh knowledge gap report** from the command palette and it finds gaps, the report opens right away; scheduled runs only update it.
 
 Run it with **Refresh knowledge gap report**, or let the scheduler pipeline do it.
 

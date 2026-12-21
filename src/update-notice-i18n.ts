@@ -1,11 +1,32 @@
-// 업데이트 안내 창 문구 — 이번 버전(latest, 1.0.5)·1.0.2(v102)·1.0.1(previous)의 변경과 CHANGELOG 1.0.0 의 전체 변경을 사용자 말로 간추린다.
+// 업데이트 안내 창 문구 — 이번 버전(latest, 1.0.6)·1.0.5(v105)·1.0.2(v102)·1.0.1(previous)의 변경과 CHANGELOG 1.0.0 의 전체 변경을 사용자 말로 간추린다.
 import type { Locale } from "./types";
 
 export const UPDATE_NOTICE_I18N = {
   en: {
-    title: "Agent LLMs 1.0.5 update",
-    intro: "1.0.5 lets chat read many notes and PDFs at once and uses each model's full limits, including the context length Ollama actually loaded. 1.0.3 and 1.0.4 were not released separately; their changes are included here. Below that are the changes in 1.0.2 and 1.0.1, and everything that changed in the 1.0.0 major update, which focused Agent LLMs on AI chat and the LLM wiki (knowledge base).",
+    title: "Agent LLMs 1.0.6 update",
+    intro: "1.0.6 shows the progress of Second Brain commands, opens the knowledge gap report as soon as it is written, and keeps the notices at the end of answers in exported and reopened chats. The changes from 1.0.3 and 1.0.4, which were not released separately, are under 1.0.5. Below that are the changes in 1.0.5, 1.0.2, and 1.0.1, and everything that changed in the 1.0.0 major update, which focused Agent LLMs on AI chat and the LLM wiki (knowledge base).",
     latest: {
+      heading: "Changed in 1.0.6",
+      sections: {
+        secondBrain: {
+          heading: "Second Brain",
+          items: {
+            progress: "Commands that run a Second Brain tool (synthesize, challenge, connect, and others) show a notice while they run and close it when they finish. Running the same command again while it runs no longer starts a second run; a notice says it is already running.",
+            gapReport: "When Refresh knowledge gap report finds gaps, it opens the report right after writing it.",
+            tools: "While Second Brain is off, its 8 tools are no longer sent to the chat model. Their descriptions took about 1,000 tokens of every request.",
+          },
+        },
+        fixed: {
+          heading: "Fixed",
+          items: {
+            export: "Exporting a chat to the vault left out the limit, cut-off, and error notices at the end of answers. They are now written under each answer, as when the chat is reopened.",
+            ollamaNotice: "When Ollama's context was too small, such as 4K or 8K, a notice that the tool results had grown too large appeared next to the context warning and pointed to the wrong fix. Now only the context warning appears, and it stays when the chat is reopened or exported.",
+            ollamaStop: "Stopping an answer cleared the detected Ollama context length, so the context ring measured against 128K until the next answer. The length read before is now kept.",
+          },
+        },
+      },
+    },
+    v105: {
       heading: "Changed in 1.0.5",
       sections: {
         reading: {
@@ -156,9 +177,30 @@ export const UPDATE_NOTICE_I18N = {
     sponsor: "If Agent LLMs helps you, please consider supporting its development.",
   },
   ko: {
-    title: "Agent LLMs 1.0.5 업데이트 안내",
-    intro: "1.0.5는 채팅이 노트 여러 개와 PDF를 한 번에 읽고, 모델마다 쓸 수 있는 한도(Ollama는 실제로 띄운 문맥 길이)를 다 쓰도록 바꾼 업데이트입니다. 1.0.3과 1.0.4는 따로 내지 않고 이 버전에 합쳤습니다. 그 아래에 1.0.2와 1.0.1의 변경, 그리고 AI 채팅과 LLM 위키(지식 베이스)에 집중하도록 크게 바꾼 1.0.0의 변경을 모두 정리했습니다.",
+    title: "Agent LLMs 1.0.6 업데이트 안내",
+    intro: "1.0.6은 Second Brain 명령이 도는 동안 진행 상황을 보여 주고, 지식 공백 리포트를 쓰면 바로 열며, 내보내거나 다시 연 대화에도 답 끝의 안내를 남기도록 고친 업데이트입니다. 따로 내지 않은 1.0.3과 1.0.4의 변경은 1.0.5에 들어 있습니다. 그 아래에 1.0.5, 1.0.2, 1.0.1의 변경, 그리고 AI 채팅과 LLM 위키(지식 베이스)에 집중하도록 크게 바꾼 1.0.0의 변경을 모두 정리했습니다.",
     latest: {
+      heading: "1.0.6에서 바뀐 것",
+      sections: {
+        secondBrain: {
+          heading: "Second Brain",
+          items: {
+            progress: "Second Brain 도구를 돌리는 명령(주제 종합·주장 반박·두 주제 연결 등)은 도는 동안 진행 알림을 띄우고, 끝나면 닫습니다. 도는 중에 같은 명령을 다시 부르면 한 번 더 돌리지 않고 이미 실행 중이라고 알립니다.",
+            gapReport: "지식 공백 리포트 갱신 명령이 공백을 찾으면 리포트를 쓴 뒤 바로 엽니다.",
+            tools: "Second Brain이 꺼져 있으면 그 도구 8개를 채팅 모델에 보내지 않습니다. 도구 설명이 요청마다 1,000토큰쯤 차지했습니다.",
+          },
+        },
+        fixed: {
+          heading: "고친 점",
+          items: {
+            export: "대화를 볼트로 내보내면 답 끝의 한도·잘림·오류 안내가 빠졌습니다. 이제 다시 연 대화처럼 답마다 같은 안내를 적습니다.",
+            ollamaNotice: "Ollama 문맥이 4K·8K처럼 너무 작으면, 문맥 경고 옆에 '도구 결과가 너무 커졌다'는 안내가 함께 떠서 엉뚱한 해결책을 가리켰습니다. 이제 문맥 경고만 보이고, 대화를 다시 열거나 내보내도 남습니다.",
+            ollamaStop: "답을 중지하면 감지한 Ollama 문맥 길이가 비어, 다음 답 전까지 문맥 사용량 고리가 128K 기준으로 보였습니다. 이제 전에 읽은 길이를 그대로 둡니다.",
+          },
+        },
+      },
+    },
+    v105: {
       heading: "1.0.5에서 바뀐 것",
       sections: {
         reading: {
@@ -309,9 +351,30 @@ export const UPDATE_NOTICE_I18N = {
     sponsor: "Agent LLMs가 도움이 되었다면 개발을 후원해 주세요.",
   },
   ja: {
-    title: "Agent LLMs 1.0.5 アップデートのお知らせ",
-    intro: "1.0.5は、チャットが複数のノートやPDFを一度に読み、モデルごとの上限(Ollamaは実際に読み込んだコンテキスト長)をすべて使えるようにしたアップデートです。1.0.3と1.0.4は単独では公開せず、このバージョンにまとめました。その下に、1.0.2と1.0.1の変更点と、AIチャットとLLM Wiki(ナレッジベース)に集中するための大型アップデート1.0.0の変更点をすべてまとめました。",
+    title: "Agent LLMs 1.0.6 アップデートのお知らせ",
+    intro: "1.0.6は、Second Brainのコマンドの進行状況を表示し、知識ギャップレポートを書き込んだらすぐに開き、エクスポートした会話や開き直した会話にも回答末尾の案内を残すようにしたアップデートです。単独で公開しなかった1.0.3と1.0.4の変更は1.0.5に含まれています。その下に、1.0.5、1.0.2、1.0.1の変更点と、AIチャットとLLM Wiki(ナレッジベース)に集中するための大型アップデート1.0.0の変更点をすべてまとめました。",
     latest: {
+      heading: "1.0.6の変更点",
+      sections: {
+        secondBrain: {
+          heading: "Second Brain",
+          items: {
+            progress: "Second Brainのツールを実行するコマンド(トピックを統合、主張に反論、2つのトピックを接続など)は、実行中に進行状況の通知を表示し、終わると閉じます。実行中に同じコマンドをもう一度呼んでも重ねて実行せず、すでに実行中であると知らせます。",
+            gapReport: "知識ギャップレポートを更新するコマンドは、ギャップが見つかるとレポートを書き込んだあとすぐに開きます。",
+            tools: "Second Brainがオフのときは、その8つのツールをチャットのモデルに送りません。ツールの説明がリクエストごとに約1,000トークンを占めていました。",
+          },
+        },
+        fixed: {
+          heading: "修正点",
+          items: {
+            export: "会話をボルトにエクスポートすると、回答末尾の上限・途中切れ・エラーの案内が抜けていました。会話を開き直したときと同じように、回答ごとに案内を書き込みます。",
+            ollamaNotice: "Ollamaのコンテキストが4Kや8Kのように小さすぎると、コンテキストの警告と一緒に「ツールの結果が大きくなりすぎた」という案内が表示され、的外れな対処を示していました。今はコンテキストの警告だけを表示し、会話を開き直したりエクスポートしたりしても残ります。",
+            ollamaStop: "回答を停止すると、検出したOllamaのコンテキスト長が消え、次の回答までコンテキスト使用量のリングが128Kを基準に表示されていました。以前に読み取った長さをそのまま保ちます。",
+          },
+        },
+      },
+    },
+    v105: {
       heading: "1.0.5の変更点",
       sections: {
         reading: {
