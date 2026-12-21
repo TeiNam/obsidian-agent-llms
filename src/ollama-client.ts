@@ -32,6 +32,7 @@ import {
 	toOllamaMessages,
 } from "./openai-compatible-format";
 import { buildSystemPrompt } from "./system-prompt";
+import { maxOutputTokensFor } from "./token-trimmer";
 import { noticeI18n, type NoticeLabels } from "./notice-i18n";
 
 // === 공급자 기본값/타임아웃 상수 ===
@@ -151,8 +152,9 @@ export class OllamaClient implements IAiClient {
 		const providerMessages = toOllamaMessages(messages);
 		// Ollama는 effort 규격이 없고 이 프로젝트는 temperature를 전송하지 않으므로,
 		// 샘플링은 모델·서버의 기본 설정을 그대로 사용한다.
-		// num_predict 는 싣지 않는다. 빼면 모델이 멈출 때까지(문맥이 찰 때까지) 답한다.
-		const options: Record<string, unknown> = {};
+		// 답의 길이는 입력 예산에서 남긴 몫(maxOutputTokensFor)까지다. num_predict 를 빼면 Ollama 는
+		// 제한 없이(-1) 답해, 같은 말을 되풀이하는 모델이 멈추지 않는다.
+		const options: Record<string, unknown> = { num_predict: maxOutputTokensFor(this.settings.ollamaChatModel) };
 		const body: Record<string, unknown> = {
 			model: this.settings.ollamaChatModel,
 			messages: [

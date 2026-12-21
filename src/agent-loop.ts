@@ -75,8 +75,11 @@ export type AgentLoopEnd =
   | "context-limit-answered"
   | "error";
 
-/** 네 클라이언트가 출력 한도로 끊긴 응답에 붙이는 종료 사유 */
-const MAX_TOKENS_STOP = "max_tokens";
+/**
+ * 답이 끝까지 오지 못하고 잘린 종료 사유. 네 클라이언트는 출력 한도를 max_tokens 로 맞추고,
+ * Bedrock 은 답을 쓰다 문맥 한도에 닿으면 model_context_window_exceeded 를 준다.
+ */
+const TRUNCATED_STOPS: ReadonlySet<string> = new Set(["max_tokens", "model_context_window_exceeded"]);
 
 /** 도구를 더 실행하지 않고 마지막 답을 받는 경우마다 붙일 지시와, 답했는지에 따른 끝 상태 */
 interface FinalAnswerCase {
@@ -215,7 +218,7 @@ async function answerFromGathered(
   }
   if (result === null) return { roundText, end: "aborted" };
   // 출력 한도로 잘린 답을 "답했다" 고 알리면, 사용자는 끝까지 받은 줄 안다.
-  if (result.stopReason === MAX_TOKENS_STOP) return { roundText, end: "truncated" };
+  if (TRUNCATED_STOPS.has(result.stopReason)) return { roundText, end: "truncated" };
   // 글 뒤에 도구를 부른 응답("더 찾아보겠습니다")은 답을 마친 게 아니다. 예전 한도 안내를 띄운다.
   const isAnswered = roundText.trim() !== "" && toolUseBlocks(result).length === 0;
   return { roundText, end: isAnswered ? finalCase.answered : finalCase.unanswered };
@@ -335,7 +338,7 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
 
     conversation.push({ role: "assistant", content: toAssistantContent(reply.result.contentBlocks) });
     const blocks = toolUseBlocks(reply.result);
-    if (blocks.length === 0) return finish(reply.result.stopReason === MAX_TOKENS_STOP ? "truncated" : "done");
+    if (blocks.length === 0) return finish(TRUNCATED_STOPS.has(reply.result.stopReason) ? "truncated" : "done");
 
     const batch = await runToolBatch(blocks, options, failures, roomFor(conversation, options));
     toolCalls.push(...batch.records);

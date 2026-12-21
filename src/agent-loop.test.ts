@@ -176,6 +176,12 @@ describe("runAgentLoop", () => {
     await expect(run(client, makeHooks())).resolves.toMatchObject({ text: "잘린 답", end: "truncated" });
   });
 
+  it("문맥 한도로 끊긴 답(Bedrock model_context_window_exceeded)도 done 이 아니라 truncated 로 끝난다", async () => {
+    const client = fakeClient({ stopReason: "model_context_window_exceeded", contentBlocks: [{ type: "text", text: "쓰다 만 답" }] });
+
+    await expect(run(client, makeHooks())).resolves.toMatchObject({ text: "쓰다 만 답", end: "truncated" });
+  });
+
   it("라운드 한도 뒤 마지막 답이 출력 한도로 잘리면 답한 것으로 치지 않고 truncated 로 끝난다", async () => {
     const client = fakeClient(...toolRounds(MAX_TOOL_ROUNDS), {
       stopReason: "max_tokens",
