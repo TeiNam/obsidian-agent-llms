@@ -14,7 +14,7 @@
 
 [English](README.md) | [한국어](README-KR.md) | [日本語](README-JA.md)
 
-This documentation describes **1.0.3**. See the [changelog](CHANGELOG.md) for version history.
+This documentation describes **1.0.4**. See the [changelog](CHANGELOG.md) for version history.
 
 An AI assistant sidebar plugin for Obsidian with multi-provider backend support — AWS Bedrock, Google Gemini, OpenAI, and Ollama.
 
@@ -25,7 +25,7 @@ An AI assistant sidebar plugin for Obsidian with multi-provider backend support 
 - **Multi-Provider AI Backend** — Switch between AWS Bedrock (Claude), Google Gemini, OpenAI, and Ollama from settings
 - **Streaming Chat** — Real-time streaming responses in the sidebar
 - **Graph RAG Vault Search** — Chunk-level embeddings combined with link traversal (outlinks and backlinks) and a minimum relevance threshold
-- **Vault Search in Chat (RAG)** — General questions are answered directly, and the vault is searched only when you ask about your own records. Search results show up to 2,000 characters of the match with its heading, or the whole section when it fits. Notes are read only when the results are not enough: one section when a heading is given, or every note in full when you ask for a summary of a folder or a period. When tool calls reach the 10-round limit or keep failing, chat makes one more call to answer from what it found
+- **Vault Search in Chat (RAG)** — General questions are answered directly, and the vault is searched only when you ask about your own records. Search results show up to 2,000 characters of the match with its heading, or the whole section when it fits. Notes are read only when the results are not enough: one section when a heading is given, or every note in full when you ask for a summary of a folder or a period, up to 50 notes in one `read_notes` call. PDFs in the vault are read as text. How much one read returns follows the selected model's context window. When tool calls reach the 10-round limit, keep failing, or no longer fit in the context, chat makes one more call to answer from what it found
 - **Second Brain Layer** — Opt-in knowledge layer (off by default) that can write wiki notes into a dedicated folder, with sentinel blocks that preserve your own notes
 - **Knowledge Gap Report** — Finds structural gaps in the vault from index data alone (0 LLM calls)
 - **Hybrid Search** — Lexical matches are fused with vector search by reciprocal rank fusion, so exact strings (error codes, function names, versions) are not lost to embedding similarity
@@ -52,7 +52,7 @@ An AI assistant sidebar plugin for Obsidian with multi-provider backend support 
 - **MCP Server Integration (Desktop Only)** — Model Context Protocol servers (uvx, Docker)
 - **File Management** — Create, edit, move, and delete notes through AI
 - **Multilingual UI** — English, 한국어, 日本語. Settings, sidebar, command palette, notices, status bar, tool results, and error messages all follow your choice
-- **File Attachments** — Drag-and-drop, clipboard, file search. Text files such as `.md` and `.txt` work on all four backends; each sends up to its first 8,000 characters, and a cut is marked in the prompt and on the file chip. Images work on all four backends; PDFs on Bedrock and Gemini; Office documents on Bedrock. Unsupported combinations are refused with the list of backends that can handle the format, rather than dropped silently
+- **File Attachments** — Drag-and-drop, clipboard, file search. Text files such as `.md` and `.txt` work on all four backends. How much is sent follows the selected model's context window: each file up to a quarter of the conversation budget and all files together up to half (about 500,000 and 1,000,000 characters on a 1M-token model, and at least 40,000 and 100,000 on any model). A cut is marked in the prompt and on the file chip. Images work on all four backends; PDFs on Bedrock and Gemini; Office documents on Bedrock. Unsupported combinations are refused with the list of backends that can handle the format, rather than dropped silently
 - **Chat Session History** — Save and restore past conversations
 - **Obsidian Skills** — Six built-in knowledge modules: `obsidian-markdown`, `obsidian-bases`, `json-canvas`, `korean-writing`, `business-english-writing`, `second-brain`
 - **Chat Export** — Export conversations as markdown files
@@ -61,7 +61,7 @@ An AI assistant sidebar plugin for Obsidian with multi-provider backend support 
 - **MCP JSON Editor** — Real-time validation, auto-formatting, bracket matching, and templates
 - **Note Change and MCP Tool Confirmation** — Approval before file-changing tools and every MCP tool call (on by default)
 - **Answers Load Nothing From the Web** — Images and embeds in an answer show as links, HTML that loads resources shows as text, and code blocks that other plugins run (such as `dataviewjs`) show as plain code. A hidden instruction cannot send note content out through an image address
-- **Context Window Management** — Automatic token trimming
+- **Context Window Management** — Older messages are trimmed to fit the selected model's context window (1M tokens for the Claude 5 family, 1.05M for GPT-6), keeping room for the model's full output. There is no max tokens setting: answers can run to the model's output limit
 
 ## Installation
 
@@ -179,17 +179,27 @@ Chat decides from the question whether to search your vault. These are instructi
 - **General questions** — Explaining a concept, writing code, and everyday questions are answered directly from the model's own knowledge, without searching the vault. If your notes might add something, the reply ends with a one-line offer to look in the vault.
 - **Questions about your own records** — When you ask about your records, past events, decisions, people, or projects, or mention your notes or vault, chat searches the vault with `search_vault`. If you want it to search, say "in my notes" or "in my vault".
 - **Questions about a period** — For a period such as "last week" or "this month", chat computes the dates from today and finds notes by the date they record: a date in the file name (with `list_files`) or a frontmatter date (such as `date >= 2026-12-01`). It filters by modification time only when you ask what changed in that period or the notes carry no date, because editing a note later changes its modification time.
-- **Summaries of a set of notes** — To summarize, compare, or review a folder, a project, or a period, chat first finds every note in the set, then reads each one in full with `read_note`, requesting several notes in one response. It says which notes it could not read.
+- **Summaries of a set of notes** — To summarize, compare, or review a folder, a project, or a period, chat first finds every note in the set, then reads them in full with `read_notes`, up to 50 notes in one call. It says which notes it could not read.
 
 Each search result shows up to 2,000 characters of the matched text, together with the heading it falls under. With more than 10 results, each result is shortened so that one search does not grow too large (to no less than 500 characters). When the section that contains the match fits within that length, the whole section is shown. Only headings that Obsidian recognizes are shown, so `#` comments inside code blocks never appear as headings.
 
 For other questions, chat reads a note with `read_note` only when the search results are not enough, and passes the heading shown with the result to read just that section. If several headings share that name, all of those sections are read; if the heading does not exist, the note's heading list is returned. Without a heading, the whole note is read.
 
+How much one read returns follows the selected model's context window. A note is read up to a quarter of the conversation budget, and one `read_notes` call up to half: about 500,000 and 1,000,000 characters on a 1M-token model, and at least 40,000 and 100,000 on any model. A longer note is cut, and the result names the headings to read the rest from. When a `read_notes` call grows past its limit, the remaining notes are not read, and the result lists them for the next call.
+
+PDFs in the vault are read as text with the PDF.js library built into Obsidian, so this works on all four backends. Each page starts with a `[p. N]` mark, and `read_note` takes `pages` (such as `"5"` or `"3-10"`) to read only those pages. When a long PDF is cut, the result names the pages to read next. A PDF without a text layer, such as a scan, is reported as unreadable, and so are images and other binary files.
+
 When an answer uses the vault, it cites the note paths it used. When it mixes your notes and general knowledge, it says which part came from where. If the vault has nothing relevant, it says so before answering from general knowledge.
 
 One answer can take up to 10 rounds of calling tools and reading their results. Several tool calls requested in one response run in the same round. At the limit, chat runs no more tools and answers once more from what it has gathered, with "Reached the tool round limit (10), so this answer is based only on what was found so far." below the answer. If it still cannot finish, a notice asks you to send another message to continue. For broad research, attach the relevant notes or narrow the question.
 
+When the tool results of one answer no longer fit in the model's context, the result that does not fit is cut, the calls after it are not run, and chat answers once more from what it has read, with "The tool results grew too large for one answer, so this answer uses only what was read so far." below the answer. If that answer cannot be written either, a notice asks you to ask again about a narrower range.
+
 When three tool calls fail in a row, or one tool fails three times without succeeding in between, chat still finishes the calls already requested in that response, then runs no more tools and answers from what it found, with "Tool calls kept failing, so no more tools were run and this answer is based only on what was found so far." below the answer. If that answer cannot be written either, an error notice says the tool loop was stopped.
+
+If a request fails after tools have run, for example with a server error, the error is shown, and the text and tool calls received so far stay in the conversation. If an answer reaches the model's output limit, a notice below it says the answer was cut off; send another message to continue.
+
+The conversation keeps up to 50 tool calls from each answer, with an excerpt of each result, so a follow-up question knows which notes were read. Results after the tenth call are kept shorter.
 
 ### Second Brain Layer
 
@@ -249,7 +259,7 @@ This plugin makes network requests to the following external services:
 - **Ollama** — When using the Ollama backend, requests are sent to your Ollama server (default `http://localhost:11434`), which is local unless you point it elsewhere.
 - **Web Clipper** — When using the Web Clipper feature, the plugin fetches the target URL to retrieve page content for summarization.
 - **MCP Servers (Desktop Only)** — When MCP servers are configured, the plugin communicates with locally spawned MCP server processes via stdio.
-- **Sponsor banner** — Opening the settings screen, or the one-time 1.0.0 update notice, loads the sponsor button image from `cdn.buymeacoffee.com`.
+- **Sponsor banner** — Opening the settings screen, or the notice shown once after an update, loads the sponsor button image from `cdn.buymeacoffee.com`.
 
 No data is sent to any third-party analytics or tracking services.
 
