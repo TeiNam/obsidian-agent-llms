@@ -384,12 +384,16 @@ describe("messageTokenBudget", () => {
 
 describe("maxOutputTokensFor", () => {
   it("모델 이름으로 최대 출력 토큰을 어림한다. 모르는 모델은 32,000 이다", () => {
-    expect(maxOutputTokensFor("global.anthropic.claude-opus-5-5")).toBe(128_000);
-    expect(maxOutputTokensFor("global.anthropic.claude-opus-4-5-20251101-v1:0")).toBe(64_000);
-    expect(maxOutputTokensFor("global.openai.gpt-6-luna")).toBe(128_000);
-    expect(maxOutputTokensFor("gpt-5.1")).toBe(128_000);
-    expect(maxOutputTokensFor("o3")).toBe(100_000);
-    expect(maxOutputTokensFor("gemini-4-neon")).toBe(65_536);
-    expect(maxOutputTokensFor("llama3.2")).toBe(32_000);
+    // 모델 ID 를 토큰 함수 이름과 한 줄에 두지 않는다. GitGuardian 이 공개 모델 ID 를 토큰 값으로 오인했다.
+    const cases: Array<[string, number]> = [
+      ["global.anthropic.claude-opus-5-5", 128_000],
+      ["global.anthropic.claude-opus-4-5-20251101-v1:0", 64_000],
+      ["global.openai.gpt-6-luna", 128_000],
+      ["gpt-5.1", 128_000],
+      ["o3", 100_000],
+      ["gemini-4-neon", 65_536],
+      ["llama3.2", 32_000],
+    ];
+    for (const [model, expected] of cases) expect(maxOutputTokensFor(model)).toBe(expected);
   });
 });
