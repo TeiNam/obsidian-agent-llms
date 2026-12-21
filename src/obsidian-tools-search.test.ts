@@ -354,6 +354,26 @@ describe("검색 결과 절 발췌", () => {
     expect(rendered).toContain("배포 스크립트를 실행한다");
   });
 
+  it("펜스 안 # 주석 줄이 진짜 헤딩 줄과 겹쳐도, 맞은 글이 그 절에 없으면 인용하지 않는다", async () => {
+    // `# 배포 진행 상황` 은 `## 배포 진행 상황` 줄의 일부라, 예전에는 주석 줄 하나로 그 절에서 온 것처럼 보였다.
+    const note =
+      "## 배포 진행 상황\n실제 배포 진행을 적은 문단입니다.\n## 코드\n```bash\n# 배포 진행 상황\necho \"배포 스크립트를 실행한다\"\n```\n";
+    const headings = [
+      { heading: "배포 진행 상황", level: 2, position: { start: { offset: 0 } } },
+      { heading: "코드", level: 2, position: { start: { offset: note.indexOf("## 코드") } } },
+    ];
+    const executor = executorWithNote(
+      note,
+      { heading: "배포 진행 상황", matchedText: "# 배포 진행 상황\necho \"배포 스크립트를 실행한다\"" },
+      { headings }
+    );
+
+    const rendered = await executor.execute("search_vault", { query: "x" });
+
+    expect(rendered).not.toContain("note#배포 진행 상황");
+    expect(rendered).toContain("배포 스크립트를 실행한다");
+  });
+
   it("맞은 글이 다음 절로 넘어가도 시작한 절의 헤딩은 인용 앵커로 남긴다", async () => {
     // 청크는 크기로 잘려 절 경계를 넘는다. 맞은 글 전체가 한 절에 없다고 헤딩을 지우면 안 된다.
     const executor = executorWithNote(NOTE, { heading: "결론", matchedText: "나".repeat(300) + "\n## 다음\n다음 절" });

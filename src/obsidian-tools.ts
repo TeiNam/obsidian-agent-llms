@@ -56,12 +56,13 @@ const BINARY_SNIFF_CHARS = 8_000;
 /**
  * 맞은 글이 이 절들에서 나왔는지. 청크는 다음 절로 넘어가기도 하므로 통째 포함은 보지 않고,
  * 충분히 긴 줄 하나라도 절 안에 있으면 그렇다고 본다. 대볼 줄이 없으면 판단하지 않는다(true).
+ * `#` 로 시작하는 줄은 대보지 않는다. 코드 블록의 `# 주석` 은 같은 이름의 헤딩 줄(`## 주석`)에 들어 있다.
  */
 function comesFromSections(sections: readonly string[], matched: string): boolean {
   const probes = matched
     .split("\n")
     .map((line) => line.trim())
-    .filter((line) => line.length >= SECTION_PROBE_MIN_CHARS);
+    .filter((line) => line.length >= SECTION_PROBE_MIN_CHARS && !line.startsWith("#"));
   if (probes.length === 0) return true;
   return sections.some((section) => probes.some((probe) => section.includes(probe)));
 }
