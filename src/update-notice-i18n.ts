@@ -12,10 +12,10 @@ export const UPDATE_NOTICE_I18N = {
           heading: "Improved vault search in chat (RAG)",
           items: {
             routing: "General questions, such as explaining a concept, writing code, or everyday questions, are answered directly without searching the vault. If your notes might add something, the reply ends with a one-line offer to look in the vault.",
-            vaultQuestions: "The vault is searched when you ask about your own records, decisions, people, or projects, or mention your notes or vault. To make sure it searches, say \"in my notes\" or \"in my vault\". When an answer mixes your notes and general knowledge, it says which part came from where.",
-            excerpt: "Search results show up to 2,000 characters of the matched text instead of 500. When the section that fully contains the match is 2,000 characters or shorter, the whole section is shown, so more questions are answered without opening the note.",
+            vaultQuestions: "The vault is searched when you ask about your own records, decisions, people, or projects, or mention your notes or vault. If you want it to search, say \"in my notes\" or \"in my vault\". When an answer mixes your notes and general knowledge, it says which part came from where.",
+            excerpt: "Search results show up to 2,000 characters of the matched text instead of 500. When the section that contains the match fits within that length, the whole section is shown, so more questions are answered without opening the note.",
             budget: "With more than 10 results, each result is shortened so that one search does not grow too large (to no less than 500 characters).",
-            section: "Notes are read only when the search results are not enough, and then only the section under the heading shown with the result. This keeps long notes from using up the tool round limit.",
+            section: "The AI is told to read a note only when the search results are not enough. When it passes the heading shown with a result, only that section is read. This keeps long notes from using up the tool round limit.",
           },
         },
         fixed: {
@@ -120,10 +120,10 @@ export const UPDATE_NOTICE_I18N = {
           heading: "채팅 볼트 검색(RAG) 강화",
           items: {
             routing: "개념 설명, 코드 작성, 일상 질문 같은 일반 질문에는 볼트를 찾지 않고 바로 답합니다. 노트가 도움이 될 것 같으면 답 끝에 볼트에서 찾아볼지 한 줄로 묻습니다.",
-            vaultQuestions: "내 기록·결정·사람·프로젝트를 묻거나 노트나 볼트를 언급하면 볼트를 찾습니다. 꼭 찾게 하려면 질문에 \"내 노트에서\", \"볼트에서\"를 넣으세요. 볼트 내용과 일반 지식을 섞어 답할 때는 어느 부분이 어디서 왔는지 밝힙니다.",
-            excerpt: "검색 결과가 맞은 부분을 500자가 아니라 최대 2,000자까지 보여 줍니다. 맞은 부분을 통째로 담은 절이 2,000자 이하면 그 절 전체를 보여 줘서, 노트를 다시 열지 않고 답하는 경우가 늘었습니다.",
+            vaultQuestions: "내 기록·결정·사람·프로젝트를 묻거나 노트나 볼트를 언급하면 볼트를 찾습니다. 찾게 하려면 질문에 \"내 노트에서\", \"볼트에서\"를 넣으세요. 볼트 내용과 일반 지식을 섞어 답할 때는 어느 부분이 어디서 왔는지 밝힙니다.",
+            excerpt: "검색 결과가 맞은 부분을 500자가 아니라 최대 2,000자까지 보여 줍니다. 맞은 부분을 담은 절이 이 길이 안에 들어가면 그 절 전체를 보여 줘서, 노트를 다시 열지 않고 답하는 경우가 늘었습니다.",
             budget: "결과가 10개를 넘으면 한 번의 검색 결과가 너무 커지지 않게 결과마다 보여 주는 길이를 줄입니다(최소 500자).",
-            section: "검색 결과로 부족할 때만 노트를 읽고, 이때도 결과에 표시된 헤딩의 절만 읽습니다. 긴 노트를 통째로 읽느라 도구 호출 한도를 다 쓰는 일이 줄었습니다.",
+            section: "검색 결과로 부족할 때만 노트를 읽도록 AI에 지시합니다. 결과에 표시된 헤딩을 넘기면 그 절만 읽습니다. 긴 노트를 통째로 읽느라 도구 호출 한도를 다 쓰는 일이 줄었습니다.",
           },
         },
         fixed: {
@@ -228,10 +228,10 @@ export const UPDATE_NOTICE_I18N = {
           heading: "チャットのボルト検索(RAG)の強化",
           items: {
             routing: "概念の説明、コードの作成、日常的な質問などの一般的な質問には、ボルトを検索せずにそのまま回答します。ノートが役立ちそうなときは、回答の最後にボルトを探すかどうかを一行で尋ねます。",
-            vaultQuestions: "自分の記録・決定・人・プロジェクトについて尋ねたり、ノートやボルトに触れたりすると、ボルトを検索します。必ず検索させたいときは、質問に「ノートから」「ボルトから」を入れてください。ボルトの内容と一般知識を混ぜて回答するときは、どの部分がどこから来たかを明示します。",
-            excerpt: "検索結果で一致した部分を、500文字ではなく最大2,000文字まで示します。一致した部分を丸ごと含む節が2,000文字以下なら節全体を示すため、ノートを開き直さずに回答できる場面が増えました。",
+            vaultQuestions: "自分の記録・決定・人・プロジェクトについて尋ねたり、ノートやボルトに触れたりすると、ボルトを検索します。検索させたいときは、質問に「ノートから」「ボルトから」を入れてください。ボルトの内容と一般知識を混ぜて回答するときは、どの部分がどこから来たかを明示します。",
+            excerpt: "検索結果で一致した部分を、500文字ではなく最大2,000文字まで示します。一致した部分を含む節がこの長さに収まれば節全体を示すため、ノートを開き直さずに回答できる場面が増えました。",
             budget: "結果が10件を超えると、1回の検索結果が大きくなりすぎないよう、結果ごとに示す長さを短くします(最短500文字)。",
-            section: "ノートは検索結果だけでは足りないときにだけ読み、そのときも結果に表示された見出しの節だけを読みます。長いノートを丸ごと読んでツール呼び出しの上限を使い切ることが減りました。",
+            section: "検索結果だけでは足りないときにだけノートを読むよう、AIに指示しています。結果に表示された見出しを渡したときは、その節だけを読みます。長いノートを丸ごと読んでツール呼び出しの上限を使い切ることが減りました。",
           },
         },
         fixed: {

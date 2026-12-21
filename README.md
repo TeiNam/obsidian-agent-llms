@@ -14,7 +14,7 @@
 
 [English](README.md) | [한국어](README-KR.md) | [日本語](README-JA.md)
 
-This documentation describes **1.0.2**. See the [changelog](CHANGELOG.md) for version history.
+This documentation describes **1.0.3**. See the [changelog](CHANGELOG.md) for version history.
 
 An AI assistant sidebar plugin for Obsidian with multi-provider backend support — AWS Bedrock, Google Gemini, OpenAI, and Ollama.
 
@@ -25,12 +25,12 @@ An AI assistant sidebar plugin for Obsidian with multi-provider backend support 
 - **Multi-Provider AI Backend** — Switch between AWS Bedrock (Claude), Google Gemini, OpenAI, and Ollama from settings
 - **Streaming Chat** — Real-time streaming responses in the sidebar
 - **Graph RAG Vault Search** — Chunk-level embeddings combined with link traversal (outlinks and backlinks) and a minimum relevance threshold
-- **Vault Search in Chat (RAG)** — General questions are answered directly, and the vault is searched only when you ask about your own records. Search results show up to 2,000 characters of the match (or its whole section, if that is 2,000 characters or shorter) with its heading, and notes are read one section at a time. Reaching the tool round limit (10) still ends in an answer built from what was found
+- **Vault Search in Chat (RAG)** — General questions are answered directly, and the vault is searched only when you ask about your own records. Search results show up to 2,000 characters of the match with its heading, or the whole section when it fits. Notes are read only when the results are not enough: one section when a heading is given, or every note in full when you ask for a summary of a folder or a period. When tool calls reach the 10-round limit or keep failing, chat makes one more call to answer from what it found
 - **Second Brain Layer** — Opt-in knowledge layer (off by default) that can write wiki notes into a dedicated folder, with sentinel blocks that preserve your own notes
 - **Knowledge Gap Report** — Finds structural gaps in the vault from index data alone (0 LLM calls)
 - **Hybrid Search** — Lexical matches are fused with vector search by reciprocal rank fusion, so exact strings (error codes, function names, versions) are not lost to embedding similarity
 - **Filtered Search** — The AI can narrow vault search by folder, tags, and modification date range
-- **Frontmatter Property Search** — Filter by any frontmatter property with `=`, `!=`, `>`, `>=`, `<`, `<=`, and `~` (substring). Dot notation reaches nested keys, so `project.status = active` works. Invalid filters are reported rather than silently dropped, so a bad condition never masquerades as a whole-vault search
+- **Frontmatter Property Search** — Filter by any frontmatter property with `=`, `!=`, `>`, `>=`, `<`, `<=`, and `~` (substring). `>`, `>=`, `<`, and `<=` compare numbers or YYYY-MM-DD dates, so `date >= 2026-12-01` works. Dot notation reaches nested keys, so `project.status = active` works. Invalid filters are reported rather than silently dropped, so a bad condition never masquerades as a whole-vault search
 - **AI Change Ledger & Safe Undo** — Every note-changing AI action is recorded with a before/after snapshot (last 20). Undo restores the snapshot **only if you have not edited its files since**. If you have, nothing is overwritten, and you can skip that record to undo the one before it. Moves are undone by renaming back, so links stay intact
 - **Attachment RAG** — `.txt`, `.csv`, `.json`, and `.html` files in your vault are indexed and searchable alongside notes, not just read once and discarded
 - **Source Provenance** — Synthesis notes record a content hash per source chunk. When a source changes, the note is marked outdated, and regenerating shows a diff of what changed
@@ -174,19 +174,22 @@ Details: [Graph RAG & Second Brain](docs/second-brain-en.md)
 
 ### How Chat Uses Your Vault
 
-Chat decides from the question whether to search your vault.
+Chat decides from the question whether to search your vault. These are instructions to the model, so it can occasionally choose differently.
 
 - **General questions** — Explaining a concept, writing code, and everyday questions are answered directly from the model's own knowledge, without searching the vault. If your notes might add something, the reply ends with a one-line offer to look in the vault.
-- **Questions about your own records** — When you ask about your records, past events, decisions, people, or projects, or mention your notes or vault, chat searches the vault with `search_vault`. To make sure it searches, say "in my notes" or "in my vault".
-- **Questions about a period** — For a period such as "last week" or "this month", chat computes the dates from today and searches only notes modified in that range.
+- **Questions about your own records** — When you ask about your records, past events, decisions, people, or projects, or mention your notes or vault, chat searches the vault with `search_vault`. If you want it to search, say "in my notes" or "in my vault".
+- **Questions about a period** — For a period such as "last week" or "this month", chat computes the dates from today and finds notes by the date they record: a date in the file name (with `list_files`) or a frontmatter date (such as `date >= 2026-12-01`). It filters by modification time only when you ask what changed in that period or the notes carry no date, because editing a note later changes its modification time.
+- **Summaries of a set of notes** — To summarize, compare, or review a folder, a project, or a period, chat first finds every note in the set, then reads each one in full with `read_note`, requesting several notes in one response. It says which notes it could not read.
 
-Each search result shows up to 2,000 characters of the matched text, together with the heading it falls under. When the section that fully contains the match is 2,000 characters or shorter, the whole section is shown. With more than 10 results, each result is shortened so that one search does not grow too large (to no less than 500 characters). Only headings that Obsidian recognizes are shown, so `#` comments inside code blocks never appear as headings.
+Each search result shows up to 2,000 characters of the matched text, together with the heading it falls under. With more than 10 results, each result is shortened so that one search does not grow too large (to no less than 500 characters). When the section that contains the match fits within that length, the whole section is shown. Only headings that Obsidian recognizes are shown, so `#` comments inside code blocks never appear as headings.
 
-Chat reads a note with `read_note` only when the search results are not enough, and then passes the heading shown with the result to read just that section. If several headings share that name, all of those sections are read; if the heading does not exist, the note's heading list is returned.
+For other questions, chat reads a note with `read_note` only when the search results are not enough, and passes the heading shown with the result to read just that section. If several headings share that name, all of those sections are read; if the heading does not exist, the note's heading list is returned. Without a heading, the whole note is read.
 
 When an answer uses the vault, it cites the note paths it used. When it mixes your notes and general knowledge, it says which part came from where. If the vault has nothing relevant, it says so before answering from general knowledge.
 
-One answer can take up to 10 rounds of calling tools and reading their results. At the limit, chat runs no more tools and answers once more from what it has gathered, with "Reached the tool round limit (10), so this answer is based only on what was found so far." below the answer. If it still cannot finish, a notice asks you to send another message to continue. For broad research, attach the relevant notes or narrow the question.
+One answer can take up to 10 rounds of calling tools and reading their results. Several tool calls requested in one response run in the same round. At the limit, chat runs no more tools and answers once more from what it has gathered, with "Reached the tool round limit (10), so this answer is based only on what was found so far." below the answer. If it still cannot finish, a notice asks you to send another message to continue. For broad research, attach the relevant notes or narrow the question.
+
+When three tool calls fail in a row, or one tool fails three times without succeeding in between, chat still finishes the calls already requested in that response, then runs no more tools and answers from what it found, with "Tool calls kept failing, so no more tools were run and this answer is based only on what was found so far." below the answer. If that answer cannot be written either, an error notice says the tool loop was stopped.
 
 ### Second Brain Layer
 
