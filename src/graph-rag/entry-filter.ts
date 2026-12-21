@@ -267,6 +267,7 @@ export function normalizeSearchFilter(
     if (values === null) {
       problems.push(t.propertiesWrongType(raw.properties));
     } else {
+      const reported = problems.length;
       const parsed: PropertyFilter[] = [];
       for (const value of values) {
         if (typeof value !== "string") {
@@ -287,6 +288,10 @@ export function normalizeSearchFilter(
         parsed.push(condition);
       }
       if (parsed.length > 0) filter.properties = parsed;
+      // 빈 문자열뿐인 배열은 조건이 사라져 볼트 전체를 검색한다. tags 처럼 문제로 알린다.
+      else if (Array.isArray(raw.properties) && values.length > 0 && problems.length === reported) {
+        problems.push(t.propertyFormat(j(raw.properties)));
+      }
     }
   }
 
@@ -410,9 +415,11 @@ function isRangeOperator(operator: PropertyOperator): boolean {
   return operator === ">" || operator === ">=" || operator === "<" || operator === "<=";
 }
 
-/** 범위 조건의 기준값이 될 수 있는지. rangeOrder 가 비교하는 두 종류와 같다. */
+/** 범위 조건의 기준값이 될 수 있는지. rangeOrder 가 비교하는 두 종류와 같고, 날짜는 달력에 있는 날이어야 한다. */
 function isRangeValue(value: PropertyFilter["value"]): boolean {
-  return numericValue(value) !== null || isoDateValue(value) !== null;
+  if (numericValue(value) !== null) return true;
+  const date = isoDateValue(value);
+  return date !== null && parseLocalDayStart(date) !== null;
 }
 
 /** 범위 조건에서 실제 값이 기준보다 작은지·같은지·큰지(음수·0·양수). 숫자끼리, 날짜끼리만 비교한다. */
@@ -445,14 +452,49 @@ function matchesPropertyValue(actual: unknown, filter: PropertyFilter): boolean 
     return values.some((value) => String(value).toLowerCase().includes(expected));
   }
 
-  return values.some((value) => {
-    const order = rangeOrder(value, filter.value);
-    if (order === null) return false;
-    if (filter.operator === ">") return order > 0;
-    if (filter.operator === ">=") return order >= 0;
-    if (filter.operator === "<") return order < 0;
-    return order <= 0;
-  });
+  return values.some((value) => inRange(value, filter));
+}
+
+/** 값 하나가 범위 조건(>, >=, <, <=)을 만족하는지 */
+function inRange(value: unknown, filter: PropertyFilter): boolean {
+  const order = rangeOrder(value, filter.value);
+  if (order === null) return false;
+  if (filter.operator === ">") return order > 0;
+  if (filter.operator === ">=") return order >= 0;
+  if (filter.operator === "<") return order < 0;
+  return order <= 0;
+}
+
+/** 키 비교용 정규화. getPropertyValue 처럼 대소문자와 점 표기 조각의 공백을 무시한다. */
+function normalizedKey(key: string): string {
+  return key.split(".").map((part) => part.trim().toLowerCase()).join(".");
+}
+
+/**
+ * 속성 조건을 모두 만족하는지. 같은 키의 범위 조건은 배열의 한 값이 모두 만족해야 한다.
+ * 예전에는 조건마다 따로 봐, date: [2026-11-30, 2027-01-01] 노트가 12월 범위(>=12-01, <=12-31)에 걸렸다.
+ */
+function matchesProperties(
+  frontmatter: Record<string, unknown> | undefined,
+  properties: readonly PropertyFilter[]
+): boolean {
+  const ranges = new Map<string, PropertyFilter[]>();
+  for (const property of properties) {
+    if (isRangeOperator(property.operator)) {
+      const key = normalizedKey(property.key);
+      ranges.set(key, [...(ranges.get(key) ?? []), property]);
+      continue;
+    }
+    const actual = getPropertyValue(frontmatter, property.key);
+    if (actual === MISSING || !matchesPropertyValue(actual, property)) return false;
+  }
+  for (const group of ranges.values()) {
+    const actual = getPropertyValue(frontmatter, group[0].key);
+    if (actual === MISSING) return false;
+    const values = Array.isArray(actual) ? actual : [actual];
+    if (!values.some((value) => group.every((condition) => inRange(value, condition)))) return false;
+  }
+  return true;
 }
 
 /** 엔트리가 필터를 통과하는지 판정한다. 모든 조건은 AND, tags 내부만 OR이다. */
@@ -476,12 +518,7 @@ export function matchesFilter(entry: VaultIndexEntry, filter: SearchFilter): boo
     if (before !== null && entry.lastModified > before) return false;
   }
 
-  for (const property of filter.properties ?? []) {
-    const actual = getPropertyValue(entry.frontmatter, property.key);
-    if (actual === MISSING || !matchesPropertyValue(actual, property)) return false;
-  }
-
-  return true;
+  return matchesProperties(entry.frontmatter, filter.properties ?? []);
 }
 
 /**
