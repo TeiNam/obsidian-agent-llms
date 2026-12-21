@@ -162,6 +162,14 @@ describe("기본 프롬프트 라우팅", () => {
     expect(BASE_SYSTEM_PROMPT).toContain("to read just that section");
   });
 
+  it("노트 묶음을 요약할 때는 대상을 모두 찾아, 한 응답에서 여러 노트를 통째로 읽으라고 한다", () => {
+    // 검색 발췌만으로 한 달 치 보고서를 요약하면 빠진 날과 내용이 생긴다.
+    expect(BASE_SYSTEM_PROMPT).toContain("summarize, compare, or review a set of notes");
+    expect(BASE_SYSTEM_PROMPT).toContain("`list_files`");
+    expect(BASE_SYSTEM_PROMPT).toContain("several `read_note` calls in the same response");
+    expect(BASE_SYSTEM_PROMPT).toContain("say which ones");
+  });
+
   it("빠진 플러그인(Code Styler)을 언급하지 않는다", () => {
     expect(BASE_SYSTEM_PROMPT).not.toContain("Code Styler");
   });
