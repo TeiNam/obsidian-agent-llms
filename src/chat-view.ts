@@ -24,6 +24,7 @@ import {
   chatTokenBudget,
   getModelContextWindow,
   hasWebSearchMcp,
+  smallOllamaContext,
   trimMessages,
 } from "./chat-request";
 import { executeAndRenderTool } from "./chat-tool-call";
@@ -140,7 +141,6 @@ export class ChatView extends ItemView {
         // 모델 목록 백그라운드 프리로드 (라벨에 올바른 모델명 표시)
         void this.modelBar.preloadModels();
       }
-
 
   // ============================================
   // UI 빌드
@@ -328,22 +328,25 @@ export class ChatView extends ItemView {
       contentEl.createSpan({ cls: "ba-thinking", text: this.t.thinking });
       this.scrollToBottom();
 
-      const converseMessages = this.buildConverseMessages();
-      // 옵시디언 내장 도구 + MCP 도구 합치기
-      const allTools = [...TOOLS, ...(this.plugin.mcpManager?.getAllTools() ?? [])];
-      // ── 대화 히스토리 토큰 트리밍 (REQ-3) ──
-      // 컨텍스트 윈도우 초과 방지를 위해 오래된 메시지부터 제거
-      trimMessages(converseMessages, allTools, this.plugin.settings);
-
       const stream = createStreamRenderer(this.app, this, contentEl, () => this.scrollToBottom());
       try {
+        // Ollama 는 서버가 이 모델을 띄운 문맥 길이를 먼저 읽는다. 대화 자르기와 읽기 한도가 이 값을 쓴다.
+        await this.plugin.aiClient.refreshContextWindow?.(controller.signal);
+        const converseMessages = this.buildConverseMessages();
+        // 옵시디언 내장 도구 + MCP 도구 합치기
+        const allTools = [...TOOLS, ...(this.plugin.mcpManager?.getAllTools() ?? [])];
+        // 오래된 메시지부터 덜어, 이번 답의 도구 결과가 들어갈 자리를 남긴다(chat-request.ts).
+        trimMessages(converseMessages, allTools, this.plugin.settings);
+        const contextBudgetTokens = chatTokenBudget(this.plugin.settings, allTools);
+        const smallContext = smallOllamaContext(this.plugin.settings, contextBudgetTokens);
+        if (smallContext !== null) contentEl.createDiv({ cls: "ba-citation-warning", text: this.t.ollamaContextTooSmall(smallContext) });
         const result = await runAgentLoop({
           client: this.plugin.aiClient,
           messages: converseMessages,
           tools: allTools,
           signal: controller.signal,
           webSearch: this.webSearchEnabled,
-          contextBudgetTokens: chatTokenBudget(this.plugin.settings, allTools),
+          contextBudgetTokens,
           hooks: {
             onText: (delta) => stream.append(delta),
             onRoundEnd: (roundText) => stream.finish(roundText),
@@ -404,9 +407,7 @@ export class ChatView extends ItemView {
 
     // 재생성 버튼 추가 (REQ-8)
     addRegenerateButton(footer, this.t, () => {
-      if (!this.isGenerating) {
-        void this.regenerateLastResponse();
-      }
+      if (!this.isGenerating) void this.regenerateLastResponse();
     });
 
     // 답을 받는 사이 새 대화를 열었거나 다른 대화를 불러왔으면, 그 대화에 이 답을 넣지 않는다.
@@ -418,7 +419,6 @@ export class ChatView extends ItemView {
     // 대화 히스토리 영속화
     this.persistHistory();
   }
-
 
   // ============================================
   // 도구 사용 처리
@@ -527,7 +527,6 @@ export class ChatView extends ItemView {
     const path = activeNotePath(this.app);
     if (path !== null) void this.addFileContext(path);
   }
-
 
   // 파일 검색 모달 열기
   private openFileSearchModal(): void {
@@ -738,7 +737,6 @@ export class ChatView extends ItemView {
     this.scrollToBottom();
     this.updateContextRing();
   }
-
 
   /** 저장된 대화를 그린다. 재생성 버튼은 마지막 답에만 붙인다. */
   private async renderHistory(messages: readonly ChatMessage[]): Promise<void> {

@@ -53,7 +53,7 @@ const OUTPUT_LIMITS: ReadonlyArray<readonly [RegExp, number]> = [
  * 모델의 컨텍스트 한도(토큰) 추정값. 대화 자르기와 사용량 표시에 쓴다.
  *
  * shortcut: 모델 이름으로 추정한다. 공급자 API로 한도를 조회하게 되면 그 값으로 바꾼다.
- * Ollama는 서버 설정(num_ctx)이 실제 한도라 여기서 알 수 없고, 넘치면 서버가 앞쪽을 자른다.
+ * Ollama 는 서버가 모델을 띄운 문맥 길이가 실제 한도라, 답하기 전에 따로 읽는다(ollama-context.ts).
  */
 export function contextWindowFor(modelId: string): number {
   return CONTEXT_WINDOWS.find(([pattern]) => pattern.test(modelId))?.[1] ?? FALLBACK_CONTEXT_WINDOW;

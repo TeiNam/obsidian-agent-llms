@@ -250,6 +250,11 @@ export interface IAiClient {
     systemPrompt: string,
     maxTokens?: number | null
   ): Promise<{ text: string }>;
+  /**
+   * 답하기 전에 모델의 실제 문맥 길이를 서버에 묻는다(선택). 서버가 길이를 정하는 Ollama 만 쓴다.
+   * 실패해도 던지지 않는다 — 한도는 모델 이름으로 어림한다.
+   */
+  refreshContextWindow?(signal?: AbortSignal): Promise<void>;
 }
 
 /**

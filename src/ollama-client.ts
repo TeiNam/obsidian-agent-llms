@@ -32,7 +32,7 @@ import {
 	toOllamaMessages,
 } from "./openai-compatible-format";
 import { buildSystemPrompt } from "./system-prompt";
-import { maxOutputTokensFor } from "./token-trimmer";
+import { ollamaAnswerTokens, refreshOllamaContext } from "./ollama-context";
 import { noticeI18n, type NoticeLabels } from "./notice-i18n";
 
 // === 공급자 기본값/타임아웃 상수 ===
@@ -103,6 +103,11 @@ export class OllamaClient implements IAiClient {
 		return resolveBaseUrl(this.settings.ollamaBaseUrl, OLLAMA_DEFAULT_BASE);
 	}
 
+	/** 답하기 전에 서버가 이 모델을 띄운 문맥 길이를 읽는다(ollama-context.ts). 실패해도 던지지 않는다. */
+	refreshContextWindow(signal?: AbortSignal): Promise<void> {
+		return refreshOllamaContext(this.baseUrl(), this.settings.ollamaChatModel, signal);
+	}
+
 	/**
 	 * requestUrl 등 네이티브 abort가 없는 Promise에 타임아웃을 적용한다.
 	 * timeoutMs 내에 완료되지 않으면 식별 가능한 오류로 reject한다(Req 7.7, 10.6).
@@ -152,9 +157,9 @@ export class OllamaClient implements IAiClient {
 		const providerMessages = toOllamaMessages(messages);
 		// Ollama는 effort 규격이 없고 이 프로젝트는 temperature를 전송하지 않으므로,
 		// 샘플링은 모델·서버의 기본 설정을 그대로 사용한다.
-		// 답의 길이는 입력 예산에서 남긴 몫(maxOutputTokensFor)까지다. num_predict 를 빼면 Ollama 는
+		// 답의 길이는 입력 예산에서 남긴 몫(ollamaAnswerTokens)까지다. num_predict 를 빼면 Ollama 는
 		// 제한 없이(-1) 답해, 같은 말을 되풀이하는 모델이 멈추지 않는다.
-		const options: Record<string, unknown> = { num_predict: maxOutputTokensFor(this.settings.ollamaChatModel) };
+		const options: Record<string, unknown> = { num_predict: ollamaAnswerTokens(this.settings.ollamaChatModel) };
 		const body: Record<string, unknown> = {
 			model: this.settings.ollamaChatModel,
 			messages: [

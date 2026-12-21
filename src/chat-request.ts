@@ -12,6 +12,7 @@ import { buildSystemPrompt } from "./system-prompt";
 import { attachmentShownLengths, readLimitsFor, type ReadLimits } from "./note-reader";
 import { activeChatModelId, supportsAttachmentFormat } from "./provider-utils";
 import { messageTextForModel } from "./chat-memory";
+import { knownOllamaContext, ollamaAnswerTokens } from "./ollama-context";
 
 export interface ContextPrefixInput {
   webSearchEnabled: boolean;
@@ -34,12 +35,24 @@ export interface ConverseMessagesInput {
 
 /** 지금 고른 채팅 모델의 컨텍스트 한도(토큰). 대화 자르기와 사용량 링이 같은 값을 쓴다. */
 export function getModelContextWindow(settings: GeminiAssistantSettings): number {
-  return contextWindowFor(activeChatModelId(settings));
+  // Ollama 는 서버가 모델을 띄운 문맥 길이가 한도다. 답하기 전에 읽어 둔 값이 있으면 그것을 쓴다.
+  const detected = settings.aiBackend === "ollama" ? knownOllamaContext(settings.ollamaChatModel) : null;
+  return detected ?? contextWindowFor(activeChatModelId(settings));
 }
 
-/** 지금 고른 채팅 모델의 최대 출력(토큰). 요청에는 싣지 않고, 입력 예산에서 답의 몫으로 뺀다. */
+/** 지금 고른 채팅 모델의 최대 출력(토큰). 입력 예산에서 답의 몫으로 뺀다(Ollama 는 요청에도 싣는다). */
 function modelMaxOutputTokens(settings: GeminiAssistantSettings): number {
+  if (settings.aiBackend === "ollama") return ollamaAnswerTokens(settings.ollamaChatModel);
   return maxOutputTokensFor(activeChatModelId(settings));
+}
+
+/**
+ * Ollama 가 띄운 문맥이 지시문과 도구 설명도 다 담지 못하면(기본값 4K·8K) 그 길이, 아니면 null.
+ * 그대로 보내면 서버가 앞쪽을 잘라 모델은 그 일부만 본다. 채팅 창이 고칠 길을 알린다.
+ */
+export function smallOllamaContext(settings: GeminiAssistantSettings, budgetTokens: number): number | null {
+  if (settings.aiBackend !== "ollama" || budgetTokens > 0) return null;
+  return knownOllamaContext(settings.ollamaChatModel);
 }
 
 /** 대화 메시지에 쓸 수 있는 토큰. 대화 자르기와 노트 읽기 한도가 같은 값에서 나온다. 시스템 프롬프트는 실제 크기만큼 뺀다. */

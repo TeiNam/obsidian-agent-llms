@@ -518,6 +518,20 @@ describe("OllamaClient 출력 상한", () => {
 		expect(body.options.num_predict).toBe(32_000);
 	});
 
+	it("답하기 전에 서버가 띄운 문맥 길이를 읽었으면 답의 몫을 그 1/4 로 줄인다", async () => {
+		// 4K 문맥에 32,000토큰을 남기면 입력 자리가 없다.
+		requestUrlMock.mockResolvedValue({ status: 200, json: { models: [{ name: "small:latest", context_length: 4096 }] } });
+		const fetchMock = vi.fn().mockResolvedValue(makeStreamResponse([ndjsonLine({ done: true, done_reason: "stop" })]));
+		vi.stubGlobal("fetch", fetchMock);
+		const client = new OllamaClient(makeSettings({ ollamaChatModel: "small" }));
+
+		await client.refreshContextWindow();
+		await client.converse([], []);
+
+		expect(requestUrlMock.mock.calls[0][0].url).toBe("http://localhost:11434/api/ps");
+		expect(JSON.parse(fetchMock.mock.calls[0][1].body).options.num_predict).toBe(1024);
+	});
+
 	it("경량 호출에 null 을 주면 num_predict 를 싣지 않는다", async () => {
 		requestUrlMock.mockResolvedValue({ status: 200, json: { message: { content: "x" } } });
 
