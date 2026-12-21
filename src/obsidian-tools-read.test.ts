@@ -315,6 +315,20 @@ describe("볼트의 PDF 읽기", () => {
     expect(cachedRead).not.toHaveBeenCalled();
   });
 
+  it("heading 을 넘겨도 바이너리는 열지 않거나 글로 보내지 않는다", async () => {
+    // 예전에는 heading 이 있으면 바이너리 검사를 건너뛰고 파일을 통째로 읽었다.
+    const app = appWithNotes({ "rec.m4a": "\u0000\u0000ftypM4A ", "dump.bin": "# 머리\nSQLite format 3\u0000" });
+    const cachedRead = vi.spyOn(app.vault, "cachedRead");
+    const executor = new ToolExecutor(app, {} as any, () => "templates");
+
+    const media = await executor.execute("read_note", { path: "rec.m4a", heading: "머리" });
+    expect(cachedRead).not.toHaveBeenCalled();
+    const dump = await executor.execute("read_note", { path: "dump.bin", heading: "머리" });
+
+    expect(media).toContain(TOOL_I18N.en.notReadable("rec.m4a"));
+    expect(dump).toContain(TOOL_I18N.en.notReadable("dump.bin"));
+  });
+
   it("확장자로 알 수 없는 바이너리도 앞부분에 NUL 이 있으면 읽지 않는다", async () => {
     const result = await executorFor({ "dump.bin": "SQLite format 3\u0000\u0010\u0000" }).execute("read_note", { path: "dump.bin" });
 

@@ -417,7 +417,8 @@ export class ToolExecutor {
       const read = await this.readWhole(file, pages, offset);
       return "problem" in read ? this.toolError(read.problem) : read.text;
     }
-    const content = await this.app.vault.cachedRead(file);
+    const content = await this.readText(file);
+    if (content === null) return this.toolError(this.tt.notReadable(file.path));
 
     // 헤딩을 받으면 그 절만 준다. 검색 결과의 인용 헤딩으로, 노트를 통째로 열지 않고 근거를 읽게 한다.
     const headings = this.noteHeadings(file);
@@ -452,16 +453,20 @@ export class ToolExecutor {
       const read = await readPdfFile(this.app.vault, file, pages, noteChars, this.tt, offset);
       return "problem" in read ? read : { text: this.tt.pathHeader(file.path, read.text) };
     }
-    const extension = file.extension.toLowerCase();
-    if (BINARY_ATTACHMENT_EXTENSIONS.includes(extension) || NON_TEXT_EXTENSIONS.includes(extension)) {
-      return { problem: this.tt.notReadable(file.path) };
-    }
-    const content = await this.app.vault.cachedRead(file);
-    // 목록에 없는 바이너리도 앞부분에 NUL 이 있으면 보내지 않는다(git 이 바이너리를 가리는 어림과 같다).
-    if (content.slice(0, BINARY_SNIFF_CHARS).includes("\0")) return { problem: this.tt.notReadable(file.path) };
+    const content = await this.readText(file);
+    if (content === null) return { problem: this.tt.notReadable(file.path) };
     if (offset > 0 && offset >= content.length) return { problem: this.tt.offsetPastEnd(offset) };
     const text = capNoteText(content, noteChars, () => this.noteHeadings(file), this.tt.noteCut, offset);
     return { text: this.tt.pathHeader(file.path, text) };
+  }
+
+  /** 노트·텍스트 파일의 글. 바이너리면 null 이다 — 확장자로 알면 열지 않고, 앞부분에 NUL 이 있으면 보내지 않는다. */
+  private async readText(file: TFile): Promise<string | null> {
+    const extension = file.extension.toLowerCase();
+    if (BINARY_ATTACHMENT_EXTENSIONS.includes(extension) || NON_TEXT_EXTENSIONS.includes(extension)) return null;
+    const content = await this.app.vault.cachedRead(file);
+    // 목록에 없는 바이너리도 앞부분에 NUL 이 있으면 보내지 않는다(git 이 바이너리를 가리는 어림과 같다).
+    return content.slice(0, BINARY_SNIFF_CHARS).includes("\0") ? null : content;
   }
 
   private async readForBundle(path: string): Promise<NoteRead> {
