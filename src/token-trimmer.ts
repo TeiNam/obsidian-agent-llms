@@ -18,7 +18,7 @@ export function estimateTextTokens(text: string): number {
 }
 
 // 컨텍스트 윈도우 기본값 (토큰 단위, 200K)
-// trimConversationHistory()에 contextWindow 파라미터가 전달되지 않을 때 사용
+// messageTokenBudget()에 contextWindow 파라미터가 전달되지 않을 때 사용
 const DEFAULT_CONTEXT_WINDOW = 200_000;
 // 컨텍스트 윈도우의 80%를 메시지 허용 한도로 설정
 const CONTEXT_USAGE_RATIO = 0.8;
@@ -114,35 +114,25 @@ export function messageTokenBudget(
 }
 
 /**
- * 컨텍스트 윈도우 초과를 방지하기 위해 오래된 메시지를 제거합니다.
+ * 대화가 budgetTokens(보통 messageTokenBudget, 남길 자리가 있으면 그만큼 뺀 값) 안에 들도록 오래된 메시지를 제거합니다.
  * 원본 배열을 직접 수정(mutate)합니다.
  *
  * - 토큰 추정: estimateTokens (첨부 이미지·문서는 따로 센다)
- * - messageTokenBudget(문맥 한도의 80% 와 한도 − 출력 몫 중 작은 쪽) 초과 시 가장 오래된 메시지부터 제거
- * - 시스템 프롬프트 + 도구 정의 토큰도 예약
- * - 최소 마지막 2개 메시지(user + assistant)는 유지
- * - Converse API 규약: 첫 메시지는 반드시 user 역할이어야 함
+ * - 최소 마지막 2개 메시지까지만 예산을 따져 지운다
+ * - Converse API 규약: 첫 메시지는 반드시 user 역할이어야 함. 둘만 남아도 assistant 로 시작하면 지운다
  */
-export function trimConversationHistory(
-  messages: ConverseMessage[],
-  tools: ToolDefinition[],
-  contextWindow = DEFAULT_CONTEXT_WINDOW,
-  maxOutputTokens = 0
-): void {
-  // 메시지에 사용 가능한 실제 토큰 한도(도구 정의·출력 몫 제외)
-  const availableTokens = messageTokenBudget(tools, contextWindow, maxOutputTokens);
-
+export function trimConversationHistory(messages: ConverseMessage[], budgetTokens: number): void {
   let currentTokens = estimateTokens(messages);
 
   // 토큰 한도 초과 시 오래된 메시지부터 제거
-  while (currentTokens > availableTokens && messages.length > MIN_MESSAGES) {
+  while (currentTokens > budgetTokens && messages.length > MIN_MESSAGES) {
     messages.shift();
     currentTokens = estimateTokens(messages);
   }
 
-  // Converse API 규약: 첫 메시지는 반드시 user 역할이어야 함
-  // 트리밍 후 첫 메시지가 assistant인 경우 제거
-  while (messages.length > MIN_MESSAGES && messages[0]?.role === "assistant") {
+  // 예전에는 둘이 남으면 멈춰 [assistant, user] 로 보냈고, Bedrock 은 그 요청을 거절했다.
+  // 마지막 메시지(이번 질문)는 지우지 않는다.
+  while (messages.length > 1 && messages[0]?.role === "assistant") {
     messages.shift();
   }
 }

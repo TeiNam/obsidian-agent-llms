@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildConverseMessages, chatReadLimits, chatTokenBudget, hasWebSearchMcp, trimMessages } from "./chat-request";
 import { VIEW_I18N } from "./chat-view-i18n";
+import { estimateTokens } from "./token-trimmer";
 import { DEFAULT_SETTINGS, type ChatMessage, type ConverseMessage } from "./types";
 
 describe("buildConverseMessages", () => {
@@ -60,11 +61,25 @@ describe("hasWebSearchMcp", () => {
 });
 
 describe("trimMessages", () => {
+  it("이번 답의 도구 결과(read_notes 한 번 몫)가 들어갈 자리를 남기고 지난 대화를 덜어낸다", () => {
+    // 128K 모델. 예전에는 지난 대화가 대화 예산을 다 채워, 긴 세션에서 노트를 읽자마자 문맥 한도에 닿았다.
+    const settings = { ...DEFAULT_SETTINGS, aiBackend: "openai" as const, openaiChatModel: "gpt-4o-mini" };
+    const messages = Array.from({ length: 7 }, (_, i): ConverseMessage => ({
+      role: i % 2 === 0 ? "user" : "assistant",
+      content: [{ text: "가".repeat(10_000) }],
+    }));
+
+    trimMessages(messages, [], settings);
+
+    expect(estimateTokens(messages)).toBeLessThanOrEqual(chatTokenBudget(settings, []) - chatReadLimits(settings).bundleChars);
+    expect(messages[0].role).toBe("user");
+  });
+
   // 40K 토큰짜리 메시지 5개(약 200K 토큰). 200K 로 고정하면 1M 모델도 대화가 잘린다.
   const longConversation = (): ConverseMessage[] =>
     (["user", "assistant", "user", "assistant", "user"] as const).map((role) => ({
       role,
-      content: [{ text: "가".repeat(100_000) }],
+      content: [{ text: "가".repeat(40_000) }],
     }));
 
   it("지금 고른 모델의 컨텍스트 한도에 맞춰 자른다", () => {

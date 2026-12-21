@@ -64,7 +64,7 @@ describe("trimConversationHistory", () => {
   it("토큰 한도 이내면 메시지를 제거하지 않는다", () => {
     const messages = makeConversation(3, 100);
     const originalLength = messages.length;
-    trimConversationHistory(messages, emptyTools);
+    trimConversationHistory(messages, messageTokenBudget(emptyTools));
     expect(messages.length).toBe(originalLength);
   });
 
@@ -74,7 +74,7 @@ describe("trimConversationHistory", () => {
     // 각 메시지 50K 문자 × 20개 = 1M 문자 ≈ 250K 토큰
     const messages = makeConversation(10, 50000);
     const originalLength = messages.length;
-    trimConversationHistory(messages, emptyTools);
+    trimConversationHistory(messages, messageTokenBudget(emptyTools));
     // 메시지가 줄어들어야 함
     expect(messages.length).toBeLessThan(originalLength);
   });
@@ -85,9 +85,18 @@ describe("trimConversationHistory", () => {
       makeMessage("user", 500000),
       makeMessage("assistant", 500000),
     ];
-    trimConversationHistory(messages, emptyTools);
+    trimConversationHistory(messages, messageTokenBudget(emptyTools));
     // 최소 2개는 유지
     expect(messages.length).toBe(2);
+  });
+
+  it("둘만 남아도 예산을 넘고 첫 메시지가 assistant 면, assistant 를 지워 이번 질문만 보낸다", () => {
+    // 예전에는 [assistant, user] 로 보냈다. Bedrock 은 첫 메시지가 assistant 면 요청을 거절한다.
+    const messages = [makeMessage("user", 100_000), makeMessage("assistant", 100_000), makeMessage("user", 100)];
+
+    trimConversationHistory(messages, messageTokenBudget(emptyTools, 1_000));
+
+    expect(messages.map((m) => m.role)).toEqual(["user"]);
   });
 
   it("트리밍 후 첫 메시지가 user 역할이어야 한다", () => {
@@ -111,7 +120,7 @@ describe("trimConversationHistory", () => {
       makeMessage("user", 100),
       makeMessage("assistant", 100),
     ];
-    trimConversationHistory(messages, emptyTools);
+    trimConversationHistory(messages, messageTokenBudget(emptyTools));
     // 첫 메시지는 반드시 user여야 함
     expect(messages[0].role).toBe("user");
   });
@@ -127,8 +136,8 @@ describe("trimConversationHistory", () => {
     const messagesWithSmallTools = makeConversation(10, 50000);
     const messagesWithBigTools = makeConversation(10, 50000);
 
-    trimConversationHistory(messagesWithSmallTools, emptyTools);
-    trimConversationHistory(messagesWithBigTools, bigTools);
+    trimConversationHistory(messagesWithSmallTools, messageTokenBudget(emptyTools));
+    trimConversationHistory(messagesWithBigTools, messageTokenBudget(bigTools));
 
     // 큰 도구 정의가 있으면 더 많은 메시지가 제거됨
     expect(messagesWithBigTools.length).toBeLessThanOrEqual(messagesWithSmallTools.length);
@@ -138,13 +147,13 @@ describe("trimConversationHistory", () => {
     const messages: ConverseMessage[] = [
       makeMessage("user", 100),
     ];
-    trimConversationHistory(messages, emptyTools);
+    trimConversationHistory(messages, messageTokenBudget(emptyTools));
     expect(messages.length).toBe(1);
   });
 
   it("빈 메시지 배열은 그대로 유지된다", () => {
     const messages: ConverseMessage[] = [];
-    trimConversationHistory(messages, emptyTools);
+    trimConversationHistory(messages, messageTokenBudget(emptyTools));
     expect(messages.length).toBe(0);
   });
 });
@@ -203,18 +212,18 @@ describe("커스텀 컨텍스트 윈도우 (B5: CONTEXT_WINDOW 동적 설정)", 
     const messages = makeConversation(3, 100);
     const originalLength = messages.length;
     // contextWindow 파라미터 없이 호출
-    trimConversationHistory(messages, emptyTools);
+    trimConversationHistory(messages, messageTokenBudget(emptyTools));
     expect(messages.length).toBe(originalLength);
   });
 
   it("작은 컨텍스트 윈도우 전달 시 더 많은 메시지가 트리밍된다", () => {
     // 기본 200K로 트리밍
     const messagesDefault = makeConversation(10, 50000);
-    trimConversationHistory(messagesDefault, emptyTools);
+    trimConversationHistory(messagesDefault, messageTokenBudget(emptyTools));
 
     // 작은 50K 윈도우로 트리밍
     const messagesSmall = makeConversation(10, 50000);
-    trimConversationHistory(messagesSmall, emptyTools, 50_000);
+    trimConversationHistory(messagesSmall, messageTokenBudget(emptyTools, 50_000));
 
     // 작은 윈도우에서 더 많이 트리밍되어야 함
     expect(messagesSmall.length).toBeLessThanOrEqual(messagesDefault.length);
@@ -223,11 +232,11 @@ describe("커스텀 컨텍스트 윈도우 (B5: CONTEXT_WINDOW 동적 설정)", 
   it("큰 컨텍스트 윈도우 전달 시 더 적은 메시지가 트리밍된다", () => {
     // 기본 200K로 트리밍
     const messagesDefault = makeConversation(10, 50000);
-    trimConversationHistory(messagesDefault, emptyTools);
+    trimConversationHistory(messagesDefault, messageTokenBudget(emptyTools));
 
     // 큰 500K 윈도우로 트리밍
     const messagesBig = makeConversation(10, 50000);
-    trimConversationHistory(messagesBig, emptyTools, 500_000);
+    trimConversationHistory(messagesBig, messageTokenBudget(emptyTools, 500_000));
 
     // 큰 윈도우에서 더 많은 메시지가 유지되어야 함
     expect(messagesBig.length).toBeGreaterThanOrEqual(messagesDefault.length);
@@ -236,7 +245,7 @@ describe("커스텀 컨텍스트 윈도우 (B5: CONTEXT_WINDOW 동적 설정)", 
   it("매우 작은 컨텍스트 윈도우에서도 최소 2개 메시지는 유지된다", () => {
     const messages = makeConversation(5, 10000);
     // 극단적으로 작은 윈도우 (1K 토큰)
-    trimConversationHistory(messages, emptyTools, 1_000);
+    trimConversationHistory(messages, messageTokenBudget(emptyTools, 1_000));
     // MIN_MESSAGES = 2
     expect(messages.length).toBeGreaterThanOrEqual(2);
   });
@@ -246,7 +255,7 @@ describe("커스텀 컨텍스트 윈도우 (B5: CONTEXT_WINDOW 동적 설정)", 
     const messages = makeConversation(3, 100);
     const originalLength = messages.length;
     // 충분히 큰 윈도우
-    trimConversationHistory(messages, emptyTools, 100_000);
+    trimConversationHistory(messages, messageTokenBudget(emptyTools, 100_000));
     expect(messages.length).toBe(originalLength);
   });
 });
@@ -263,7 +272,7 @@ describe("trimConversationHistory() 동작 보존 (Property 2: Preservation)", (
     // 각 메시지 50K 문자 × 20개 = 1M 문자 ≈ 400K 토큰 → 초과
     const messages = makeConversation(10, 50000);
     const originalLength = messages.length;
-    trimConversationHistory(messages, emptyTools);
+    trimConversationHistory(messages, messageTokenBudget(emptyTools));
     expect(messages.length).toBeLessThan(originalLength);
   });
 
@@ -273,14 +282,14 @@ describe("trimConversationHistory() 동작 보존 (Property 2: Preservation)", (
       makeMessage("user", 800000),
       makeMessage("assistant", 800000),
     ];
-    trimConversationHistory(messages, emptyTools);
+    trimConversationHistory(messages, messageTokenBudget(emptyTools));
     // 최소 2개는 유지되어야 함
     expect(messages.length).toBe(2);
   });
 
   it("트리밍 후 전체 토큰이 컨텍스트 윈도우 한도 이내이거나 최소 메시지만 남는다", () => {
     const messages = makeConversation(15, 40000);
-    trimConversationHistory(messages, emptyTools);
+    trimConversationHistory(messages, messageTokenBudget(emptyTools));
 
     const currentTokens = estimateTokens(messages);
     // 200K * 0.8 = 160K 토큰 한도 (도구 없으므로 예약 토큰 3000만 차감)
@@ -343,7 +352,7 @@ describe("첨부 파일의 토큰 추정", () => {
       withAttachment(pdf(200_000)),
     ];
 
-    trimConversationHistory(messages, emptyTools, 200_000);
+    trimConversationHistory(messages, messageTokenBudget(emptyTools, 200_000));
 
     expect(messages).toHaveLength(5);
   });
@@ -367,7 +376,7 @@ describe("messageTokenBudget", () => {
     // 메시지당 약 4,000토큰 × 20개 = 80,000토큰. 128K 의 80% 안이지만 출력 64K 를 빼면 넘친다.
     const messages = makeConversation(10, 10_000);
 
-    trimConversationHistory(messages, emptyTools, 128_000, 64_000);
+    trimConversationHistory(messages, messageTokenBudget(emptyTools, 128_000, 64_000));
 
     expect(estimateTokens(messages)).toBeLessThanOrEqual(128_000 - 64_000 - 3_000);
   });

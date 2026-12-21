@@ -54,7 +54,8 @@ export function chatReadLimits(settings: GeminiAssistantSettings): ReadLimits {
 }
 
 /**
- * 컨텍스트 윈도우 초과를 방지하기 위해 오래된 메시지를 제거합니다.
+ * 오래된 메시지를 덜어내, 이번 답의 도구 결과가 들어갈 자리(read_notes 한 번 몫)를 남긴다.
+ * 예전에는 지난 대화가 대화 예산을 다 채울 수 있어, 긴 세션에서 노트를 읽자마자 문맥 한도에 닿았다.
  * 핵심 로직은 token-trimmer.ts에 분리되어 있습니다.
  */
 export function trimMessages(
@@ -62,7 +63,7 @@ export function trimMessages(
   tools: ToolDefinition[],
   settings: GeminiAssistantSettings,
 ): void {
-  trimConversationHistory(messages, tools, getModelContextWindow(settings), modelMaxOutputTokens(settings));
+  trimConversationHistory(messages, chatTokenBudget(settings, tools) - chatReadLimits(settings).bundleChars);
 }
 
 // 메시지에 첨부 파일 컨텍스트 주입
