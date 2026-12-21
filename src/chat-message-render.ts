@@ -65,6 +65,7 @@ export function renderLoopLimit(contentEl: HTMLElement, end: AgentLoopEnd, t: Vi
   if (end === "tool-failures") message = t.toolConsecutiveFailures;
   // 라운드 한도 뒤 마지막 호출에서도 답을 마치지 못했다(빈 답·도구 호출·호출 실패).
   else if (end === "round-limit") message = t.toolRoundLimit(MAX_TOOL_ROUNDS);
+  else if (end === "truncated") message = t.answerTruncated;
   else return false;
   contentEl.createDiv({ cls: "ba-error", text: message });
   return true;

@@ -42,6 +42,7 @@ export const TOOL_FAILURE_INSTRUCTION =
  * - round-limit-answered: 한도에 닿아 모은 근거로 마지막 답을 썼다
  * - tool-failures: 도구 실패가 한도를 넘었고, 마지막 호출에서도 답을 마치지 못했다
  * - tool-failures-answered: 도구 실패가 한도를 넘어 모은 근거로 마지막 답을 썼다
+ * - truncated: 답이 출력 한도(최대 토큰)에 닿아 잘렸다. 받은 글은 남긴다
  */
 export type AgentLoopEnd =
   | "done"
@@ -49,7 +50,11 @@ export type AgentLoopEnd =
   | "round-limit"
   | "round-limit-answered"
   | "tool-failures"
-  | "tool-failures-answered";
+  | "tool-failures-answered"
+  | "truncated";
+
+/** 네 클라이언트가 출력 한도로 끊긴 응답에 붙이는 종료 사유 */
+const MAX_TOKENS_STOP = "max_tokens";
 
 /** 도구를 더 실행하지 않고 마지막 답을 받는 경우마다 붙일 지시와, 답했는지에 따른 끝 상태 */
 interface FinalAnswerCase {
@@ -169,6 +174,8 @@ async function answerFromGathered(
     const request = withInstruction(conversation, finalCase.instruction);
     const { roundText, result } = await converseRound(request, { ...options, webSearch: false });
     if (result === null) return { roundText, end: "aborted" };
+    // 출력 한도로 잘린 답을 "답했다" 고 알리면, 사용자는 끝까지 받은 줄 안다.
+    if (result.stopReason === MAX_TOKENS_STOP) return { roundText, end: "truncated" };
     // 글 뒤에 도구를 부른 응답("더 찾아보겠습니다")은 답을 마친 게 아니다. 예전 한도 안내를 띄운다.
     const isAnswered = roundText.trim() !== "" && toolUseBlocks(result).length === 0;
     return { roundText, end: isAnswered ? finalCase.answered : finalCase.unanswered };
@@ -203,7 +210,7 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
 
     conversation.push({ role: "assistant", content: toAssistantContent(result.contentBlocks) });
     const blocks = toolUseBlocks(result);
-    if (blocks.length === 0) return finish("done");
+    if (blocks.length === 0) return finish(result.stopReason === MAX_TOKENS_STOP ? "truncated" : "done");
 
     const toolResults: unknown[] = [];
     let hasTooManyFailures = false;

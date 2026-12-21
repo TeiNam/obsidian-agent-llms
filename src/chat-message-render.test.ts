@@ -28,6 +28,15 @@ describe("renderLoopLimit", () => {
     ]);
   });
 
+  it("출력 한도로 잘린 답에는 잘렸다는 오류 안내를 붙인다", () => {
+    const createDiv = vi.fn();
+    const contentEl = { createDiv } as unknown as HTMLElement;
+    const t = VIEW_I18N.en;
+
+    expect(renderLoopLimit(contentEl, "truncated", t)).toBe(true);
+    expect(createDiv).toHaveBeenCalledWith({ cls: "ba-error", text: t.answerTruncated });
+  });
+
   it("도구가 거듭 실패해 모은 근거로 답을 쓴 경우도 오류가 아니라 안내로 붙인다", () => {
     const createDiv = vi.fn();
     const contentEl = { createDiv } as unknown as HTMLElement;

@@ -167,6 +167,24 @@ describe("runAgentLoop", () => {
     expect(hooks.executeTool).not.toHaveBeenCalled();
   });
 
+  it("출력 한도로 잘린 답은 done 이 아니라 truncated 로 끝나고 받은 글은 남긴다", async () => {
+    const client = fakeClient({ stopReason: "max_tokens", contentBlocks: [{ type: "text", text: "잘린 답" }] });
+
+    await expect(run(client, makeHooks())).resolves.toMatchObject({ text: "잘린 답", end: "truncated" });
+  });
+
+  it("라운드 한도 뒤 마지막 답이 출력 한도로 잘리면 답한 것으로 치지 않고 truncated 로 끝난다", async () => {
+    const client = fakeClient(...toolRounds(MAX_TOOL_ROUNDS), {
+      stopReason: "max_tokens",
+      contentBlocks: [{ type: "text", text: "모은 근거로 쓰다 잘린 답" }],
+    });
+
+    await expect(run(client, makeHooks())).resolves.toMatchObject({
+      text: "모은 근거로 쓰다 잘린 답",
+      end: "truncated",
+    });
+  });
+
   it("중지가 아닌 오류는 그대로 던진다", async () => {
     const client = fakeClient(async () => {
       throw new Error("API error 503");

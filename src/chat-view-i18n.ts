@@ -177,6 +177,7 @@ export const VIEW_I18N = {
     toolRoundLimitAnswered: (max: number) =>
       `Reached the tool round limit (${max}), so this answer is based only on what was found so far.`,
     toolFailuresAnswered: "Tool calls kept failing, so no more tools were run and this answer is based only on what was found so far.",
+    answerTruncated: "The answer was cut off at the output length limit. Send another message to continue, or raise Max tokens in settings.",
     attachedFileLabel: (path: string) => `[Attached file: ${path}]`,
     activeNoteLabel: (path: string) => `[Currently open note (user is viewing this page): ${path}]`,
     removeAllFiles: "Remove all files",
@@ -370,6 +371,7 @@ ${content}`,
     toolRoundLimitAnswered: (max: number) =>
       `도구 호출 한도(${max}라운드)에 닿아, 지금까지 찾은 내용으로 답했습니다.`,
     toolFailuresAnswered: "도구 실행이 거듭 실패해 더 실행하지 않고, 지금까지 찾은 내용으로 답했습니다.",
+    answerTruncated: "답이 출력 길이 한도에 닿아 잘렸습니다. 이어서 받으려면 다시 요청하거나, 설정에서 최대 토큰을 늘리세요.",
     attachedFileLabel: (path: string) => `[첨부 파일: ${path}]`,
     activeNoteLabel: (path: string) => `[현재 열린 노트 (사용자가 보고 있는 페이지): ${path}]`,
     removeAllFiles: "전체 문서 해제",
@@ -563,6 +565,7 @@ ${content}`,
     toolRoundLimitAnswered: (max: number) =>
       `ツール呼び出しの上限(${max}ラウンド)に達したため、ここまでに見つかった内容で回答しました。`,
     toolFailuresAnswered: "ツールの実行が続けて失敗したため、それ以上は実行せず、ここまでに見つかった内容で回答しました。",
+    answerTruncated: "回答が出力の長さの上限に達して途中で切れました。続きは、もう一度依頼するか、設定で最大トークン数を増やしてください。",
     attachedFileLabel: (path: string) => `[添付ファイル: ${path}]`,
     activeNoteLabel: (path: string) => `[現在開いているノート (ユーザーが閲覧中のページ): ${path}]`,
     removeAllFiles: "すべてのファイルを解除",
