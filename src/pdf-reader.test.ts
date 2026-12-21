@@ -67,7 +67,7 @@ describe("readPdfPages", () => {
 });
 
 describe("readPdfFile", () => {
-  const labels = { pdfCut: cutNotice, pdfPages: () => "pages", pdfNoText: () => "no text" };
+  const labels = { pdfCut: cutNotice, pdfPages: () => "pages", pdfNoText: () => "no text", offsetPastEnd: () => "past end" };
   const vault = { readBinary: async () => new ArrayBuffer(4) };
   const file = Object.assign(new TFile(), { path: "a.pdf", extension: "pdf" });
 
@@ -78,6 +78,17 @@ describe("readPdfFile", () => {
 
     await expect(readPdfFile(vault, file, undefined, 1_000, labels)).rejects.toThrow("Invalid PDF structure");
     expect(destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it("한중일 글꼴의 글을 뽑도록 Obsidian 에 든 CMap 을 PDF.js 에 알린다", async () => {
+    // CMap 이 없으면 미리 정한 CMap 을 쓰는 한글·일본어 PDF 에서 글을 뽑지 못하거나 깨진다.
+    pdfjs.getDocument.mockImplementation(() => ({ promise: Promise.resolve(fakeDocument(["본문"])), destroy: async () => undefined }));
+
+    await readPdfFile(vault, file, undefined, 1_000, labels);
+
+    expect(pdfjs.getDocument).toHaveBeenLastCalledWith(
+      expect.objectContaining({ cMapUrl: "/lib/pdfjs/cmaps/", cMapPacked: true })
+    );
   });
 
   it("다 읽으면 닫는다", async () => {

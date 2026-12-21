@@ -28,8 +28,14 @@ interface PdfLoadingTask {
 }
 
 interface PdfJs {
-  getDocument(source: { data: Uint8Array }): PdfLoadingTask;
+  getDocument(source: { data: Uint8Array; cMapUrl: string; cMapPacked: boolean }): PdfLoadingTask;
 }
+
+/**
+ * Obsidian 에 든 PDF.js CMap 폴더. Obsidian 의 PDF 보기도 같은 값을 쓴다(1.15 app.js 의 cMapUrl 로 확인).
+ * 없으면 미리 정한 CMap 을 쓰는 한글·한자·가나 글꼴의 글을 뽑지 못하거나 깨진다.
+ */
+const OBSIDIAN_CMAP_URL = "/lib/pdfjs/cmaps/";
 
 /** 읽을 쪽 범위(1부터, 양끝 포함) */
 export interface PageRange {
@@ -113,7 +119,8 @@ export async function readPdfFile(
   offset = 0
 ): Promise<{ text: string } | { problem: string }> {
   const pdfjs = (await loadPdfJs()) as PdfJs;
-  const task = pdfjs.getDocument({ data: new Uint8Array(await vault.readBinary(file)) });
+  const data = new Uint8Array(await vault.readBinary(file));
+  const task = pdfjs.getDocument({ data, cMapUrl: OBSIDIAN_CMAP_URL, cMapPacked: true });
   try {
     const doc = await task.promise;
     const range = pageRange(pages, doc.numPages);
