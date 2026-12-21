@@ -11,8 +11,8 @@ export const TOOLS: ToolDefinition[] = [
     name: "search_vault",
     description:
       "Run a semantic search over the vault to find the user's notes related to the question. " +
-      "You can narrow candidates by folder, tags, modification date range or frontmatter properties — use them for requests like \"last month's meeting notes\", " +
-      "\"notes in the Projects folder\", \"#urgent tag\" or \"status=active\". " +
+      "You can narrow candidates by folder, tags, frontmatter properties or file modification time — use them for requests like " +
+      "\"notes in the Projects folder\", \"#urgent tag\", \"status=active\" or \"meeting notes dated last month\" (date>=YYYY-MM-DD and date<=YYYY-MM-DD). " +
       "Compute dates yourself from the current date in the system prompt and pass them as YYYY-MM-DD.",
     input_schema: {
       type: "object",
@@ -30,17 +30,20 @@ export const TOOLS: ToolDefinition[] = [
         },
         modifiedAfter: {
           type: "string",
-          description: "Only notes modified on or after this date. \"YYYY-MM-DD\".",
+          description:
+            "Only notes whose file was last modified on or after this date. \"YYYY-MM-DD\". " +
+            "This is the edit time, not the date a note is about; use properties for that.",
         },
         modifiedBefore: {
           type: "string",
-          description: "Only notes modified on or before this date. \"YYYY-MM-DD\".",
+          description: "Only notes whose file was last modified on or before this date. \"YYYY-MM-DD\".",
         },
         properties: {
           type: "array",
           items: { type: "string" },
           description:
-            "Frontmatter property conditions (AND). E.g. [\"status=active\", \"type=meeting\", \"confidence>=0.8\"]. Supported operators: =, !=, >, >=, <, <=, ~.",
+            "Frontmatter property conditions (AND). E.g. [\"status=active\", \"type=meeting\", \"confidence>=0.8\", \"date>=YYYY-MM-DD\"]. " +
+            "Supported operators: =, !=, >, >=, <, <=, ~. >, >=, <, <= compare numbers, or YYYY-MM-DD dates (a time after the date is ignored).",
         },
       },
       required: ["query"],

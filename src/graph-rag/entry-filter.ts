@@ -105,7 +105,7 @@ export type PropertyOperator = "=" | "!=" | ">" | ">=" | "<" | "<=" | "~";
 export interface PropertyFilter {
   /** 프론트매터 키. 점 표기법으로 중첩 키를 찾을 수 있다. */
   key: string;
-  /** =, !=, 숫자 비교, 부분 포함(~). */
+  /** =, !=, 숫자·YYYY-MM-DD 날짜 범위 비교, 부분 포함(~). */
   operator: PropertyOperator;
   /** 비교할 스칼라 값. */
   value: string | number | boolean | null;
@@ -113,6 +113,8 @@ export interface PropertyFilter {
 
 /** "YYYY-MM-DD" 형식 검사. 월/일 범위까지 본다. */
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+/** 프론트매터 날짜 값의 앞부분. "2026-12-05", "2026-12-05T10:00", "2026-12-05 10:00" 을 받는다. */
+const ISO_DATE_PREFIX = /^(\d{4}-\d{2}-\d{2})(?:$|[T ])/;
 const PROPERTY_PATTERN = /^(.+?)\s*(>=|<=|!=|=|>|<|~)\s*(.+)$/;
 
 /**
@@ -386,6 +388,27 @@ function numericValue(value: unknown): number | null {
   return null;
 }
 
+/** 날짜·날짜시각 문자열의 날짜 부분(YYYY-MM-DD). 범위 조건에서 날짜끼리 비교할 때 쓴다. */
+function isoDateValue(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  return ISO_DATE_PREFIX.exec(value.trim())?.[1] ?? null;
+}
+
+/** 범위 조건에서 실제 값이 기준보다 작은지·같은지·큰지(음수·0·양수). 숫자끼리, 날짜끼리만 비교한다. */
+function rangeOrder(actual: unknown, expected: PropertyFilter["value"]): number | null {
+  const expectedNumber = numericValue(expected);
+  if (expectedNumber !== null) {
+    const actualNumber = numericValue(actual);
+    return actualNumber === null ? null : actualNumber - expectedNumber;
+  }
+  // YYYY-MM-DD 는 사전순이 곧 날짜순이다. 시각이 붙은 값은 날짜만 본다.
+  const expectedDate = isoDateValue(expected);
+  const actualDate = isoDateValue(actual);
+  if (expectedDate === null || actualDate === null) return null;
+  if (actualDate === expectedDate) return 0;
+  return actualDate < expectedDate ? -1 : 1;
+}
+
 function matchesPropertyValue(actual: unknown, filter: PropertyFilter): boolean {
   const values = Array.isArray(actual) ? actual : [actual];
   if (filter.operator === "=") {
@@ -399,15 +422,13 @@ function matchesPropertyValue(actual: unknown, filter: PropertyFilter): boolean 
     return values.some((value) => String(value).toLowerCase().includes(expected));
   }
 
-  const expected = numericValue(filter.value);
-  if (expected === null) return false;
   return values.some((value) => {
-    const actualNumber = numericValue(value);
-    if (actualNumber === null) return false;
-    if (filter.operator === ">") return actualNumber > expected;
-    if (filter.operator === ">=") return actualNumber >= expected;
-    if (filter.operator === "<") return actualNumber < expected;
-    return actualNumber <= expected;
+    const order = rangeOrder(value, filter.value);
+    if (order === null) return false;
+    if (filter.operator === ">") return order > 0;
+    if (filter.operator === ">=") return order >= 0;
+    if (filter.operator === "<") return order < 0;
+    return order <= 0;
   });
 }
 

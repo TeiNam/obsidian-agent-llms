@@ -219,6 +219,20 @@ describe("matchesFilter", () => {
     expect(matchesFilter(entry({ path: "Home/a.md", tags: ["urgent"] }), f)).toBe(false);
   });
 
+  it("범위 조건은 YYYY-MM-DD 날짜끼리도 비교하고, 시각이 붙은 값은 날짜만 본다", () => {
+    // 일일 보고서의 기간 질문은 수정 시각이 아니라 프론트매터 날짜로 찾는다.
+    const withDate = (date: unknown) => entry({ frontmatter: { date } });
+    const condition = (raw: string) => ({ properties: [parsePropertyFilter(raw)!] });
+
+    expect(matchesFilter(withDate("2026-12-05"), condition("date>=2026-12-01"))).toBe(true);
+    expect(matchesFilter(withDate("2026-11-30"), condition("date>=2026-12-01"))).toBe(false);
+    expect(matchesFilter(withDate("2026-12-31T10:00"), condition("date<=2026-12-31"))).toBe(true);
+    expect(matchesFilter(withDate("2026-12-01"), condition("date<2026-12-01"))).toBe(false);
+    expect(matchesFilter(withDate(["2026-11-02", "2026-12-03"]), condition("date>2026-12-01"))).toBe(true);
+    // 날짜가 아닌 값은 범위 조건에 맞지 않는다.
+    expect(matchesFilter(withDate("지난주"), condition("date>=2026-12-01"))).toBe(false);
+  });
+
   it("프론트매터 문자열·숫자·배열·중첩 속성을 필터링한다", () => {
     const target = entry({
       frontmatter: {

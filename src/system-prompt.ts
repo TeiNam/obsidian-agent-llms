@@ -63,8 +63,11 @@ function buildDateTimeContext(now: Date): string {
     `${buildDateStr(now)} (${weekday}) ${time} — ${timeZone}`,
     "This is the user's local time, refreshed on every message. Resolve relative dates" +
       ' ("today", "yesterday", "this Friday", "last month") against it instead of guessing.' +
-      " When you search the vault for a period, pass the computed YYYY-MM-DD to `search_vault`'s" +
-      " modifiedAfter/modifiedBefore rather than searching the whole vault.",
+      " When the user asks about notes from a period, find them by the date they record:" +
+      " a date in the file name (look with `list_files`) or a frontmatter date (`search_vault` with" +
+      " properties such as date>=YYYY-MM-DD and date<=YYYY-MM-DD, using the key the notes use)." +
+      " modifiedAfter/modifiedBefore filter by when a file was last edited, so use them only when" +
+      " the user asks what changed in that period or the notes carry no date.",
   ].join("\n");
 }
 
