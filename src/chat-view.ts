@@ -1,7 +1,7 @@
 import { Component, ItemView, WorkspaceLeaf, MarkdownView, TFile, Notice } from "obsidian";
 import type GeminiAssistantPlugin from "./main";
 import type { ChatMessage, ConverseMessage, ContentBlockToolUse, ChatSession } from "./types";
-import { TOOLS } from "./tool-definitions";
+import { chatTools } from "./tool-definitions";
 import { BRANDING } from "./branding";
 import { runAgentLoop, type AgentLoopEnd, type AgentLoopResult } from "./agent-loop";
 import { createStreamRenderer } from "./chat-stream-renderer";
@@ -35,16 +35,18 @@ import {
   addRegenerateButton,
   appendCitationWarning,
   lastAssistantIndex,
+  renderAnswerNotice,
   renderLoopLimit,
   renderUserMessage,
   renderWelcome,
+  storedAnswerNotices,
 } from "./chat-message-render";
 import { openLocalFilePicker, readLocalAttachment, registerFileDrop, renderFileChips } from "./chat-attachments";
 import { ChatModelBar, runEffortCommand } from "./chat-model-picker";
 import { indexVaultWithProgress } from "./chat-index-progress";
 import { activeNotePath, generateTagsForActiveNote } from "./chat-active-note";
 import { exportChatToVault } from "./chat-export";
-import { assistantRecord, toolSummaryLine, userRecord } from "./chat-memory";
+import { assistantRecord, toolSummaryLine, userRecord, type AnswerOutcome } from "./chat-memory";
 
 export const VIEW_TYPE = BRANDING.viewType;
 
@@ -291,9 +293,8 @@ export class ChatView extends ItemView {
     this.addAssistantLabel(msgEl);
     const contentEl = msgEl.createDiv({ cls: "ba-message-content" });
     await renderUntrustedMarkdown(this.app, message.content, contentEl, this);
-    // 답할 때 보인 오류·한도 안내도 다시 그린다. 세션 파일은 손으로 고칠 수 있어 오류는 글일 때만 쓴다.
-    if (typeof message.error === "string") this.showError(contentEl, message.error);
-    if (message.end !== undefined) renderLoopLimit(contentEl, message.end, this.t);
+    // 답할 때 보인 오류·한도 안내도 다시 그린다(내보내기와 같은 문구·순서).
+    for (const notice of storedAnswerNotices(message, this.t)) renderAnswerNotice(contentEl, notice);
     // 도구 진행 상자는 저장하지 않는다. 무엇을 썼는지 한 줄만 남긴다.
     const tools = toolSummaryLine(message.toolCalls, this.t);
     if (tools) msgEl.createDiv({ cls: "ba-tool-summary-line", text: tools });
@@ -336,7 +337,7 @@ export class ChatView extends ItemView {
         await this.plugin.aiClient.refreshContextWindow?.(controller.signal);
         const converseMessages = this.buildConverseMessages(sent);
         // 옵시디언 내장 도구 + MCP 도구 합치기
-        const allTools = [...TOOLS, ...(this.plugin.mcpManager?.getAllTools() ?? [])];
+        const allTools = [...chatTools(this.plugin.settings.secondBrain.enabled), ...(this.plugin.mcpManager?.getAllTools() ?? [])];
         // 오래된 메시지부터 덜어, 이번 답의 도구 결과가 들어갈 자리를 남긴다(chat-request.ts).
         trimMessages(converseMessages, allTools, this.plugin.settings);
         const contextBudgetTokens = chatTokenBudget(this.plugin.settings, allTools);
@@ -362,9 +363,9 @@ export class ChatView extends ItemView {
         });
         // 호출이 실패했다(한도 뒤 마지막 답 포함). 오류를 보이되, 읽은 것과 받은 글은 기록에 남긴다.
         if (result.error !== undefined) this.showError(contentEl, result.error);
-        this.showLoopLimit(contentEl, result.end);
+        this.showLoopLimit(contentEl, result.end, smallContext);
         // 중지한 답도 받은 데까지 기록에 남긴다.
-        this.completeResponse(msgEl, result, startTime, conversation);
+        this.completeResponse(msgEl, { ...result, ollamaSmallContext: smallContext }, startTime, conversation);
       } catch (error) {
         this.showError(contentEl, error);
       } finally {
@@ -402,12 +403,12 @@ export class ChatView extends ItemView {
   }
 
   /** 도구 한도에 걸려 끝났으면 알린다 (chat-message-render.ts). */
-  private showLoopLimit(contentEl: HTMLElement, end: AgentLoopEnd): void {
-    if (renderLoopLimit(contentEl, end, this.t)) this.scrollToBottom();
+  private showLoopLimit(contentEl: HTMLElement, end: AgentLoopEnd, smallContext: number | null): void {
+    if (renderLoopLimit(contentEl, end, this.t, smallContext)) this.scrollToBottom();
   }
 
   /** 인용 검증·응답 시간·재생성 버튼을 붙이고, 받은 텍스트와 쓴 도구를 대화 기록에 남긴다. */
-  private completeResponse(msgEl: HTMLElement, result: AgentLoopResult, startTime: number, conversation: ChatMessage[]): void {
+  private completeResponse(msgEl: HTMLElement, result: AgentLoopResult & AnswerOutcome, startTime: number, conversation: ChatMessage[]): void {
     // 인용 검증 — 모델이 지어낸 노트 경로를 표시한다.
     this.appendCitationWarning(msgEl, result.text);
 

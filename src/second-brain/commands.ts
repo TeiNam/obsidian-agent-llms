@@ -1,6 +1,6 @@
 // Second Brain 명령 팔레트 등록. 입력이 필요한 도구는 모달로 값을 받아 채팅과 같은 핸들러로 실행한다.
 
-import { Notice, TFile, MarkdownView } from "obsidian";
+import { MarkdownView, Notice, TFile, normalizePath } from "obsidian";
 import { ReviewQueueModal } from "../modals/review-queue-modal";
 import { SecondBrainInputModal } from "../modals/second-brain-modals";
 import { noticeI18n } from "../notice-i18n";
@@ -27,6 +27,9 @@ function getEditorSelection(host: SecondBrainCommandHost): string {
   return view.editor.getSelection() ?? "";
 }
 
+/** 명령 팔레트에서 지금 돌고 있는 도구. 같은 도구를 겹쳐 돌리면 같은 노트를 두 번 쓰고 LLM 비용도 두 배다. */
+const runningTools = new Set<string>();
+
 /**
  * 채팅 도구와 동일한 핸들러(ToolExecutor.execute)로 second-brain 도구를 실행하고
  * 결과를 Notice로 표시한다(명령 팔레트 경로 공용, DRY). 결과 문자열은 콘솔에도 남겨
@@ -37,12 +40,25 @@ async function runSecondBrainTool(
   toolName: string,
   input: Record<string, unknown>,
 ): Promise<void> {
+  const t = noticeI18n(host.settings.language);
+  if (runningTools.has(toolName)) {
+    new Notice(t.sbToolAlreadyRunning(toolName));
+    return;
+  }
+  // 합성·대조는 LLM 을 수십 초 부른다. 끝날 때까지 진행 알림을 띄워 둬야 멈춘 줄 알지 않는다.
+  // 핸들러가 중지 신호를 받지 않으므로 누르면 멈추는 ProgressNotice 는 쓰지 않는다.
+  const progress = new Notice(t.sbToolRunning(toolName), 0);
+  // 알림을 띄운 뒤에 잡고 알림보다 먼저 푼다. 알림 쪽이 던져도 이 도구가 영영 막히지 않는다.
+  runningTools.add(toolName);
   try {
     const result = await host.toolExecutor.execute(toolName, input);
     new Notice(result, 10000);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    new Notice(noticeI18n(host.settings.language).toolFailed(toolName, reason), 10000);
+    new Notice(t.toolFailed(toolName, reason), 10000);
+  } finally {
+    runningTools.delete(toolName);
+    progress.hide();
   }
 }
 
@@ -303,11 +319,11 @@ export function registerSecondBrainCommands(host: SecondBrainCommandHost): void 
         const gaps = collectGaps(host.indexer.getEntries(), unresolved, wikiFolder);
         await ensureWikiFolders(host.app, wikiFolder);
         await writeGapReport(host.app, wikiFolder, buildGapReport(gaps, host.settings.language));
-        new Notice(
-          gaps.length === 0
-            ? t.gapsNone
-            : t.gapsWritten(gaps.length, `${wikiFolder}/${GAP_REPORT_FILE}`)
-        );
+        const reportPath = normalizePath(`${wikiFolder}/${GAP_REPORT_FILE}`);
+        new Notice(gaps.length === 0 ? t.gapsNone : t.gapsWritten(gaps.length, reportPath));
+        // 공백이 있으면 리포트를 바로 연다. 경로만 알리면 위키 폴더에서 찾아 열어야 한다.
+        const report = host.app.vault.getAbstractFileByPath(reportPath);
+        if (gaps.length > 0 && report instanceof TFile) await host.app.workspace.getLeaf(false).openFile(report);
       } catch (error) {
         new Notice(t.gapsFailed(error instanceof Error ? error.message : String(error)));
       }

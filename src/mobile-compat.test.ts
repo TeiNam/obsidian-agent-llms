@@ -259,6 +259,26 @@ describe("모바일 배포 번들", () => {
     expect(plugin.aiClient.converse.mock.calls[0][1].some((tool: any) => tool.name === "read_note")).toBe(true);
   });
 
+  it("Second Brain 이 꺼져 있으면 채팅에 그 도구를 보내지 않고, 켜면 보낸다", async () => {
+    // 꺼져 있으면 부를 수도 없는데 설명만 요청마다 1,000토큰쯤 차지했다.
+    for (const isEnabled of [false, true]) {
+      const { plugin } = runtime();
+      await plugin.onload();
+      plugin.settings.secondBrain = { ...plugin.settings.secondBrain, enabled: isEnabled };
+      const view = plugin.registerView.mock.calls[0][1]({});
+      plugin.aiClient.converse = vi.fn(async () => ({ stopReason: "end_turn", contentBlocks: [] }));
+      Object.assign(view, {
+        messages: [{ role: "user", content: "질문" }], messagesEl: element(),
+        setGenerating: vi.fn(), addAssistantLabel: vi.fn(), scrollToBottom: vi.fn(),
+        appendCitationWarning: vi.fn(), persistHistory: vi.fn(),
+      });
+      await view.generateResponse();
+      const names = plugin.aiClient.converse.mock.calls[0][1].map((tool: any) => tool.name);
+      expect(names).toContain("read_note");
+      expect(names.includes("synthesize_topic")).toBe(isEnabled);
+    }
+  });
+
   it("응답을 받는 중에 중지하면 오류 없이 받은 데까지 대화 기록에 남긴다", async () => {
     // 예전에는 중지가 컨트롤러를 null 로 바꿔 중단을 일반 오류로 표시했고, 받던 답이 기록에서 빠졌다.
     const { plugin } = runtime();

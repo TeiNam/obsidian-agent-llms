@@ -34,6 +34,44 @@ describe("Ollama 채팅의 문맥 감지", () => {
     expect(view.messages.at(-1)).toMatchObject({ role: "assistant", content: "답" });
   });
 
+  it("4K 문맥이라 부른 도구가 하나도 돌지 않으면 '도구 결과가 너무 커졌다' 대신 문맥 경고만 남기고, 그 길이를 답에 저장한다", async () => {
+    // 지시문과 도구 설명만으로 넘쳐 도구를 건너뛴다. 범위를 좁히라는 안내는 틀린 처방이다.
+    const { plugin, requestUrl } = runtime(true, { aiBackend: "ollama", ollamaChatModel: "tiny" });
+    requestUrl.mockResolvedValue({ status: 200, json: { models: [{ name: "tiny:latest", context_length: 4096 }] } } as never);
+    await plugin.onload();
+    const view = plugin.registerView.mock.calls[0][1]({});
+    plugin.aiClient.converse = vi.fn()
+      .mockResolvedValueOnce({
+        stopReason: "tool_use",
+        contentBlocks: [{ type: "tool_use", toolUseId: "t1", name: "read_note", input: { path: "note.md" } }],
+      })
+      .mockImplementationOnce(async (_messages: unknown, _tools: unknown, onTextDelta: (delta: string) => void) => {
+        onTextDelta("답");
+        return { stopReason: "end_turn", contentBlocks: [{ type: "text", text: "답" }] };
+      });
+    const shown: Array<{ cls?: string; text?: string }> = [];
+    const recording = (): any =>
+      Object.assign(element(), {
+        createDiv: (options?: { cls?: string; text?: string }) => {
+          shown.push(options ?? {});
+          return recording();
+        },
+      });
+    Object.assign(view, {
+      messages: [{ role: "user", content: "질문" }], messagesEl: recording(),
+      setGenerating: vi.fn(), addAssistantLabel: vi.fn(), scrollToBottom: vi.fn(),
+      appendCitationWarning: vi.fn(), persistHistory: vi.fn(),
+    });
+
+    await view.generateResponse();
+
+    expect(shown).toContainEqual({ cls: "ba-citation-warning", text: view.t.ollamaContextTooSmall(4096) });
+    for (const misleading of [view.t.contextLimitAnswered, view.t.contextLimit]) {
+      expect(shown).not.toContainEqual(expect.objectContaining({ text: misleading }));
+    }
+    expect(view.messages.at(-1)).toMatchObject({ role: "assistant", end: "context-limit-answered", ollamaSmallContext: 4096 });
+  });
+
   it("Ollama 의 문맥 길이를 기다리는 사이 다른 노트를 열어도, 보낸 순간에 붙어 있던 노트를 보낸다", async () => {
     // 감지가 모델을 띄우느라 몇 분 걸릴 수 있다. 그사이 연 노트가 질문에 섞여 나가면 안 된다.
     const { plugin, requestUrl } = runtime(true, { aiBackend: "ollama", ollamaChatModel: "big" });

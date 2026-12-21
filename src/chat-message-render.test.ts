@@ -1,7 +1,33 @@
 import { describe, expect, it, vi } from "vitest";
-import { lastAssistantIndex, renderLoopLimit } from "./chat-message-render";
+import { lastAssistantIndex, renderLoopLimit, storedAnswerNotices } from "./chat-message-render";
 import { MAX_TOOL_ROUNDS } from "./agent-loop";
 import { VIEW_I18N } from "./chat-view-i18n";
+
+describe("storedAnswerNotices", () => {
+  const t = VIEW_I18N.en;
+  const answer = { role: "assistant" as const, content: "답", timestamp: 1 };
+
+  it("Ollama 문맥이 너무 작았던 답은 '도구 결과가 너무 커졌다' 대신 문맥 경고를 낸다", () => {
+    // 도구 설명만으로 넘쳐 도구가 하나도 돌지 않았다. 범위를 좁히라는 안내는 틀린 처방이다.
+    const warning = { text: t.ollamaContextTooSmall(4096), isError: false };
+
+    expect(storedAnswerNotices({ ...answer, end: "context-limit-answered", ollamaSmallContext: 4096 }, t)).toEqual([warning]);
+    expect(storedAnswerNotices({ ...answer, end: "context-limit", ollamaSmallContext: 4096 }, t)).toEqual([warning]);
+    // 다른 한도 안내는 원인이 달라 그대로 둔다. 오류는 맨 앞이다.
+    expect(storedAnswerNotices({ ...answer, end: "truncated", error: "boom", ollamaSmallContext: 4096 }, t)).toEqual([
+      { text: t.error("boom"), isError: true },
+      warning,
+      { text: t.answerTruncated, isError: true },
+    ]);
+  });
+
+  it("세션 파일에서 손으로 고친 문맥 길이는 무시한다", () => {
+    for (const bad of ["4096", -1, 0, 0.5, Number.NaN]) {
+      expect(storedAnswerNotices({ ...answer, end: "context-limit-answered", ollamaSmallContext: bad as number }, t))
+        .toEqual([{ text: t.contextLimitAnswered, isError: false }]);
+    }
+  });
+});
 
 describe("lastAssistantIndex", () => {
   it("마지막 메시지가 어시스턴트일 때만 그 인덱스를 준다", () => {

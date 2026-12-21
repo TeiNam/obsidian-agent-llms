@@ -305,7 +305,7 @@ export function filterStaleCredentials(
 export const SETTINGS_VERSION = 1;
 
 /** 업데이트 안내 창의 버전. 안내 내용을 바꿔 다시 보여 주려면 올린다(settings-migration.ts isUpdateNoticeDue). */
-export const UPDATE_NOTICE_VERSION = "1.0.5";
+export const UPDATE_NOTICE_VERSION = "1.0.6";
 
 export const DEFAULT_SETTINGS: GeminiAssistantSettings = {
   language: "en",
@@ -386,6 +386,8 @@ export interface ChatMessage {
   end?: AgentLoopEnd;
   /** 답을 받다 실패한 오류 메시지. 다시 열 때 오류 안내를 그린다 */
   error?: string;
+  /** Ollama 가 모델을 띄운 너무 작은 문맥 길이. 다시 열 때 문맥 한도 안내 대신 이 원인 경고를 그린다 */
+  ollamaSmallContext?: number;
 }
 
 // 채팅 세션 타입 (다중 대화 관리)
