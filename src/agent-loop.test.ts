@@ -396,6 +396,31 @@ describe("runAgentLoop 한 답의 문맥 예산", () => {
   });
 });
 
+describe("runAgentLoop 문맥 한도와 대화 기록", () => {
+  it("기록에는 모델이 받은 만큼 남긴다: 잘린 결과는 잘렸다고, 실행하지 않은 호출은 실행하지 않았다고 표시한다", async () => {
+    const batch: ConverseResult = {
+      stopReason: "tool_use",
+      contentBlocks: ["01.md", "02.md", "03.md"].map((path, i) =>
+        ({ type: "tool_use" as const, toolUseId: `r${i}`, name: "read_note", input: { path } })),
+    };
+    const client = fakeClient(batch, textReply("읽은 만큼으로 쓴 답"));
+    const hooks = makeHooks({ executeTool: vi.fn(async () => "가".repeat(2_000)) });
+
+    const result = await runAgentLoop({
+      client, messages: QUESTION, tools: TOOLS, signal: new AbortController().signal, webSearch: false, hooks,
+      contextBudgetTokens: 2_500,
+    });
+
+    const [whole, cut, skipped] = result.toolCalls;
+    expect(whole).not.toHaveProperty("cut");
+    expect(whole).not.toHaveProperty("skipped");
+    // 다음 턴이 잘린 노트를 끝까지 읽은 줄 알지 않게, 모델이 받은 잘린 결과와 표시를 남긴다.
+    expect(cut).toMatchObject({ cut: true });
+    expect(cut.result.endsWith(CONTEXT_CUT_MARK.trim())).toBe(true);
+    expect(skipped).toMatchObject({ skipped: true, result: CONTEXT_SKIPPED_RESULT });
+  });
+});
+
 describe("runAgentLoop 도구 라운드 뒤 오류", () => {
   it("호출이 글을 보내다 실패하면 그때까지 받은 글도 남기고 error 로 끝난다", async () => {
     // 예전에는 화면에 흘린 글을 결과에서 빼, 다시 열면 보였던 글이 사라졌다.

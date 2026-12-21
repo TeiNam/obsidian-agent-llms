@@ -281,20 +281,26 @@ async function runToolBatch(
   for (const block of blocks) {
     if (signal.aborted) return outcome(true);
     if (room <= 0) {
-      records.push(toToolCallRecord(block, CONTEXT_SKIPPED_RESULT));
+      records.push({ ...toToolCallRecord(block, CONTEXT_SKIPPED_RESULT), skipped: true });
       toolResults.push(toolResultOf(block, CONTEXT_SKIPPED_RESULT));
       continue;
     }
     const output = await hooks.executeTool(block, signal);
-    // 중지로 끝난 도구도 남긴다. 끝까지 돈 내장 도구는 이미 볼트를 바꿨다.
-    records.push(toToolCallRecord(block, output));
-    // 중지로 끝난 도구의 결과는 실패로 세지 않는다. 세면 중지가 "도구 실패" 로 끝날 수 있다.
-    if (signal.aborted) return outcome(true);
+    if (signal.aborted) {
+      // 중지로 끝난 도구도 남긴다. 끝까지 돈 내장 도구는 이미 볼트를 바꿨다.
+      // 그 결과는 실패로 세지 않는다. 세면 중지가 "도구 실패" 로 끝날 수 있다.
+      records.push(toToolCallRecord(block, output));
+      return outcome(true);
+    }
     const tracked = updateToolFailureState(failures, block.name, output, MAX_TOOL_FAILURES);
     failures = tracked.state;
     if (tracked.shouldStop) hasTooManyFailures = true;
     const fitted = fitToRoom(output, room);
-    room = fitted === output ? room - resultTokens(output) : 0;
+    const isCut = fitted !== output;
+    room = isCut ? 0 : room - resultTokens(output);
+    // 기록에는 모델이 받은 만큼 남긴다. 다음 턴이 잘린 노트를 끝까지 읽은 줄 알면 안 된다.
+    const record = toToolCallRecord(block, fitted);
+    records.push(isCut ? { ...record, cut: true } : record);
     toolResults.push(toolResultOf(block, fitted));
   }
   return outcome(false);

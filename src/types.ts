@@ -358,6 +358,10 @@ export interface ToolCallRecord {
   input: string;
   /** 실패한 호출이면 true. 성공이면 생략한다 */
   failed?: boolean;
+  /** 결과가 문맥 한도로 잘려 모델이 앞부분만 받았으면 true */
+  cut?: boolean;
+  /** 문맥 한도로 실행하지 않은 호출이면 true. 쓴 도구로 세지 않는다 */
+  skipped?: boolean;
   /** 결과 앞부분 */
   result: string;
 }

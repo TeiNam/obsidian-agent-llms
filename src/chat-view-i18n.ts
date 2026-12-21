@@ -170,6 +170,7 @@ export const VIEW_I18N = {
     toolsUsedSummary: (count: number, names: string) => `Used ${count} ${count === 1 ? "tool" : "tools"}: ${names}`,
     memoryToolsHeader: "[Tool calls made for this answer, recorded by the app. Results are shortened.]",
     memoryToolFailed: "failed",
+    memoryToolCut: "cut short",
     memoryAttachments: (paths: string) => `[Files the user attached to this message: ${paths}]`,
     toolConsecutiveFailures: "Tool execution failed 3 times (in a row or on the same tool). Stopping the tool loop to prevent further errors.",
     toolRoundLimit: (max: number) =>
@@ -366,6 +367,7 @@ ${content}`,
     toolsUsedSummary: (count: number, names: string) => `도구 ${count}회 사용: ${names}`,
     memoryToolsHeader: "[이 답을 쓰며 호출한 도구. 앱이 남긴 기록이며 결과는 줄였습니다.]",
     memoryToolFailed: "실패",
+    memoryToolCut: "중간에 잘림",
     memoryAttachments: (paths: string) => `[사용자가 이 메시지에 첨부한 파일: ${paths}]`,
     toolConsecutiveFailures: "도구 실행이 3회 실패하여(연속 또는 같은 도구) 루프를 중단합니다. 추가 오류를 방지하기 위해 중단되었습니다.",
     toolRoundLimit: (max: number) =>
@@ -562,6 +564,7 @@ ${content}`,
     toolsUsedSummary: (count: number, names: string) => `ツールを${count}回使用: ${names}`,
     memoryToolsHeader: "[この回答で呼び出したツール。アプリが記録したもので、結果は短縮しています。]",
     memoryToolFailed: "失敗",
+    memoryToolCut: "途中で切れた",
     memoryAttachments: (paths: string) => `[ユーザーがこのメッセージに添付したファイル: ${paths}]`,
     toolConsecutiveFailures: "ツール実行が3回失敗したため(連続または同じツール)、ループを停止します。",
     toolRoundLimit: (max: number) =>

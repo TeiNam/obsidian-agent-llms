@@ -78,14 +78,15 @@ export function messageTextForModel(message: ChatMessage, t: ViewLang): string {
 
 /** 다시 그린 답·내보낸 대화에 붙이는 한 줄: 쓴 도구 수와 이름. 도구가 없으면 빈 문자열 */
 export function toolSummaryLine(toolCalls: readonly ToolCallRecord[] | undefined, t: ViewLang): string {
-  const calls = recorded(toolCalls);
+  // 문맥 한도로 실행하지 않은 호출은 답하는 동안에도 보이지 않았다. 다시 그릴 때도 세지 않는다.
+  const calls = recorded(toolCalls).filter((call) => !call.skipped);
   if (calls.length === 0) return "";
   return t.toolsUsedSummary(calls.length, [...new Set(calls.map((call) => call.name))].join(", "));
 }
 
 function toolCallLine(call: ToolCallRecord, t: ViewLang): string {
-  const failed = call.failed ? ` [${t.memoryToolFailed}]` : "";
-  return `- ${call.name}(${call.input})${failed}: ${call.result}`;
+  const marks = [call.failed ? t.memoryToolFailed : "", call.cut ? t.memoryToolCut : ""].filter((mark) => mark !== "");
+  return `- ${call.name}(${call.input})${marks.map((mark) => ` [${mark}]`).join("")}: ${call.result}`;
 }
 
 // 세션 파일은 손으로 고치거나 동기화 중에 깨질 수 있다. 배열이 아니면 기록이 없는 것으로 본다.

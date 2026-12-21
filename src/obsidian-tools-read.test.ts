@@ -107,12 +107,22 @@ describe("read_notes", () => {
     );
   });
 
-  it("없는 노트는 끝에 적고, 읽은 노트는 그대로 준다", async () => {
+  it("없는 노트를 알리고, 읽은 노트는 그대로 준다", async () => {
     const result = await executorFor(NOTES).execute("read_notes", { paths: ["Daily/01.md", "Daily/31.md"] });
 
     expect(isToolError(result)).toBe(false);
     expect(result).toContain("첫날 보고");
     expect(result).toContain(TOOL_I18N.en.notFound("Daily/31.md"));
+  });
+
+  it("없는 노트와 미룬 노트를 맨 앞에 적어, 결과 뒤가 잘려도 무엇을 못 읽었는지 남는다", async () => {
+    const big = (mark: string) => `# ${mark}\n${"가".repeat(READ_NOTE_MAX_CHARS)}${mark}`;
+    const notes = { "a.md": big("에이"), "b.md": big("비"), "c.md": big("씨") };
+    const result = await executorFor(notes).execute("read_notes", { paths: ["a.md", "x.md", "b.md", "c.md"] });
+
+    expect(result.startsWith(
+      `${TOOL_I18N.en.notFound("x.md")}\n${TOOL_I18N.en.notesDeferred("c.md")}\n\n[1/2] Path: a.md`
+    )).toBe(true);
   });
 
   it("하나도 읽지 못하면 도구 실패다", async () => {

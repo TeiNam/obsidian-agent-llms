@@ -136,7 +136,8 @@ export async function bundleNotes(
     }
   }
   if (blocks.length === 0) return { text: problems.join("\n"), isError: true };
-  const trailer = deferred.length > 0 ? [...problems, deferredNotice(deferred.join(", "))] : problems;
+  // 못 읽은 노트와 미룬 노트를 맨 앞에 둔다. 결과 뒤가 문맥 한도나 대화 기록 발췌로 잘려도 이 목록은 남는다.
+  const status = deferred.length > 0 ? [...problems, deferredNotice(deferred.join(", "))] : problems;
   const numbered = blocks.map((block, i) => `[${i + 1}/${blocks.length}] ${block}`);
-  return { text: [...numbered, ...(trailer.length > 0 ? [trailer.join("\n")] : [])].join("\n\n"), isError: false };
+  return { text: [...(status.length > 0 ? [status.join("\n")] : []), ...numbered].join("\n\n"), isError: false };
 }

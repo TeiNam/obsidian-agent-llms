@@ -84,7 +84,7 @@ export const TOOLS: ToolDefinition[] = [
     name: "read_notes",
     description:
       "Read several notes in full in one call, such as every daily report of a month found with list_files or search_vault." +
-      " Each note starts with a numbered path line. Notes that could not be read are listed at the end," +
+      " Each note starts with a numbered path line. Notes that could not be read are listed first," +
       " and so are notes left for another call when one call would get too large. A very long note is cut as with read_note." +
       " PDF files are read as text from their first page.",
     input_schema: {

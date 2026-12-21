@@ -129,6 +129,24 @@ describe("messageTextForModel", () => {
   });
 });
 
+describe("문맥 한도로 잘리거나 실행하지 않은 호출", () => {
+  it("잘린 결과는 모델에게 잘렸다고 알린다", () => {
+    const answer: ChatMessage = {
+      role: "assistant", content: "", timestamp: 1, toolCalls: [{ ...record("read_note", "# 앞부분"), cut: true }],
+    };
+
+    expect(messageTextForModel(answer, t)).toBe(`${t.memoryToolsHeader}\n- read_note(a.md) [${t.memoryToolCut}]: # 앞부분`);
+  });
+
+  it("실행하지 않은 호출은 쓴 도구로 세지 않는다", () => {
+    const skipped = (name: string): ToolCallRecord => ({ ...record(name), skipped: true });
+
+    expect(toolSummaryLine([record("read_note"), skipped("read_note"), skipped("edit_note")], t))
+      .toBe(t.toolsUsedSummary(1, "read_note"));
+    expect(toolSummaryLine([skipped("read_note")], t)).toBe("");
+  });
+});
+
 describe("toolSummaryLine", () => {
   it("쓴 도구 수와 이름을 한 줄로 만들고, 없으면 빈 문자열이다", () => {
     expect(toolSummaryLine([record("read_note"), record("read_note"), record("edit_note")], t))
