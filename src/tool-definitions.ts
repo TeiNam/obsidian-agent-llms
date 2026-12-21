@@ -4,6 +4,7 @@
 // 같은 invalidStringArgs 로 인자를 검사한다.
 
 import type { ToolDefinition } from "./types";
+import { READ_NOTES_MAX_PATHS } from "./note-reader";
 
 // Obsidian 제어 도구 목록
 export const TOOLS: ToolDefinition[] = [
@@ -66,6 +67,24 @@ export const TOOLS: ToolDefinition[] = [
         },
       },
       required: ["path"],
+    },
+  },
+  {
+    name: "read_notes",
+    description:
+      "Read several notes in full in one call, such as every daily report of a month found with list_files or search_vault." +
+      " Each note starts with a numbered path line. Notes that could not be read are listed at the end," +
+      " and so are notes left for another call when one call would get too large. A very long note is cut as with read_note.",
+    input_schema: {
+      type: "object",
+      properties: {
+        paths: {
+          type: "array",
+          items: { type: "string" },
+          description: `Note file paths, up to ${READ_NOTES_MAX_PATHS} (e.g. ["Daily/2026-12-01.md", "Daily/2026-12-02.md"])`,
+        },
+      },
+      required: ["paths"],
     },
   },
   {

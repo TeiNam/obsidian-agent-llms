@@ -14,7 +14,8 @@ import { SecondBrainToolHandlers } from "./second-brain/tool-handlers";
 import { ensureWithinFolder, escapesVault } from "./second-brain/vault-path-guard";
 import { planNoteEdit, type NoteEditPlan } from "./note-edit";
 import { hasHeading, headingSections, type SectionHeading } from "./note-section";
-import { capNoteText } from "./note-reader";
+import { bundleNotes, capNoteText, notePaths, READ_NOTES_MAX_PATHS, type NoteRead } from "./note-reader";
+import { getErrorMessage } from "./error-utils";
 import { MATCHED_TEXT_MAX_CHARS } from "./index-search";
 import { withoutWindowMarks } from "./graph-rag/lexical-search";
 import { formatToolError, isToolError } from "./tool-failure-tracker";
@@ -192,6 +193,12 @@ export class ToolExecutor {
         }
         input[key] = normalizePath(value);
       }
+      // read_notes 의 paths 도 같은 검사를 거친다. 문자열이 아닌 원소는 readNotes 가 거부한다.
+      if (Array.isArray(input.paths)) {
+        const escaping = input.paths.find((p): p is string => typeof p === "string" && escapesVault(p));
+        if (escaping !== undefined) return this.toolError(this.tt.escapesVault(toolName, escaping));
+        input.paths = input.paths.map((p: unknown) => (typeof p === "string" ? normalizePath(p) : p));
+      }
       const run = () => this.executeResolved(toolName, input);
       const paths = this.changePathsForTool(toolName, input);
       // 실패 문자열을 돌려준 도구는 쓰기 전에 멈춘 것이다. 원장에 남기지 않는다.
@@ -212,6 +219,8 @@ export class ToolExecutor {
         return await this.searchVault(input.query as string, (input.limit as number) || 10, input);
       case "read_note":
         return await this.readNote(input.path as string, input.heading as string | undefined);
+      case "read_notes":
+        return await this.readNotes(input.paths);
       case "create_note":
         return await this.createNote(input.path as string, input.content as string);
       case "edit_note":
@@ -434,6 +443,28 @@ export class ToolExecutor {
     }
     // 절들을 이어 붙인 글이라 헤딩 offset 이 맞지 않는다. 이어 읽을 헤딩은 안내하지 않는다.
     return this.tt.pathHeader(file.path, capNoteText(sections.join("\n\n"), () => [], this.tt.noteCut));
+  }
+
+  /** 노트 여러 개를 한 번에 통째로 읽는다. 하나라도 읽으면 성공이고, 못 읽은 노트는 끝에 적는다. */
+  private async readNotes(raw: unknown): Promise<string> {
+    const paths = notePaths(raw);
+    if (paths === null) return this.toolError(this.tt.readNotesPaths(READ_NOTES_MAX_PATHS));
+    const reads = await Promise.all(paths.map((path) => this.readForBundle(path)));
+    const bundle = bundleNotes(reads, this.tt.notesDeferred);
+    return bundle.isError ? this.toolError(bundle.text) : bundle.text;
+  }
+
+  private async readForBundle(path: string): Promise<NoteRead> {
+    const file = this.app.vault.getAbstractFileByPath(path);
+    if (!(file instanceof TFile)) return { path, problem: this.tt.notFound(path) };
+    try {
+      const content = await this.app.vault.cachedRead(file);
+      return { path, text: this.tt.pathHeader(file.path, capNoteText(content, () => this.noteHeadings(file), this.tt.noteCut)) };
+    } catch (error) {
+      // 노트 하나를 못 읽었다고 묶음 전체를 실패시키지 않는다.
+      console.error("[obsidian-tools] read_notes 노트 읽기 실패:", path, error);
+      return { path, problem: this.tt.noteReadFailed(path, getErrorMessage(error)) };
+    }
   }
 
   /**

@@ -34,3 +34,48 @@ export function capNoteText(
   const shown = names.slice(0, CUT_HEADINGS_SHOWN).join(", ") + (names.length > CUT_HEADINGS_SHOWN ? ", …" : "");
   return `${text.slice(0, kept)}\n\n${notice(kept, text.length, shown)}`;
 }
+
+/** read_notes 한 번에 받는 경로 수 */
+export const READ_NOTES_MAX_PATHS = 50;
+/** read_notes 한 번에 보내는 글자 수. 넘치는 노트는 다음 호출로 미룬다. 노트 하나 상한보다 커야 첫 노트가 늘 들어간다. */
+export const READ_NOTES_MAX_TOTAL_CHARS = 100_000;
+
+/** read_notes 의 paths 인자. 문자열 경로 1~최대 개수가 아니면 null. 겹치는 경로는 한 번만 읽는다. */
+export function notePaths(raw: unknown): string[] | null {
+  if (!Array.isArray(raw)) return null;
+  if (!raw.every((path): path is string => typeof path === "string" && path.trim() !== "")) return null;
+  const unique = [...new Set(raw)];
+  return unique.length === 0 || unique.length > READ_NOTES_MAX_PATHS ? null : unique;
+}
+
+/** 노트 하나를 읽은 결과. text 는 경로 안내를 붙인 본문, problem 은 읽지 못한 사유 문구다. */
+export type NoteRead = { path: string; text: string } | { path: string; problem: string };
+
+/**
+ * 읽은 노트들을 한 도구 결과로 묶는다. 하나도 못 읽었으면 isError.
+ *
+ * 합이 상한을 넘는 지점부터는 뒤 노트를 모두 미룬다. 순서를 지켜야 "나머지를 다시 읽으라"가 분명하다.
+ */
+export function bundleNotes(
+  reads: readonly NoteRead[],
+  deferredNotice: (paths: string) => string
+): { text: string; isError: boolean } {
+  const blocks: string[] = [];
+  const problems: string[] = [];
+  const deferred: string[] = [];
+  let used = 0;
+  for (const read of reads) {
+    if ("problem" in read) {
+      problems.push(read.problem);
+    } else if (deferred.length > 0 || (blocks.length > 0 && used + read.text.length > READ_NOTES_MAX_TOTAL_CHARS)) {
+      deferred.push(read.path);
+    } else {
+      blocks.push(read.text);
+      used += read.text.length;
+    }
+  }
+  if (blocks.length === 0) return { text: problems.join("\n"), isError: true };
+  const trailer = deferred.length > 0 ? [...problems, deferredNotice(deferred.join(", "))] : problems;
+  const numbered = blocks.map((block, i) => `[${i + 1}/${blocks.length}] ${block}`);
+  return { text: [...numbered, ...(trailer.length > 0 ? [trailer.join("\n")] : [])].join("\n\n"), isError: false };
+}

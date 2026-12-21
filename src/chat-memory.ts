@@ -19,20 +19,31 @@ const FULL_TOOL_RECORDS = 10;
 const SHORT_TOOL_RESULT_CHARS = 100;
 /** 도구 입력 요약 한도(글자) */
 const TOOL_INPUT_SUMMARY_CHARS = 200;
+/** 경로 목록 요약 한도(글자). read_notes 로 한 달 치를 읽어도 경로가 다 남는다. */
+const TOOL_PATHS_SUMMARY_CHARS = 1000;
 /** 질문 하나에 남기는 첨부 경로 수 */
 export const MAX_ATTACHMENT_RECORDS = 20;
 
 /** 도구 호출 하나를 대화 기록용으로 줄인다. 입력은 경로나 잘린 JSON, 결과는 앞부분만 남긴다. */
 export function toToolCallRecord(block: ContentBlockToolUse, output: string): ToolCallRecord {
-  // 일부 공급자는 인자 JSON 이 null 이어도 그대로 넘긴다. 기록 때문에 루프가 멈추면 안 된다.
-  const path: unknown = block.input?.path;
-  const input = typeof path === "string" ? path : JSON.stringify(block.input) ?? "";
   return {
     name: block.name,
-    input: excerpt(input, TOOL_INPUT_SUMMARY_CHARS),
+    input: inputSummary(block.input),
     ...(isToolError(output) ? { failed: true } : {}),
     result: excerpt(output, TOOL_RESULT_EXCERPT_CHARS),
   };
+}
+
+/** 입력 요약: 경로, 경로 목록, 그 밖에는 잘린 JSON. */
+function inputSummary(input: ContentBlockToolUse["input"] | null | undefined): string {
+  // 일부 공급자는 인자 JSON 이 null 이어도 그대로 넘긴다. 기록 때문에 루프가 멈추면 안 된다.
+  const path: unknown = input?.path;
+  if (typeof path === "string") return excerpt(path, TOOL_INPUT_SUMMARY_CHARS);
+  const paths: unknown = input?.paths;
+  if (Array.isArray(paths) && paths.every((p) => typeof p === "string")) {
+    return excerpt(paths.join(", "), TOOL_PATHS_SUMMARY_CHARS);
+  }
+  return excerpt(JSON.stringify(input) ?? "", TOOL_INPUT_SUMMARY_CHARS);
 }
 
 /**

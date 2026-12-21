@@ -66,6 +66,10 @@ export const TOOL_I18N = {
     noteCut: (kept: number, total: number, headings: string) =>
       `[This note was cut at ${kept} of ${total} characters.` +
       (headings ? ` To read the rest, call read_note with one of these headings: ${headings}]` : "]"),
+    readNotesPaths: (max: number) => `paths must list 1 to ${max} note paths. Nothing was read.`,
+    noteReadFailed: (path: string, reason: string) => `Could not read: ${path} (${reason})`,
+    notesDeferred: (paths: string) =>
+      `Not read yet because this call reached its size limit. Read them with another read_notes call: ${paths}`,
     headingNotFound: (heading: string, available: string) =>
       `Heading "${heading}" was not found in this note. Headings: ${available}`,
 
@@ -187,6 +191,10 @@ export const TOOL_I18N = {
     noteCut: (kept: number, total: number, headings: string) =>
       `[노트가 길어 ${total}자 중 앞 ${kept}자만 보냈습니다.` +
       (headings ? ` 나머지는 read_note 에 다음 헤딩 중 하나를 넘겨 읽으세요: ${headings}]` : "]"),
+    readNotesPaths: (max: number) => `paths 에는 노트 경로를 1~${max}개 넣어야 합니다. 아무것도 읽지 않았습니다.`,
+    noteReadFailed: (path: string, reason: string) => `읽지 못했습니다: ${path} (${reason})`,
+    notesDeferred: (paths: string) =>
+      `한 번에 보낼 수 있는 양을 넘어 아직 읽지 않았습니다. read_notes 를 한 번 더 불러 읽으세요: ${paths}`,
     headingNotFound: (heading: string, available: string) =>
       `이 노트에 "${heading}" 헤딩이 없습니다. 헤딩 목록: ${available}`,
 
@@ -303,6 +311,11 @@ export const TOOL_I18N = {
     noteCut: (kept: number, total: number, headings: string) =>
       `[ノートが長いため、${total}文字のうち先頭の${kept}文字だけを送りました。` +
       (headings ? `残りは read_note に次の見出しのいずれかを渡して読んでください: ${headings}]` : "]"),
+    readNotesPaths: (max: number) =>
+      `paths にはノートのパスを 1〜${max} 個指定する必要があります。何も読み込んでいません。`,
+    noteReadFailed: (path: string, reason: string) => `読み込めませんでした: ${path} (${reason})`,
+    notesDeferred: (paths: string) =>
+      `一度に送れる量を超えたため、まだ読み込んでいません。read_notes をもう一度呼んで読んでください: ${paths}`,
     headingNotFound: (heading: string, available: string) =>
       `このノートに見出し「${heading}」はありません。見出し一覧: ${available}`,
 

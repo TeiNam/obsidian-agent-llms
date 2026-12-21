@@ -32,6 +32,13 @@ describe("toToolCallRecord", () => {
     expect(search.input.length).toBeLessThan(250);
   });
 
+  it("read_notes 는 읽은 경로를 모두 남긴다", () => {
+    const paths = Array.from({ length: 20 }, (_, i) => `daily/2026-12-${String(i + 1).padStart(2, "0")}.md`);
+    const record = toToolCallRecord(call("read_notes", { paths }), "본문");
+
+    expect(record.input).toBe(paths.join(", "));
+  });
+
   it("인자가 null 로 와도 멈추지 않는다", () => {
     const block = { type: "tool_use", toolUseId: "x", name: "list_files", input: null } as unknown as ContentBlockToolUse;
     expect(toToolCallRecord(block, "목록")).toEqual({ name: "list_files", input: "null", result: "목록" });
