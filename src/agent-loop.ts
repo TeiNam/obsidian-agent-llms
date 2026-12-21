@@ -8,6 +8,7 @@ import { updateToolFailureState, type ToolFailureState } from "./tool-failure-tr
 import { toToolCallRecord } from "./chat-memory";
 import { estimateTextTokens, estimateTokens } from "./token-trimmer";
 import { keptLength } from "./note-reader";
+import { getErrorMessage } from "./error-utils";
 import type {
   ContentBlock,
   ContentBlockToolUse,
@@ -60,7 +61,7 @@ export const CONTEXT_SKIPPED_RESULT = "Not run: no room is left in this answer f
  * - truncated: 답이 모델의 출력 한도에 닿아 잘렸다. 받은 글은 남긴다
  * - context-limit: 도구 결과가 이 답의 문맥 예산을 넘었고, 마지막 호출에서도 답을 마치지 못했다
  * - context-limit-answered: 도구 결과가 문맥 예산을 넘어 모은 결과로 마지막 답을 썼다
- * - error: 도구를 쓴 뒤의 호출이 실패했다. 받은 글과 도구 기록은 남기고 오류는 error 에 담는다
+ * - error: 받은 글이나 도구 기록이 있은 뒤 호출이 실패했다. 받은 글과 도구 기록은 남기고 오류는 error 에 담는다
  */
 export type AgentLoopEnd =
   | "done"
@@ -134,7 +135,7 @@ export interface AgentLoopResult {
   end: AgentLoopEnd;
   /** 실행한 도구의 요약. 다음 턴에도 모델이 이미 한 일을 알도록 대화 기록에 남긴다(chat-memory.ts). */
   toolCalls: ToolCallRecord[];
-  /** end 가 error 일 때 실패한 호출의 오류 */
+  /** 실패한 호출의 오류. end 가 error 일 때와, 한도 뒤 마지막 답이 실패해 한도 상태(round-limit 등)로 끝났을 때 담긴다 */
   error?: unknown;
 }
 
@@ -153,13 +154,13 @@ function toolUseBlocks(result: ConverseResult): ContentBlockToolUse[] {
 }
 
 /**
- * 한 라운드의 응답을 스트리밍으로 받는다. 중지되면 result 가 null 이고, 받던 글은 roundText 에 남는다.
- * 중지가 아닌 오류는 그대로 던진다.
+ * 한 라운드의 응답을 스트리밍으로 받는다. 받던 글은 끊겨도 roundText 에 남는다.
+ * 중지되면 result 가 null 이고, 중지가 아닌 오류로 끊기면 result 가 null 이고 error 에 오류가 담긴다.
  */
 async function converseRound(
   messages: ConverseMessage[],
   options: AgentLoopOptions
-): Promise<{ roundText: string; result: ConverseResult | null }> {
+): Promise<{ roundText: string; result: ConverseResult | null; error?: unknown }> {
   const { client, tools, signal, webSearch, hooks } = options;
   let roundText = "";
   const onTextDelta = (delta: string): void => {
@@ -172,9 +173,9 @@ async function converseRound(
   try {
     result = await client.converse(messages, tools, onTextDelta, signal, webSearch);
   } catch (error) {
-    if (!signal.aborted) throw error;
+    // 화면에 흘린 글은 오류가 나도 남긴다. 예전에는 던져서, 보였던 글이 기록에서 빠졌다.
     await hooks.onRoundEnd(roundText);
-    return { roundText, result: null };
+    return signal.aborted ? { roundText, result: null } : { roundText, result: null, error };
   }
   await hooks.onRoundEnd(roundText);
   // 중지된 뒤 돌아온 도구 호출은 실행하지 않는다(일부 클라이언트는 받던 블록을 그대로 돌려준다).
@@ -203,22 +204,21 @@ async function answerFromGathered(
   conversation: readonly ConverseMessage[],
   options: AgentLoopOptions,
   finalCase: FinalAnswerCase
-): Promise<{ roundText: string; end: AgentLoopEnd }> {
-  try {
-    const request = withInstruction(conversation, finalCase.instruction);
-    const { roundText, result } = await converseRound(request, { ...options, webSearch: false });
-    if (result === null) return { roundText, end: "aborted" };
-    // 출력 한도로 잘린 답을 "답했다" 고 알리면, 사용자는 끝까지 받은 줄 안다.
-    if (result.stopReason === MAX_TOKENS_STOP) return { roundText, end: "truncated" };
-    // 글 뒤에 도구를 부른 응답("더 찾아보겠습니다")은 답을 마친 게 아니다. 예전 한도 안내를 띄운다.
-    const isAnswered = roundText.trim() !== "" && toolUseBlocks(result).length === 0;
-    return { roundText, end: isAnswered ? finalCase.answered : finalCase.unanswered };
-  } catch (error) {
-    // 마지막 답은 덤이다. 실패해도(컨텍스트 초과 등) 그때까지의 도구 기록은 예전처럼 남긴다.
-    // 던지면 채팅 뷰가 응답을 기록하지 않아, 모델이 다음 턴에 한 일을 모른다.
+): Promise<{ roundText: string; end: AgentLoopEnd; error?: unknown }> {
+  const request = withInstruction(conversation, finalCase.instruction);
+  const { roundText, result, error } = await converseRound(request, { ...options, webSearch: false });
+  // 마지막 답이 실패해도(컨텍스트 초과 등) 도구 기록은 남기고, 오류는 한도 안내와 함께 보인다.
+  // 예전에는 오류를 삼켜, 사용자는 한도 안내만 보고 무엇이 실패했는지 몰랐다.
+  if (error !== undefined) {
     console.error("[agent-loop] 도구 한도 뒤 마지막 답 호출 실패:", error);
-    return { roundText: "", end: finalCase.unanswered };
+    return { roundText, end: finalCase.unanswered, error };
   }
+  if (result === null) return { roundText, end: "aborted" };
+  // 출력 한도로 잘린 답을 "답했다" 고 알리면, 사용자는 끝까지 받은 줄 안다.
+  if (result.stopReason === MAX_TOKENS_STOP) return { roundText, end: "truncated" };
+  // 글 뒤에 도구를 부른 응답("더 찾아보겠습니다")은 답을 마친 게 아니다. 예전 한도 안내를 띄운다.
+  const isAnswered = roundText.trim() !== "" && toolUseBlocks(result).length === 0;
+  return { roundText, end: isAnswered ? finalCase.answered : finalCase.unanswered };
 }
 
 /** 한 응답의 도구 호출을 차례로 실행한 결과 */
@@ -315,22 +315,22 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
   const answerAndFinish = async (finalCase: FinalAnswerCase): Promise<AgentLoopResult> => {
     const final = await answerFromGathered(conversation, options, finalCase);
     text += final.roundText;
-    return finish(final.end);
+    return finish(final.end, final.error);
   };
 
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
     if (signal.aborted) return finish("aborted");
 
-    let reply: Awaited<ReturnType<typeof converseRound>>;
-    try {
-      reply = await converseRound(conversation, options);
-    } catch (error) {
-      // 아무것도 받지 못했으면 예전처럼 던진다. 도구를 쓴 뒤라면 읽은 것과 받은 글을 버리지 않는다.
-      if (toolCalls.length === 0 && text === "") throw error;
-      console.error("[agent-loop] 도구 라운드 뒤 호출 실패:", error);
-      return finish("error", error);
-    }
+    const reply = await converseRound(conversation, options);
     text += reply.roundText;
+    if (reply.error !== undefined) {
+      // 아무것도 받지 못했으면 예전처럼 던진다. 받은 글이나 읽은 것이 있으면 버리지 않는다.
+      if (toolCalls.length === 0 && text === "") {
+        throw reply.error instanceof Error ? reply.error : new Error(getErrorMessage(reply.error));
+      }
+      console.error("[agent-loop] 호출 실패:", reply.error);
+      return finish("error", reply.error);
+    }
     if (reply.result === null) return finish("aborted");
 
     conversation.push({ role: "assistant", content: toAssistantContent(reply.result.contentBlocks) });

@@ -256,7 +256,8 @@ describe("runAgentLoop", () => {
     expect(hooks.onRoundEnd).toHaveBeenLastCalledWith("부분");
   });
 
-  it("마지막 답 호출이 실패하면 지금처럼 round-limit 으로 끝나고 도구 기록을 남긴다", async () => {
+  it("마지막 답 호출이 실패하면 round-limit 으로 끝나고 도구 기록과 함께 오류를 돌려준다", async () => {
+    // 예전에는 오류를 삼켜, 사용자는 한도 안내만 보고 무엇이 실패했는지 몰랐다.
     const client = fakeClient(...toolRounds(MAX_TOOL_ROUNDS), async () => {
       throw new Error("API error 400: input is too long");
     });
@@ -266,6 +267,7 @@ describe("runAgentLoop", () => {
 
     expect(result).toMatchObject({ text: "", end: "round-limit" });
     expect(result.toolCalls).toHaveLength(MAX_TOOL_ROUNDS);
+    expect((result.error as Error).message).toBe("API error 400: input is too long");
     expect(errorSpy).toHaveBeenCalled();
     errorSpy.mockRestore();
   });
@@ -314,7 +316,7 @@ describe("runAgentLoop", () => {
     expect(client.requests[3].at(-1)!.content.at(-1)).toEqual({ text: TOOL_FAILURE_INSTRUCTION });
   });
 
-  it("도구 실패 한도 뒤 마지막 답 호출이 실패하면 tool-failures 로 끝나고 도구 기록을 남긴다", async () => {
+  it("도구 실패 한도 뒤 마지막 답 호출이 실패하면 tool-failures 로 끝나고 도구 기록과 오류를 남긴다", async () => {
     const client = fakeClient(toolReply("edit_note", "a"), toolReply("edit_note", "b"), toolReply("edit_note", "c"), async () => {
       throw new Error("API error 400");
     });
@@ -325,6 +327,7 @@ describe("runAgentLoop", () => {
 
     expect(result).toMatchObject({ text: "", end: "tool-failures" });
     expect(result.toolCalls).toHaveLength(3);
+    expect((result.error as Error).message).toBe("API error 400");
     expect(errorSpy).toHaveBeenCalled();
     errorSpy.mockRestore();
   });
@@ -388,6 +391,22 @@ describe("runAgentLoop 한 답의 문맥 예산", () => {
 });
 
 describe("runAgentLoop 도구 라운드 뒤 오류", () => {
+  it("호출이 글을 보내다 실패하면 그때까지 받은 글도 남기고 error 로 끝난다", async () => {
+    // 예전에는 화면에 흘린 글을 결과에서 빼, 다시 열면 보였던 글이 사라졌다.
+    const client = fakeClient(toolReply("read_note", "t1"), async (emit) => {
+      emit("반쯤 쓴 답");
+      throw new Error("API error 500");
+    });
+    const hooks = makeHooks();
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const result = await run(client, hooks);
+
+    expect(result).toMatchObject({ text: "반쯤 쓴 답", end: "error" });
+    expect(hooks.onRoundEnd).toHaveBeenLastCalledWith("반쯤 쓴 답");
+    errorSpy.mockRestore();
+  });
+
   it("도구를 쓴 뒤의 호출이 실패하면 던지지 않고, 받은 글과 도구 기록에 오류를 붙여 error 로 끝난다", async () => {
     const client = fakeClient(
       {

@@ -355,8 +355,8 @@ export class ChatView extends ItemView {
             },
           },
         });
-        // 도구를 쓴 뒤 호출이 실패했다. 오류를 보이되, 읽은 것과 받은 글은 기록에 남긴다.
-        if (end === "error") this.showError(contentEl, error);
+        // 호출이 실패했다(한도 뒤 마지막 답 포함). 오류를 보이되, 읽은 것과 받은 글은 기록에 남긴다.
+        if (error !== undefined) this.showError(contentEl, error);
         this.showLoopLimit(contentEl, end);
         // 중지한 답도 받은 데까지 기록에 남긴다.
         this.completeResponse(msgEl, text, startTime, toolCalls);

@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { AWS_NODE_PACKAGES, NODE_BUILTINS, nodeSubbundle } from "../esbuild-node-subbundle.mjs";
 import { runInNewContext } from "node:vm";
 import * as obsidian from "./__mocks__/obsidian";
+import { MAX_TOOL_ROUNDS } from "./agent-loop";
 
 // 실제 배포 진입점을 실행한다. 모바일에서는 Node 전역과 네이티브 require를 제공하지 않는다.
 const bundle = (await build({
@@ -431,6 +432,39 @@ describe("모바일 배포 번들", () => {
     expect(shown.some((o) => o.cls === "ba-error" && String(o.text).includes("API error 500"))).toBe(true);
     expect(view.messages.at(-1)).toMatchObject({ role: "assistant", toolCalls: [expect.objectContaining({ name: "read_note" })] });
     expect(persistHistory).toHaveBeenCalledTimes(1);
+  });
+
+  it("도구 한도 뒤 마지막 답 호출이 실패하면 한도 안내와 함께 오류도 보인다", async () => {
+    // 예전에는 오류를 삼키고 한도 안내만 띄워, 무엇이 실패했는지 알 수 없었다.
+    const { plugin } = runtime();
+    await plugin.onload();
+    const view = plugin.registerView.mock.calls[0][1]({});
+    let calls = 0;
+    plugin.aiClient.converse = vi.fn(async () => {
+      calls += 1;
+      if (calls > MAX_TOOL_ROUNDS) throw new Error("API error 400: input is too long");
+      return { stopReason: "tool_use", contentBlocks: [{ type: "tool_use", toolUseId: `t${calls}`, name: "read_note", input: { path: "note.md" } }] };
+    });
+    const shown: Array<{ cls?: string; text?: string }> = [];
+    const recording = (): any =>
+      Object.assign(element(), {
+        createDiv: (options?: { cls?: string; text?: string }) => {
+          shown.push(options ?? {});
+          return recording();
+        },
+      });
+    Object.assign(view, {
+      messages: [{ role: "user", content: "질문" }], messagesEl: recording(),
+      setGenerating: vi.fn(), addAssistantLabel: vi.fn(), scrollToBottom: vi.fn(),
+      appendCitationWarning: vi.fn(), persistHistory: vi.fn(),
+    });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await view.generateResponse();
+
+    expect(shown.some((o) => o.cls === "ba-error" && String(o.text).includes("input is too long"))).toBe(true);
+    expect(view.messages.at(-1)?.toolCalls).toHaveLength(MAX_TOOL_ROUNDS);
+    vi.restoreAllMocks();
   });
 
   it("응답이 실패해도 보낸 질문은 대화 기록에 남는다", async () => {
