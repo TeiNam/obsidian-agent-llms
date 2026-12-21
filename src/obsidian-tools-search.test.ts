@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
 import * as fc from "fast-check";
 import { TFile } from "obsidian";
-import { ToolExecutor, SEARCH_RESULT_I18N } from "./obsidian-tools";
+import { ToolExecutor } from "./obsidian-tools";
+import { SEARCH_RESULT_I18N } from "./search-result-i18n";
 import type { VaultIndexer, GraphRagResult, GraphRagSearchItem } from "./vault-indexer";
 import { TOOL_I18N } from "./tool-result-i18n";
 
