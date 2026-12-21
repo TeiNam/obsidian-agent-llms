@@ -1,6 +1,7 @@
 // read_note·read_notes 가 모델에 보내는 노트 본문 — 길이 상한과, 잘린 뒤 이어 읽을 헤딩 안내
 
 import type { SectionHeading } from "./note-section";
+import { throwIfAborted } from "./abort-utils";
 
 /**
  * 모델에 보내는 노트 글자 수 상한. noteChars 는 노트(첨부) 하나, bundleChars 는 read_notes 한 번(첨부 전체)이다.
@@ -103,14 +104,15 @@ export type NoteRead = { path: string; text: string } | { path: string; problem:
 /**
  * 노트들을 차례로 읽어 한 도구 결과로 묶는다. 하나도 못 읽었으면 isError.
  *
- * 합이 maxChars 를 넘는 노트부터는 뒤 노트를 모두 미루고, 미룬 뒤의 노트는 읽지도 않는다.
+ * 합이 maxChars 를 넘는 노트부터는 뒤 노트를 모두 미루고, 미룬 뒤의 노트는 읽지도 않는다. 중지되면 중지 오류를 던진다.
  * 순서를 지켜야 "나머지를 다시 읽으라"가 분명하다. 예전에는 다 읽은 뒤 묶어, 보내지 않을 파일(PDF 포함)까지 읽었다.
  */
 export async function bundleNotes(
   paths: readonly string[],
   read: (path: string) => Promise<NoteRead>,
   maxChars: number,
-  deferredNotice: (paths: string) => string
+  deferredNotice: (paths: string) => string,
+  signal?: AbortSignal
 ): Promise<{ text: string; isError: boolean }> {
   const blocks: string[] = [];
   const problems: string[] = [];
@@ -121,6 +123,8 @@ export async function bundleNotes(
       deferred.push(path);
       continue;
     }
+    // 노트를 50개까지 읽으므로 Stop 을 누르면 다음 노트부터 읽지 않는다.
+    throwIfAborted(signal);
     const note = await read(path);
     if ("problem" in note) {
       problems.push(note.problem);

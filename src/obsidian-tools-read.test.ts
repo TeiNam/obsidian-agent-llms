@@ -157,6 +157,22 @@ describe("read_notes", () => {
     expect(result).toContain(TOOL_I18N.en.notesDeferred("b.md"));
   });
 
+  it("중지하면 남은 노트를 읽지 않고 중지 오류로 끝난다", async () => {
+    // 예전에는 Stop 을 눌러도 노트 50개(PDF 포함)를 끝까지 읽은 뒤에야 멈췄다.
+    const controller = new AbortController();
+    const app = appWithNotes({ "a.md": "가", "b.md": "나", "c.md": "다" });
+    const cachedRead = vi.spyOn(app.vault, "cachedRead").mockImplementation(async (file: unknown) => {
+      if ((file as TFile).path === "b.md") controller.abort();
+      return "본문";
+    });
+    const executor = new ToolExecutor(app, {} as any, () => "templates");
+
+    const reading = executor.execute("read_notes", { paths: ["a.md", "b.md", "c.md"] }, controller.signal);
+
+    await expect(reading).rejects.toMatchObject({ name: "AbortError" });
+    expect(cachedRead).toHaveBeenCalledTimes(2);
+  });
+
   it("같은 경로를 두 번 넘겨도 한 번만 읽는다", async () => {
     const result = await executorFor(NOTES).execute("read_notes", { paths: ["Daily/01.md", "Daily/01.md"] });
 

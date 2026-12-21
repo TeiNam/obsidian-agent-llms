@@ -61,6 +61,24 @@ describe("readPdfPages", () => {
     expect(text?.endsWith("[cut 2 2-3]")).toBe(true);
   });
 
+  it("중지하면 남은 쪽을 읽지 않는다", async () => {
+    const controller = new AbortController();
+    const opened: number[] = [];
+    const doc: PdfDocument = {
+      numPages: 3,
+      getPage: async (pageNumber: number) => {
+        opened.push(pageNumber);
+        if (pageNumber === 2) controller.abort();
+        return { getTextContent: async () => ({ items: [{ str: "쪽", hasEOL: false }] }) };
+      },
+    };
+
+    const reading = readPdfPages(doc, { from: 1, to: 3 }, 1_000, cutNotice, 0, controller.signal);
+
+    await expect(reading).rejects.toMatchObject({ name: "AbortError" });
+    expect(opened).toEqual([1, 2]);
+  });
+
   it("글이 한 자도 없으면(스캔한 PDF) null", async () => {
     expect(await readPdfPages(fakeDocument(["", " "]), { from: 1, to: 2 }, 1_000, cutNotice)).toBeNull();
   });

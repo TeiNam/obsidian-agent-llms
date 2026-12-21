@@ -26,47 +26,17 @@ import {
   type ReadLimits,
 } from "./note-reader";
 import { getErrorMessage } from "./error-utils";
+import { isAbortError } from "./abort-utils";
 import { readPdfFile } from "./pdf-reader";
 import { BINARY_ATTACHMENT_EXTENSIONS } from "./provider-utils";
 import { NON_TEXT_EXTENSIONS } from "./file-extension-utils";
-import { MATCHED_TEXT_MAX_CHARS } from "./index-search";
+import { comesFromSections, excerptLimit } from "./search-excerpt";
 import { withoutWindowMarks } from "./graph-rag/lexical-search";
 import { formatToolError, isToolError } from "./tool-failure-tracker";
 import type { AiChangeLedger } from "./ai-change-ledger";
 
-/** 한 번의 검색 결과에 싣는 발췌의 대략적 총량. 결과가 많으면 결과마다 발췌를 줄인다. */
-const SEARCH_EXCERPT_BUDGET_CHARS = 20_000;
-/** 결과가 아무리 많아도 결과마다 보이는 발췌 길이(1.0.1까지의 상한). */
-const MIN_EXCERPT_CHARS = 500;
-
-/**
- * 결과 수에 맞춘 결과당 발췌 상한. 10개까지는 2,000자이고, 더 많으면 줄인다(최소 500자).
- * 도구 결과는 루프 안에서 줄지 않고 라운드마다 다시 보내므로, 한 번의 검색이 대화를 채우면
- * 이어지는 라운드가 문맥 한도를 넘는다.
- */
-function excerptLimit(resultCount: number): number {
-  const share = Math.floor(SEARCH_EXCERPT_BUDGET_CHARS / Math.max(1, resultCount));
-  return Math.max(MIN_EXCERPT_CHARS, Math.min(MATCHED_TEXT_MAX_CHARS, share));
-}
-
-/** 맞은 글이 어느 절에서 나왔는지 대볼 줄의 최소 길이. 짧은 줄(`# 진행`, `---`)은 절마다 겹친다. */
-const SECTION_PROBE_MIN_CHARS = 8;
 /** 바이너리인지 NUL 을 찾아볼 앞부분 길이(git 과 같은 8,000) */
 const BINARY_SNIFF_CHARS = 8_000;
-
-/**
- * 맞은 글이 이 절들에서 나왔는지. 청크는 다음 절로 넘어가기도 하므로 통째 포함은 보지 않고,
- * 충분히 긴 줄 하나라도 절 안에 있으면 그렇다고 본다. 대볼 줄이 없으면 판단하지 않는다(true).
- * `#` 로 시작하는 줄은 대보지 않는다. 코드 블록의 `# 주석` 은 같은 이름의 헤딩 줄(`## 주석`)에 들어 있다.
- */
-function comesFromSections(sections: readonly string[], matched: string): boolean {
-  const probes = matched
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.length >= SECTION_PROBE_MIN_CHARS && !line.startsWith("#"));
-  if (probes.length === 0) return true;
-  return sections.some((section) => probes.some((probe) => section.includes(probe)));
-}
 
 /** 확장자로 본 PDF 여부 */
 function isPdf(file: TFile): boolean {
@@ -141,7 +111,8 @@ export class ToolExecutor {
     return formatToolError(message, this.getLocale?.());
   }
 
-  async execute(toolName: string, rawInput: Record<string, unknown>): Promise<string> {
+  /** 도구를 실행해 모델에 돌려줄 결과를 만든다. signal 로 중지하면 읽던 노트·PDF 쪽에서 멈추고 중지 오류를 던진다. */
+  async execute(toolName: string, rawInput: Record<string, unknown>, signal?: AbortSignal): Promise<string> {
     try {
       // null은 생략으로 본다. 그대로 두면 `join(null)`처럼 문자열 연산에서 "null"이 본문에 들어간다.
       const input = Object.fromEntries(
@@ -176,20 +147,22 @@ export class ToolExecutor {
         if (escaping !== undefined) return this.toolError(this.tt.escapesVault(toolName, escaping));
         input.paths = input.paths.map((p: unknown) => (typeof p === "string" ? normalizePath(p) : p));
       }
-      const run = () => this.executeResolved(toolName, input);
+      const run = () => this.executeResolved(toolName, input, signal);
       const paths = this.changePathsForTool(toolName, input);
       // 실패 문자열을 돌려준 도구는 쓰기 전에 멈춘 것이다. 원장에 남기지 않는다.
       return this.changeLedger && paths.length > 0
         ? await this.changeLedger.run(toolName, paths, run, isToolError)
         : await run();
     } catch (error) {
+      if (isAbortError(error, signal)) throw error;
       return this.toolError(`${toolName}: ${(error as Error).message}`);
     }
   }
 
   private async executeResolved(
     toolName: string,
-    input: Record<string, unknown>
+    input: Record<string, unknown>,
+    signal?: AbortSignal
   ): Promise<string> {
     switch (toolName) {
       case "search_vault":
@@ -199,10 +172,11 @@ export class ToolExecutor {
           input.path as string,
           input.heading as string | undefined,
           input.pages as string | undefined,
-          input.offset
+          input.offset,
+          signal
         );
       case "read_notes":
-        return await this.readNotes(input.paths);
+        return await this.readNotes(input.paths, signal);
       case "create_note":
         return await this.createNote(input.path as string, input.content as string);
       case "edit_note":
@@ -405,7 +379,13 @@ export class ToolExecutor {
     );
   }
 
-  private async readNote(path: string, heading?: string, pages?: string, rawOffset?: unknown): Promise<string> {
+  private async readNote(
+    path: string,
+    heading?: string,
+    pages?: string,
+    rawOffset?: unknown,
+    signal?: AbortSignal
+  ): Promise<string> {
     const file = this.app.vault.getAbstractFileByPath(path);
     if (!file || !(file instanceof TFile)) {
       return this.toolError(this.tt.notFound(path));
@@ -414,7 +394,7 @@ export class ToolExecutor {
     if (offset === null) return this.toolError(this.tt.offsetInvalid(String(rawOffset)));
     // PDF 에는 헤딩이 없다. 쪽 범위(pages)로 나눠 읽는다.
     if (isPdf(file) || !heading?.trim()) {
-      const read = await this.readWhole(file, pages, offset);
+      const read = await this.readWhole(file, pages, offset, signal);
       return "problem" in read ? this.toolError(read.problem) : read.text;
     }
     const content = await this.readText(file);
@@ -435,10 +415,11 @@ export class ToolExecutor {
   }
 
   /** 노트 여러 개를 한 번에 통째로 읽는다. 하나라도 읽으면 성공이고, 못 읽은 노트는 끝에 적는다. */
-  private async readNotes(raw: unknown): Promise<string> {
+  private async readNotes(raw: unknown, signal?: AbortSignal): Promise<string> {
     const paths = notePaths(raw);
     if (paths === null) return this.toolError(this.tt.readNotesPaths(READ_NOTES_MAX_PATHS));
-    const bundle = await bundleNotes(paths, (path) => this.readForBundle(path), this.readLimits.bundleChars, this.tt.notesDeferred);
+    const read = (path: string) => this.readForBundle(path, signal);
+    const bundle = await bundleNotes(paths, read, this.readLimits.bundleChars, this.tt.notesDeferred, signal);
     return bundle.isError ? this.toolError(bundle.text) : bundle.text;
   }
 
@@ -447,10 +428,15 @@ export class ToolExecutor {
    * 파일명을 마크다운 제목으로 붙이면 edit_note의 find에 가짜 원문이 섞여 경로 줄만 붙인다.
    * PDF 는 쪽마다 글을 뽑고, 그 밖의 바이너리(이미지 등)는 읽지 않는다.
    */
-  private async readWhole(file: TFile, pages?: string, offset = 0): Promise<{ text: string } | { problem: string }> {
+  private async readWhole(
+    file: TFile,
+    pages?: string,
+    offset = 0,
+    signal?: AbortSignal
+  ): Promise<{ text: string } | { problem: string }> {
     const { noteChars } = this.readLimits;
     if (isPdf(file)) {
-      const read = await readPdfFile(this.app.vault, file, pages, noteChars, this.tt, offset);
+      const read = await readPdfFile(this.app.vault, file, pages, noteChars, this.tt, offset, signal);
       return "problem" in read ? read : { text: this.tt.pathHeader(file.path, read.text) };
     }
     const content = await this.readText(file);
@@ -469,12 +455,13 @@ export class ToolExecutor {
     return content.slice(0, BINARY_SNIFF_CHARS).includes("\0") ? null : content;
   }
 
-  private async readForBundle(path: string): Promise<NoteRead> {
+  private async readForBundle(path: string, signal?: AbortSignal): Promise<NoteRead> {
     const file = this.app.vault.getAbstractFileByPath(path);
     if (!(file instanceof TFile)) return { path, problem: this.tt.notFound(path) };
     try {
-      return { path, ...(await this.readWhole(file)) };
+      return { path, ...(await this.readWhole(file, undefined, 0, signal)) };
     } catch (error) {
+      if (isAbortError(error, signal)) throw error;
       // 노트 하나를 못 읽었다고 묶음 전체를 실패시키지 않는다.
       console.error("[obsidian-tools] read_notes 노트 읽기 실패:", path, error);
       return { path, problem: this.tt.noteReadFailed(path, getErrorMessage(error)) };

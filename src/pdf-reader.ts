@@ -4,6 +4,7 @@
 
 import { loadPdfJs, type TFile, type Vault } from "obsidian";
 import { keptLength } from "./note-reader";
+import { throwIfAborted } from "./abort-utils";
 
 /** PDF.js 의 글 조각. 표시용 조각(marked content)에는 str 이 없다. */
 interface PdfTextItem {
@@ -82,12 +83,15 @@ export async function readPdfPages(
   range: PageRange,
   maxChars: number,
   cutNotice: (page: number, rest: string, offset: number) => string,
-  offset = 0
+  offset = 0,
+  signal?: AbortSignal
 ): Promise<string | null> {
   const blocks: string[] = [];
   let used = 0;
   let hasText = false;
   for (let page = range.from; page <= range.to; page++) {
+    // 쪽이 수천 개인 PDF 도 Stop 을 누르면 다음 쪽부터 읽지 않는다.
+    throwIfAborted(signal);
     const full = pageText((await (await doc.getPage(page)).getTextContent()).items);
     hasText = hasText || full !== "";
     const skipped = page === range.from ? offset : 0;
@@ -116,7 +120,8 @@ export async function readPdfFile(
   pages: string | undefined,
   maxChars: number,
   labels: PdfReadLabels,
-  offset = 0
+  offset = 0,
+  signal?: AbortSignal
 ): Promise<{ text: string } | { problem: string }> {
   const pdfjs = (await loadPdfJs()) as PdfJs;
   const data = new Uint8Array(await vault.readBinary(file));
@@ -125,7 +130,7 @@ export async function readPdfFile(
     const doc = await task.promise;
     const range = pageRange(pages, doc.numPages);
     if (range === null) return { problem: labels.pdfPages(pages ?? "", doc.numPages) };
-    const text = await readPdfPages(doc, range, maxChars, labels.pdfCut, offset);
+    const text = await readPdfPages(doc, range, maxChars, labels.pdfCut, offset, signal);
     if (text === null) return { problem: labels.pdfNoText(file.path) };
     return text === "" ? { problem: labels.offsetPastEnd(offset) } : { text };
   } finally {
