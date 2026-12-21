@@ -151,9 +151,8 @@ export class OllamaClient implements IAiClient {
 		const providerMessages = toOllamaMessages(messages);
 		// Ollama는 effort 규격이 없고 이 프로젝트는 temperature를 전송하지 않으므로,
 		// 샘플링은 모델·서버의 기본 설정을 그대로 사용한다.
-		const options: Record<string, unknown> = {
-			num_predict: this.settings.maxTokens,
-		};
+		// num_predict 는 싣지 않는다. 빼면 모델이 멈출 때까지(문맥이 찰 때까지) 답한다.
+		const options: Record<string, unknown> = {};
 		const body: Record<string, unknown> = {
 			model: this.settings.ollamaChatModel,
 			messages: [
@@ -466,17 +465,17 @@ export class OllamaClient implements IAiClient {
 	/**
 	 * 경량 비스트리밍 호출(Req 8.x).
 	 * 도구 없는 {base}/api/chat (stream:false) 단일 호출로 텍스트만 추출한다.
-	 * maxTokens 인자 적용, 기본값 1024(Req 8.2, 8.3). 텍스트 부재 시 오류(Req 8.5).
+	 * maxTokens 인자 적용, 기본값 1024, null 이면 싣지 않는다(Req 8.2, 8.3). 텍스트 부재 시 오류(Req 8.5).
 	 */
 	async converseLight(
 		prompt: string,
 		systemPrompt = "You are a helpful assistant. Respond only in JSON.",
-		maxTokens = DEFAULT_LIGHT_MAX_TOKENS
+		maxTokens: number | null = DEFAULT_LIGHT_MAX_TOKENS
 	): Promise<{ text: string }> {
 		const base = this.baseUrl();
 		const url = `${base}/api/chat`;
 		// Ollama는 effort 규격이 없으므로 출력 길이만 제한한다.
-		const lightOptions: Record<string, unknown> = { num_predict: maxTokens };
+		const lightOptions: Record<string, unknown> = maxTokens === null ? {} : { num_predict: maxTokens };
 		const body = {
 			model: this.settings.ollamaChatModel,
 			messages: [

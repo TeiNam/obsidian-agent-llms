@@ -67,8 +67,6 @@ export const I18N = {
     embeddingModel: "Embedding model",
     embeddingModelDesc: "Gemini embedding model ID (used for vault document indexing)",
     genSettings: "Generation settings",
-    maxTokens: "Max tokens",
-    maxTokensDesc: "Maximum response tokens",
     effortLabel: "Reasoning effort",
     effortDesc:
       "Reasoning depth for the selected model. Replaces temperature on models that support it.",
@@ -271,8 +269,6 @@ export const I18N = {
     embeddingModel: "임베딩 모델",
     embeddingModelDesc: "Gemini 임베딩 모델 ID (볼트 문서 인덱싱에 사용)",
     genSettings: "생성 설정",
-    maxTokens: "최대 토큰",
-    maxTokensDesc: "응답 최대 토큰 수",
     effortLabel: "추론 강도 (Effort)",
     effortDesc:
       "선택한 모델의 추론 깊이입니다. 지원 모델에서는 temperature 대신 이 값을 사용합니다.",
@@ -475,8 +471,6 @@ export const I18N = {
     embeddingModel: "埋め込みモデル",
     embeddingModelDesc: "Gemini埋め込みモデルID（ボルトドキュメントのインデックスに使用）",
     genSettings: "生成設定",
-    maxTokens: "最大トークン数",
-    maxTokensDesc: "応答の最大トークン数",
     effortLabel: "推論強度 (Effort)",
     effortDesc:
       "選択したモデルの推論の深さです。対応モデルでは temperature の代わりにこの値を使用します。",

@@ -26,6 +26,10 @@ describe("dropRemovedSettings: 없앤 기능의 설정 키", () => {
     expect(dropRemovedSettings(loaded)).toEqual({ language: "ko" });
   });
 
+  it("1.0.4 에 없앤 최대 토큰 설정도 버린다", () => {
+    expect(dropRemovedSettings({ language: "ko", maxTokens: 32000 })).toEqual({ language: "ko" });
+  });
+
   it("입력 객체는 바꾸지 않는다", () => {
     const loaded = { todoFolder: "ToDo" };
     dropRemovedSettings(loaded);

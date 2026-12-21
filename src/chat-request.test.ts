@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildConverseMessages, chatReadLimits, hasWebSearchMcp, trimMessages } from "./chat-request";
+import { buildConverseMessages, chatReadLimits, chatTokenBudget, hasWebSearchMcp, trimMessages } from "./chat-request";
 import { DEFAULT_READ_LIMITS } from "./note-reader";
 import { VIEW_I18N } from "./chat-view-i18n";
 import { DEFAULT_SETTINGS, type ChatMessage, type ConverseMessage } from "./types";
@@ -103,5 +103,14 @@ describe("chatReadLimits", () => {
     expect(big.noteChars).toBeGreaterThan(legacy.noteChars);
     expect(legacy.noteChars).toBeGreaterThan(DEFAULT_READ_LIMITS.noteChars);
     expect(big.bundleChars).toBeGreaterThan(big.noteChars);
+  });
+});
+
+describe("chatTokenBudget", () => {
+  it("입력과 출력이 한도를 나눠 쓰는 모델은 모델의 최대 출력 몫을 남긴다", () => {
+    // GPT-5: 문맥 400K 중 출력 128K. 최대 출력을 다 쓸 수 있게 입력은 272K 안쪽이어야 한다.
+    const budget = chatTokenBudget({ ...DEFAULT_SETTINGS, aiBackend: "openai", openaiChatModel: "gpt-5.1" }, []);
+
+    expect(budget).toBeLessThanOrEqual(400_000 - 128_000);
   });
 });

@@ -240,9 +240,8 @@ export class GeminiClient {
     const fullSystemPrompt = buildSystemPrompt(this.settings);
 
     const contents = this.convertMessages(messages);
-    const generationConfig: Record<string, unknown> = {
-      maxOutputTokens: this.settings.maxTokens,
-    };
+    // maxOutputTokens 는 싣지 않는다. 빼면 모델의 최대 출력까지 답한다.
+    const generationConfig: Record<string, unknown> = {};
     // 추론 강도(thinkingConfig.thinkingLevel)를 병합한다.
     // 미지원 모델에서는 빈 객체이므로 파라미터가 생략된다.
     Object.assign(
@@ -506,19 +505,19 @@ export class GeminiClient {
 
   /**
    * 경량 converse 호출 (시스템 프롬프트/스킬 없이, 낮은 maxTokens)
-   * 분류, 요약 등 간단한 작업에 사용
+   * 분류, 요약 등 간단한 작업에 사용. maxTokens 가 null 이면 모델의 최대 출력까지 받는다.
    */
   async converseLight(
     userText: string,
     systemText = "You are a helpful assistant. Respond only in JSON.",
-    maxTokens = 1024
+    maxTokens: number | null = 1024
   ): Promise<{ text: string }> {
     const model = this.settings.chatModel;
     const url = `${GEMINI_BASE}/models/${model}:generateContent`;
 
     // 분류·요약은 짧고 결정적인 출력이 바람직하므로 최저 강도를 쓴다.
     const lightGenConfig: Record<string, unknown> = {
-      maxOutputTokens: maxTokens,
+      ...(maxTokens === null ? {} : { maxOutputTokens: maxTokens }),
       ...buildEffortParams("gemini", model, "minimal"),
     };
 

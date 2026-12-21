@@ -7,7 +7,7 @@ import { Notice } from "obsidian";
 import type GeminiAssistantPlugin from "./main";
 import type { ChatMessage, ConverseMessage, GeminiAssistantSettings, ToolDefinition } from "./types";
 import type { ViewLang } from "./chat-view-i18n";
-import { contextWindowFor, messageTokenBudget, trimConversationHistory } from "./token-trimmer";
+import { contextWindowFor, maxOutputTokensFor, messageTokenBudget, trimConversationHistory } from "./token-trimmer";
 import { attachmentShownLengths, readLimitsFor, type ReadLimits } from "./note-reader";
 import { activeChatModelId, supportsAttachmentFormat } from "./provider-utils";
 import { messageTextForModel } from "./chat-memory";
@@ -36,9 +36,14 @@ export function getModelContextWindow(settings: GeminiAssistantSettings): number
   return contextWindowFor(activeChatModelId(settings));
 }
 
+/** 지금 고른 채팅 모델의 최대 출력(토큰). 요청에는 싣지 않고, 입력 예산에서 답의 몫으로 뺀다. */
+function modelMaxOutputTokens(settings: GeminiAssistantSettings): number {
+  return maxOutputTokensFor(activeChatModelId(settings));
+}
+
 /** 대화 메시지에 쓸 수 있는 토큰. 대화 자르기와 노트 읽기 한도가 같은 값에서 나온다. */
 export function chatTokenBudget(settings: GeminiAssistantSettings, tools: readonly ToolDefinition[]): number {
-  return messageTokenBudget(tools, getModelContextWindow(settings), settings.maxTokens);
+  return messageTokenBudget(tools, getModelContextWindow(settings), modelMaxOutputTokens(settings));
 }
 
 /** 고른 모델의 문맥에 맞춘 노트·첨부 읽기 한도. 도구 정의 몫은 빼지 않는다(어림값이라 차이가 작다). */
@@ -55,7 +60,7 @@ export function trimMessages(
   tools: ToolDefinition[],
   settings: GeminiAssistantSettings,
 ): void {
-  trimConversationHistory(messages, tools, getModelContextWindow(settings), settings.maxTokens);
+  trimConversationHistory(messages, tools, getModelContextWindow(settings), modelMaxOutputTokens(settings));
 }
 
 // 메시지에 첨부 파일 컨텍스트 주입

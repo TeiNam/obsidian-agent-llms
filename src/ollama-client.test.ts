@@ -36,7 +36,6 @@ function makeSettings(
 		ollamaEmbeddingModel: "nomic-embed-text",
 		systemPrompt: "SYS",
 		enabledSkills: [],
-		maxTokens: 2048,
 		effort: "medium",
 		...overrides,
 	};
@@ -503,5 +502,27 @@ describe("OllamaClient", () => {
 			const opts = requestUrlMock.mock.calls[0][0];
 			expect(opts.url).toBe("http://localhost:11434/api/embeddings");
 		});
+	});
+});
+
+// 최대 토큰 설정을 없앴다. 채팅은 모델이 낼 수 있는 만큼 답한다(Ollama 는 num_predict 를 빼면 제한이 없다).
+describe("OllamaClient 출력 상한", () => {
+	it("채팅 요청에는 num_predict 를 싣지 않는다", async () => {
+		const fetchMock = vi.fn().mockResolvedValue(makeStreamResponse([ndjsonLine({ done: true, done_reason: "stop" })]));
+		vi.stubGlobal("fetch", fetchMock);
+
+		await new OllamaClient(makeSettings()).converse([], []);
+
+		const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+		expect(body.options?.num_predict).toBeUndefined();
+	});
+
+	it("경량 호출에 null 을 주면 num_predict 를 싣지 않는다", async () => {
+		requestUrlMock.mockResolvedValue({ status: 200, json: { message: { content: "x" } } });
+
+		await new OllamaClient(makeSettings()).converseLight("q", "s", null);
+
+		const body = JSON.parse(requestUrlMock.mock.calls[0][0].body);
+		expect(body.options?.num_predict).toBeUndefined();
 	});
 });

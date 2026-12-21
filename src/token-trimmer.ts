@@ -10,6 +10,8 @@ const DEFAULT_CONTEXT_WINDOW = 200_000;
 const CONTEXT_USAGE_RATIO = 0.8;
 // 이름으로 한도를 알 수 없는 모델에 쓰는 값. 실제보다 크게 잡으면 요청이 거절된다.
 const FALLBACK_CONTEXT_WINDOW = 128_000;
+// Claude 5 이후 모델 이름(opus·sonnet·haiku·fable·mythos). 두 자리 버전도 받는다.
+const CLAUDE_5_OR_LATER = /claude-(?:opus|sonnet|haiku|fable|mythos)-(?:[5-9]|\d{2,})/i;
 // 모델 이름 패턴별 컨텍스트 한도(토큰). 위에서부터 처음 맞는 것을 쓴다.
 // Claude 5 이후와 GPT-6 이후는 Bedrock 모델 카드(2026-12 확인) 값이다. 4.x 이하 Claude 는 200K 로 둔다.
 const CONTEXT_WINDOWS: ReadonlyArray<readonly [RegExp, number]> = [
@@ -17,9 +19,20 @@ const CONTEXT_WINDOWS: ReadonlyArray<readonly [RegExp, number]> = [
   [/gpt-4\.1/i, 1_047_576],
   [/gpt-5/i, 400_000],
   [/gpt-(?:[6-9]|\d{2,})/i, 1_050_000],
-  [/claude-(?:opus|sonnet|haiku|fable|mythos)-(?:[5-9]|\d{2,})/i, 1_000_000],
+  [CLAUDE_5_OR_LATER, 1_000_000],
   [/claude|\bo[134](-|$)/i, 200_000],
   [/nova-(pro|lite|premier)/i, 300_000],
+];
+// 이름으로 최대 출력을 알 수 없는 모델에 남기는 답의 몫(예전 최대 토큰 기본값)
+const FALLBACK_OUTPUT_TOKENS = 32_000;
+// 모델 이름 패턴별 최대 출력(토큰). 요청에는 싣지 않고(공급자가 모델 최대값을 쓴다) 입력 예산에서 답의 몫으로만 뺀다.
+// 4.x 이하 Claude 는 가장 큰 64K 로 둔다. 실제보다 크게 잡으면 입력 예산이 줄 뿐 요청은 거절되지 않는다.
+const OUTPUT_LIMITS: ReadonlyArray<readonly [RegExp, number]> = [
+  [/gemini/i, 65_536],
+  [/gpt-(?:[5-9]|\d{2,})/i, 128_000],
+  [CLAUDE_5_OR_LATER, 128_000],
+  [/claude/i, 64_000],
+  [/\bo[134](-|$)/i, 100_000],
 ];
 
 /**
@@ -30,6 +43,11 @@ const CONTEXT_WINDOWS: ReadonlyArray<readonly [RegExp, number]> = [
  */
 export function contextWindowFor(modelId: string): number {
   return CONTEXT_WINDOWS.find(([pattern]) => pattern.test(modelId))?.[1] ?? FALLBACK_CONTEXT_WINDOW;
+}
+
+/** 모델이 한 번에 낼 수 있는 출력(토큰) 추정값. 입력 예산에서 답의 몫을 남길 때 쓴다. */
+export function maxOutputTokensFor(modelId: string): number {
+  return OUTPUT_LIMITS.find(([pattern]) => pattern.test(modelId))?.[1] ?? FALLBACK_OUTPUT_TOKENS;
 }
 // 시스템 프롬프트 등 기본 예약 토큰 수
 const BASE_RESERVED_TOKENS = 3000;
@@ -66,7 +84,7 @@ function attachmentBytes(key: string, value: unknown): number | null {
 
 /**
  * 대화 메시지에 쓸 수 있는 토큰. 문맥 한도의 80% 와 (한도 − 출력 몫) 중 작은 쪽에서
- * 시스템 프롬프트·도구 정의 몫을 뺀다. Claude·GPT 는 입력과 출력(최대 토큰)이 같은 한도를
+ * 시스템 프롬프트·도구 정의 몫을 뺀다. Claude·GPT 는 입력과 출력(모델 최대 출력)이 같은 한도를
  * 나눠 쓰고, 합이 넘으면 요청을 거절한다.
  */
 export function messageTokenBudget(

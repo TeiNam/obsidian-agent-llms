@@ -189,7 +189,6 @@ const settingsArb = fc.record({
   embeddingModel: fc.string({ minLength: 1, maxLength: 30 }),
   bedrockChatModel: fc.string({ minLength: 0, maxLength: 50 }),
   bedrockEmbeddingModel: fc.string({ minLength: 0, maxLength: 50 }),
-  maxTokens: fc.integer({ min: 1, max: 128000 }),
   effort: fc.constantFrom("minimal" as const, "low" as const, "medium" as const, "high" as const),
 }).map((partial) => ({
   ...DEFAULT_SETTINGS,

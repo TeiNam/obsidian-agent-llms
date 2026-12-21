@@ -33,7 +33,6 @@ function makeSettings(
     openaiChatModel: "gpt-5.1",
     openaiEmbeddingModel: "text-embedding-3-large",
     openaiBaseUrl: "",
-    maxTokens: 4096,
     effort: "medium",
     ...overrides,
   };
@@ -575,5 +574,30 @@ describe("OpenAIClient 오류 분기", () => {
       expect((e as Error).message).toMatch(/401/);
       expect((e as Error).message).not.toContain(secret);
     }
+  });
+});
+
+// 최대 토큰 설정을 없앴다. 채팅은 모델이 낼 수 있는 만큼 답한다(OpenAI 는 값을 빼면 모델 최대값을 쓴다).
+describe("OpenAIClient 출력 상한", () => {
+  it("채팅 요청에는 max_completion_tokens·max_tokens 를 싣지 않는다", async () => {
+    const chunks = [sse({ choices: [{ delta: { content: "답" } }] }), sse({ choices: [{ delta: {}, finish_reason: "stop" }] }), "data: [DONE]\n"];
+    const fetchMock = vi.fn().mockResolvedValue(makeStreamResponse(chunks));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await new OpenAIClient(makeSettings()).converse([]);
+
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.max_completion_tokens).toBeUndefined();
+    expect(body.max_tokens).toBeUndefined();
+  });
+
+  it("경량 호출에 null 을 주면 출력 상한을 싣지 않는다", async () => {
+    requestUrlMock.mockResolvedValue({ status: 200, json: { choices: [{ message: { content: "ok" } }] }, text: "" });
+
+    await new OpenAIClient(makeSettings()).converseLight("p", "s", null);
+
+    const body = JSON.parse(requestUrlMock.mock.calls[0][0].body);
+    expect(body.max_completion_tokens).toBeUndefined();
+    expect(body.max_tokens).toBeUndefined();
   });
 });

@@ -141,7 +141,6 @@ export interface GeminiAssistantSettings {  language: Locale;
   geminiApiKeySecret: string;
   chatModel: string;
   embeddingModel: string;
-  maxTokens: number;
   /**
    * 추론 강도. 모든 공급자에서 temperature를 대체한다.
    * effort를 지원하지 않는 모델에는 요청 시 생략되며, 그 경우 공급자 기본
@@ -243,11 +242,11 @@ export interface IAiClient {
   ): Promise<ConverseResult>;
   /** 텍스트 임베딩 생성 */
   getEmbedding(text: string): Promise<number[]>;
-  /** 경량 converse 호출 (분류, 요약 등 간단한 작업용) */
+  /** 경량 converse 호출 (분류, 요약 등 간단한 작업용). maxTokens 가 null 이면 모델의 최대 출력까지 받는다 */
   converseLight(
     prompt: string,
     systemPrompt: string,
-    maxTokens?: number
+    maxTokens?: number | null
   ): Promise<{ text: string }>;
 }
 
@@ -307,7 +306,6 @@ export const DEFAULT_SETTINGS: GeminiAssistantSettings = {
   geminiApiKeySecret: "",
   chatModel: "gemini-4-neon",
   embeddingModel: "gemini-embedding-2",
-  maxTokens: 32000,
   // effort 기본값: 품질과 지연시간의 균형점
   effort: "medium",
   systemPrompt: "",

@@ -317,9 +317,7 @@ export class BedrockClient implements IAiClient {
       modelId: this.settings.bedrockChatModel,
       messages,
       system,
-      inferenceConfig: {
-        maxTokens: this.settings.maxTokens,
-      },
+      // maxTokens 는 싣지 않는다. 빼면 Converse 가 모델의 최대 출력을 쓴다.
       // 추론 강도는 벤더 고유 파라미터로 전달한다(Anthropic: output_config.effort,
       // OpenAI: reasoning.effort). effort 미지원 모델에서는 빈 객체이므로 생략된다.
       ...this.effortRequestFields(this.settings.effort),
@@ -524,18 +522,18 @@ export class BedrockClient implements IAiClient {
 
   /**
    * 경량 converse 호출 (시스템 프롬프트/스킬 없이, 낮은 maxTokens)
-   * 분류, 요약 등 간단한 작업에 사용
+   * 분류, 요약 등 간단한 작업에 사용. maxTokens 가 null 이면 모델의 최대 출력까지 받는다.
    */
   async converseLight(
     userText: string,
     systemText = "You are a helpful assistant. Respond only in JSON.",
-    maxTokens = 1024
+    maxTokens: number | null = 1024
   ): Promise<{ text: string }> {
     const input = {
       modelId: this.settings.bedrockChatModel,
       messages: [{ role: "user", content: [{ text: userText }] }],
       system: [{ text: systemText }],
-      inferenceConfig: { maxTokens },
+      ...(maxTokens === null ? {} : { inferenceConfig: { maxTokens } }),
       // 분류·요약은 짧고 결정적인 출력이 바람직하므로 최저 강도를 쓴다.
       ...this.effortRequestFields("minimal"),
     };
