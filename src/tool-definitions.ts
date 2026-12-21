@@ -55,7 +55,9 @@ export const TOOLS: ToolDefinition[] = [
     description:
       "Read the full content of a note. The path line at the top is metadata; the actual body starts after the blank line." +
       " Pass heading to read one section instead of the whole note." +
-      " A very long note is cut, and the end of the result names the headings to read the rest with.",
+      " A very long note is cut, and the end of the result names the headings to read the rest with." +
+      " Also reads PDF files in the vault as text with [p. N] page marks: pass pages to read a page range," +
+      " and a long PDF is cut with the pages to read next. A scanned PDF without a text layer cannot be read this way.",
     input_schema: {
       type: "object",
       properties: {
@@ -64,6 +66,10 @@ export const TOOLS: ToolDefinition[] = [
           type: "string",
           description:
             "Optional. A heading of the note, such as the one shown with a search result. Returns only that section, including its subsections. If several sections share the heading, all of them are returned.",
+        },
+        pages: {
+          type: "string",
+          description: 'Optional, PDF only. A page or a page range to read, e.g. "5" or "3-10".',
         },
       },
       required: ["path"],
@@ -74,7 +80,8 @@ export const TOOLS: ToolDefinition[] = [
     description:
       "Read several notes in full in one call, such as every daily report of a month found with list_files or search_vault." +
       " Each note starts with a numbered path line. Notes that could not be read are listed at the end," +
-      " and so are notes left for another call when one call would get too large. A very long note is cut as with read_note.",
+      " and so are notes left for another call when one call would get too large. A very long note is cut as with read_note." +
+      " PDF files are read as text from their first page.",
     input_schema: {
       type: "object",
       properties: {

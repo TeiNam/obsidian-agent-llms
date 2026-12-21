@@ -72,6 +72,13 @@ export const TOOL_I18N = {
       `Not read yet because this call reached its size limit. Read them with another read_notes call: ${paths}`,
     headingNotFound: (heading: string, available: string) =>
       `Heading "${heading}" was not found in this note. Headings: ${available}`,
+    pdfCut: (page: number, rest: string) =>
+      `[This PDF was cut in page ${page}. To read the rest, call read_note with pages "${rest}".]`,
+    pdfPages: (raw: string, pageCount: number) =>
+      `pages must be a page or a page range within 1-${pageCount}, like "3" or "3-10": ${raw}`,
+    pdfNoText: (path: string) =>
+      `No text could be read from this PDF (it may be a scanned image): ${path}. Tell the user; if their model reads PDF attachments, they can attach the file in the chat instead.`,
+    notReadable: (path: string) => `read_note reads notes, text files and PDFs only: ${path}`,
 
     // ---- 템플릿 ----
     templateFolderMissing: (folder: string) =>
@@ -197,6 +204,13 @@ export const TOOL_I18N = {
       `한 번에 보낼 수 있는 양을 넘어 아직 읽지 않았습니다. read_notes 를 한 번 더 불러 읽으세요: ${paths}`,
     headingNotFound: (heading: string, available: string) =>
       `이 노트에 "${heading}" 헤딩이 없습니다. 헤딩 목록: ${available}`,
+    pdfCut: (page: number, rest: string) =>
+      `[PDF 가 길어 ${page}쪽에서 잘랐습니다. 나머지는 read_note 에 pages "${rest}" 를 넘겨 읽으세요.]`,
+    pdfPages: (raw: string, pageCount: number) =>
+      `pages 에는 1~${pageCount} 안의 쪽이나 쪽 범위를 "3", "3-10" 처럼 넣어야 합니다: ${raw}`,
+    pdfNoText: (path: string) =>
+      `이 PDF 에서 읽을 글이 없습니다(스캔한 이미지일 수 있습니다): ${path}. 사용자에게 알리세요. 쓰는 모델이 PDF 첨부를 읽는다면 채팅에 파일을 첨부하면 됩니다.`,
+    notReadable: (path: string) => `read_note 는 노트·텍스트 파일·PDF 만 읽습니다: ${path}`,
 
     templateFolderMissing: (folder: string) =>
       `템플릿 폴더가 없습니다: ${folder}\n템플릿을 저장하면 자동으로 생성됩니다.`,
@@ -318,6 +332,13 @@ export const TOOL_I18N = {
       `一度に送れる量を超えたため、まだ読み込んでいません。read_notes をもう一度呼んで読んでください: ${paths}`,
     headingNotFound: (heading: string, available: string) =>
       `このノートに見出し「${heading}」はありません。見出し一覧: ${available}`,
+    pdfCut: (page: number, rest: string) =>
+      `[PDF が長いため ${page} ページで切りました。残りは read_note に pages "${rest}" を渡して読んでください。]`,
+    pdfPages: (raw: string, pageCount: number) =>
+      `pages には 1〜${pageCount} のページかページ範囲を "3" や "3-10" のように指定してください: ${raw}`,
+    pdfNoText: (path: string) =>
+      `この PDF からは読める文字がありません(スキャン画像の可能性があります): ${path}。ユーザーに伝えてください。使っているモデルが PDF 添付を読めるなら、チャットにファイルを添付できます。`,
+    notReadable: (path: string) => `read_note が読めるのはノート・テキストファイル・PDF だけです: ${path}`,
 
     templateFolderMissing: (folder: string) =>
       `テンプレートフォルダがありません: ${folder}\nテンプレートを保存すると自動的に作成されます。`,

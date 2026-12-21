@@ -1,4 +1,23 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
+
+// 볼트의 PDF 는 경로 → 쪽 글로 둔다. readBinary 가 경로를 바이트로 돌려주면 가짜 PDF.js 가 그 경로의 쪽을 연다.
+const pdfs = vi.hoisted(() => new Map<string, string[]>());
+vi.mock("obsidian", async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  loadPdfJs: async () => ({
+    getDocument: ({ data }: { data: Uint8Array }) => {
+      const pages = pdfs.get(new TextDecoder().decode(data)) ?? [];
+      return {
+        promise: Promise.resolve({
+          numPages: pages.length,
+          getPage: async (n: number) => ({ getTextContent: async () => ({ items: [{ str: pages[n - 1] }] }) }),
+          destroy: async () => undefined,
+        }),
+      };
+    },
+  }),
+}));
+
 import { TFile } from "obsidian";
 import { ToolExecutor } from "./obsidian-tools";
 import { DEFAULT_READ_LIMITS, READ_NOTES_MAX_PATHS, type ReadLimits } from "./note-reader";
@@ -8,9 +27,10 @@ import { isToolError } from "./tool-failure-tracker";
 /** 경로→본문 노트들을 가진 앱. 메타데이터 캐시의 헤딩은 본문의 `#` 줄로 만든다. */
 function appWithNotes(notes: Record<string, string>): any {
   const files = new Map(
-    Object.keys(notes).map((path) => {
+    [...Object.keys(notes), ...pdfs.keys()].map((path) => {
       const file = new TFile();
       file.path = path;
+      file.extension = path.split(".").pop() ?? "";
       return [path, file] as const;
     })
   );
@@ -18,6 +38,7 @@ function appWithNotes(notes: Record<string, string>): any {
     vault: {
       getAbstractFileByPath: (path: string) => files.get(path) ?? null,
       cachedRead: async (file: TFile) => notes[file.path],
+      readBinary: async (file: TFile) => new TextEncoder().encode(file.path).buffer,
     },
     metadataCache: {
       getFileCache: (file: TFile) => ({
@@ -146,5 +167,56 @@ describe("read_notes", () => {
     expect(isToolError(result)).toBe(true);
     expect(result).not.toContain("첫날 보고");
     expect(result).toContain("../secret.md");
+  });
+});
+
+describe("볼트의 PDF 읽기", () => {
+  afterEach(() => pdfs.clear());
+
+  it("read_note 는 PDF 의 글을 쪽 표시와 함께 읽는다", async () => {
+    pdfs.set("papers/report.pdf", ["요약 쪽", "본론 쪽"]);
+
+    const result = await executorFor({}).execute("read_note", { path: "papers/report.pdf" });
+
+    expect(result).toBe(TOOL_I18N.en.pathHeader("papers/report.pdf", "[p. 1]\n요약 쪽\n\n[p. 2]\n본론 쪽"));
+  });
+
+  it("pages 를 주면 그 쪽만 읽는다", async () => {
+    pdfs.set("report.pdf", ["하나", "둘", "셋"]);
+
+    const result = await executorFor({}).execute("read_note", { path: "report.pdf", pages: "2" });
+
+    expect(result).toBe(TOOL_I18N.en.pathHeader("report.pdf", "[p. 2]\n둘"));
+  });
+
+  it("긴 PDF 는 잘린 쪽부터 이어 읽을 범위를 알린다", async () => {
+    pdfs.set("book.pdf", ["가".repeat(800), "나".repeat(800), "다".repeat(800)]);
+
+    const result = await executorFor({}, { noteChars: 1_000, bundleChars: 2_000 }).execute("read_note", { path: "book.pdf" });
+
+    expect(result).toContain(TOOL_I18N.en.pdfCut(2, "2-3"));
+    expect(result).not.toContain("다");
+  });
+
+  it("글이 없는 PDF(스캔본)와 쪽 범위가 틀린 요청은 도구 실패로 알린다", async () => {
+    pdfs.set("scan.pdf", ["", ""]);
+    const executor = executorFor({});
+
+    const scanned = await executor.execute("read_note", { path: "scan.pdf" });
+    const badPages = await executor.execute("read_note", { path: "scan.pdf", pages: "7" });
+
+    expect(isToolError(scanned)).toBe(true);
+    expect(scanned).toContain(TOOL_I18N.en.pdfNoText("scan.pdf"));
+    expect(badPages).toContain(TOOL_I18N.en.pdfPages("7", 2));
+  });
+
+  it("read_notes 는 노트와 PDF 를 함께 읽고, 이미지 같은 바이너리는 읽지 않는다", async () => {
+    pdfs.set("report.pdf", ["PDF 본문"]);
+    const result = await executorFor({ "a.md": "# 노트\n본문\n", "photo.png": "\u0089PNG" }).execute("read_notes", {
+      paths: ["a.md", "report.pdf", "photo.png"],
+    });
+
+    expect(result).toContain("[2/2] Path: report.pdf\n\n[p. 1]\nPDF 본문");
+    expect(result).toContain(TOOL_I18N.en.notReadable("photo.png"));
   });
 });

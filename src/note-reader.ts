@@ -41,6 +41,13 @@ export function attachmentShownLengths(
   );
 }
 
+/** text 를 maxChars 이하로 자를 때 남길 길이. 이모지 같은 글자(서로게이트 쌍)를 반으로 쪼개지 않는다. */
+export function keptLength(text: string, maxChars: number): number {
+  if (text.length <= maxChars) return text.length;
+  const code = text.charCodeAt(maxChars - 1);
+  return code >= 0xd800 && code <= 0xdbff ? maxChars - 1 : maxChars;
+}
+
 /** 잘린 노트 안내에 적는 헤딩 수 */
 const CUT_HEADINGS_SHOWN = 50;
 
@@ -58,9 +65,7 @@ export function capNoteText(
   notice: NoteCutNotice
 ): string {
   if (text.length <= maxChars) return text;
-  const code = text.charCodeAt(maxChars - 1);
-  // 이모지 같은 글자를 반으로 쪼개지 않는다.
-  const kept = code >= 0xd800 && code <= 0xdbff ? maxChars - 1 : maxChars;
+  const kept = keptLength(text, maxChars);
   const headings = headingsOf();
   const next = headings.findIndex((h) => h.offset >= kept);
   // 잘린 자리가 든 절부터. 첫 헤딩 앞에서 잘렸으면 첫 헤딩부터다.

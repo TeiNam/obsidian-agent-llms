@@ -12,7 +12,13 @@ export class Notice {
 export class TFile {
   path = "";
   basename = "";
+  extension = "";
   stat = { mtime: 0 };
+}
+
+/** PDF 를 읽는 테스트는 vi.mock("obsidian") 으로 가짜 PDF.js 를 넣는다. */
+export async function loadPdfJs(): Promise<never> {
+  throw new Error("loadPdfJs: 테스트에서 가짜 PDF.js 를 넣지 않았다");
 }
 
 // 폴더 추상 클래스 스텁 (모듈 평가 시 타입 참조용)

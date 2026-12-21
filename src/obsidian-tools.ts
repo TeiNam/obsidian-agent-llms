@@ -25,6 +25,8 @@ import {
   type ReadLimits,
 } from "./note-reader";
 import { getErrorMessage } from "./error-utils";
+import { readPdfFile } from "./pdf-reader";
+import { BINARY_ATTACHMENT_EXTENSIONS } from "./provider-utils";
 import { MATCHED_TEXT_MAX_CHARS } from "./index-search";
 import { withoutWindowMarks } from "./graph-rag/lexical-search";
 import { formatToolError, isToolError } from "./tool-failure-tracker";
@@ -59,6 +61,11 @@ function comesFromSections(sections: readonly string[], matched: string): boolea
     .filter((line) => line.length >= SECTION_PROBE_MIN_CHARS);
   if (probes.length === 0) return true;
   return sections.some((section) => probes.some((probe) => section.includes(probe)));
+}
+
+/** 확장자로 본 PDF 여부 */
+function isPdf(file: TFile): boolean {
+  return file.extension.toLowerCase() === "pdf";
 }
 
 // 도구 실행기
@@ -183,7 +190,11 @@ export class ToolExecutor {
       case "search_vault":
         return await this.searchVault(input.query as string, (input.limit as number) || 10, input);
       case "read_note":
-        return await this.readNote(input.path as string, input.heading as string | undefined);
+        return await this.readNote(
+          input.path as string,
+          input.heading as string | undefined,
+          input.pages as string | undefined
+        );
       case "read_notes":
         return await this.readNotes(input.paths);
       case "create_note":
@@ -388,16 +399,17 @@ export class ToolExecutor {
     );
   }
 
-  private async readNote(path: string, heading?: string): Promise<string> {
+  private async readNote(path: string, heading?: string, pages?: string): Promise<string> {
     const file = this.app.vault.getAbstractFileByPath(path);
     if (!file || !(file instanceof TFile)) {
       return this.toolError(this.tt.notFound(path));
     }
-    const content = await this.app.vault.cachedRead(file);
-    // 파일명을 마크다운 제목으로 붙이면 edit_note의 find에 가짜 원문이 섞인다.
-    if (!heading?.trim()) {
-      return this.tt.pathHeader(file.path, this.capWhole(file, content));
+    // PDF 에는 헤딩이 없다. 쪽 범위(pages)로 나눠 읽는다.
+    if (isPdf(file) || !heading?.trim()) {
+      const read = await this.readWhole(file, pages);
+      return "problem" in read ? this.toolError(read.problem) : read.text;
     }
+    const content = await this.app.vault.cachedRead(file);
 
     // 헤딩을 받으면 그 절만 준다. 검색 결과의 인용 헤딩으로, 노트를 통째로 열지 않고 근거를 읽게 한다.
     const headings = this.noteHeadings(file);
@@ -422,17 +434,30 @@ export class ToolExecutor {
     return bundle.isError ? this.toolError(bundle.text) : bundle.text;
   }
 
-  /** 노트 전체를 상한까지 자르고, 잘렸으면 이어 읽을 헤딩을 붙인다. */
-  private capWhole(file: TFile, content: string): string {
-    return capNoteText(content, this.readLimits.noteChars, () => this.noteHeadings(file), this.tt.noteCut);
+  /**
+   * 파일 전체를 상한까지 읽고 경로 줄을 붙인다. 잘렸으면 이어 읽을 헤딩(PDF 는 쪽 범위)을 붙인다.
+   * 파일명을 마크다운 제목으로 붙이면 edit_note의 find에 가짜 원문이 섞여 경로 줄만 붙인다.
+   * PDF 는 쪽마다 글을 뽑고, 그 밖의 바이너리(이미지 등)는 읽지 않는다.
+   */
+  private async readWhole(file: TFile, pages?: string): Promise<{ text: string } | { problem: string }> {
+    const { noteChars } = this.readLimits;
+    if (isPdf(file)) {
+      const read = await readPdfFile(this.app.vault, file, pages, noteChars, this.tt);
+      return "problem" in read ? read : { text: this.tt.pathHeader(file.path, read.text) };
+    }
+    if (BINARY_ATTACHMENT_EXTENSIONS.includes(file.extension.toLowerCase())) {
+      return { problem: this.tt.notReadable(file.path) };
+    }
+    const content = await this.app.vault.cachedRead(file);
+    const text = capNoteText(content, noteChars, () => this.noteHeadings(file), this.tt.noteCut);
+    return { text: this.tt.pathHeader(file.path, text) };
   }
 
   private async readForBundle(path: string): Promise<NoteRead> {
     const file = this.app.vault.getAbstractFileByPath(path);
     if (!(file instanceof TFile)) return { path, problem: this.tt.notFound(path) };
     try {
-      const content = await this.app.vault.cachedRead(file);
-      return { path, text: this.tt.pathHeader(file.path, this.capWhole(file, content)) };
+      return { path, ...(await this.readWhole(file)) };
     } catch (error) {
       // 노트 하나를 못 읽었다고 묶음 전체를 실패시키지 않는다.
       console.error("[obsidian-tools] read_notes 노트 읽기 실패:", path, error);
