@@ -104,7 +104,9 @@ export const TOOLS: ToolDefinition[] = [
   },
   {
     name: "list_files",
-    description: "List the files and folders in the vault.",
+    description:
+      "List the files and folders directly inside a folder (not recursive). " +
+      "Returns vault paths you can pass to read_note as they are.",
     input_schema: {
       type: "object",
       properties: {

@@ -539,10 +539,11 @@ export class ToolExecutor {
       return this.toolError(this.tt.folderNotFound(folder));
     }
 
+    // 이름이 아니라 볼트 경로를 돌려준다. 모델이 read_note 에 그대로 넘기도록.
     const items: string[] = [];
     for (const child of root.children) {
       const icon = child instanceof TFolder ? "📁" : "📄";
-      items.push(`${icon} ${child.name}`);
+      items.push(`${icon} ${child.path}`);
     }
     return items.length > 0 ? items.join("\n") : this.tt.emptyFolder;
   }
