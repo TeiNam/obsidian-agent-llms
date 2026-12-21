@@ -21,11 +21,13 @@ import {
   buildContextPrefix,
   buildConverseMessages,
   chatReadLimits,
+  chatTokenBudget,
   getModelContextWindow,
   hasWebSearchMcp,
   trimMessages,
 } from "./chat-request";
 import { executeAndRenderTool } from "./chat-tool-call";
+import { getErrorMessage } from "./error-utils";
 import {
   addAssistantLabel,
   addRegenerateButton,
@@ -335,12 +337,13 @@ export class ChatView extends ItemView {
 
       const stream = createStreamRenderer(this.app, this, contentEl, () => this.scrollToBottom());
       try {
-        const { text, end, toolCalls } = await runAgentLoop({
+        const { text, end, toolCalls, error } = await runAgentLoop({
           client: this.plugin.aiClient,
           messages: converseMessages,
           tools: allTools,
           signal: controller.signal,
           webSearch: this.webSearchEnabled,
+          contextBudgetTokens: chatTokenBudget(this.plugin.settings, allTools),
           hooks: {
             onText: (delta) => stream.append(delta),
             onRoundEnd: (roundText) => stream.finish(roundText),
@@ -352,14 +355,13 @@ export class ChatView extends ItemView {
             },
           },
         });
+        // 도구를 쓴 뒤 호출이 실패했다. 오류를 보이되, 읽은 것과 받은 글은 기록에 남긴다.
+        if (end === "error") this.showError(contentEl, error);
         this.showLoopLimit(contentEl, end);
         // 중지한 답도 받은 데까지 기록에 남긴다.
         this.completeResponse(msgEl, text, startTime, toolCalls);
       } catch (error) {
-        contentEl.createDiv({
-          cls: "ba-error",
-          text: this.t.error((error as Error).message),
-        });
+        this.showError(contentEl, error);
       } finally {
         if (this.abortController === controller) this.abortController = null;
       }
@@ -379,6 +381,10 @@ export class ChatView extends ItemView {
       backend: this.plugin.settings.aiBackend,
       t: this.t,
     });
+  }
+
+  private showError(contentEl: HTMLElement, error: unknown): void {
+    contentEl.createDiv({ cls: "ba-error", text: this.t.error(getErrorMessage(error)) });
   }
 
   /** 도구 한도에 걸려 끝났으면 알린다 (chat-message-render.ts). */

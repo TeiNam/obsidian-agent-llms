@@ -56,6 +56,7 @@ export function renderLoopLimit(contentEl: HTMLElement, end: AgentLoopEnd, t: Vi
   let notice: string | null = null;
   if (end === "round-limit-answered") notice = t.toolRoundLimitAnswered(MAX_TOOL_ROUNDS);
   else if (end === "tool-failures-answered") notice = t.toolFailuresAnswered;
+  else if (end === "context-limit-answered") notice = t.contextLimitAnswered;
   if (notice !== null) {
     contentEl.createDiv({ cls: "ba-citation-warning", text: notice });
     return true;
@@ -66,6 +67,8 @@ export function renderLoopLimit(contentEl: HTMLElement, end: AgentLoopEnd, t: Vi
   // 라운드 한도 뒤 마지막 호출에서도 답을 마치지 못했다(빈 답·도구 호출·호출 실패).
   else if (end === "round-limit") message = t.toolRoundLimit(MAX_TOOL_ROUNDS);
   else if (end === "truncated") message = t.answerTruncated;
+  // 도구 결과가 이 답의 문맥 예산을 넘었고, 마지막 호출에서도 답을 마치지 못했다.
+  else if (end === "context-limit") message = t.contextLimit;
   else return false;
   contentEl.createDiv({ cls: "ba-error", text: message });
   return true;

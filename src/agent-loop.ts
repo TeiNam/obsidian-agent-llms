@@ -6,6 +6,8 @@
 
 import { updateToolFailureState, type ToolFailureState } from "./tool-failure-tracker";
 import { toToolCallRecord } from "./chat-memory";
+import { CHARS_PER_TOKEN, estimateTokens } from "./token-trimmer";
+import { keptLength } from "./note-reader";
 import type {
   ContentBlock,
   ContentBlockToolUse,
@@ -35,6 +37,19 @@ export const TOOL_FAILURE_INSTRUCTION =
   "Do not present anything as coming from the vault unless it appears above, " +
   "and say clearly which steps failed and what could be tried next.";
 
+/** 도구 결과가 이 답의 문맥 예산을 다 썼을 때 마지막 도구 결과 뒤에 붙이는 지시. */
+export const CONTEXT_LIMIT_INSTRUCTION =
+  "The tool results have filled the context available for this answer. Do not call any more tools. " +
+  "Answer the user's question now with what you have gathered above. " +
+  "Some results were cut or not run; say clearly which notes or parts you could not read, " +
+  "and suggest asking again about a narrower range.";
+
+/** 예산을 넘친 도구 결과의 끝에 붙이는 표시 */
+export const CONTEXT_CUT_MARK = "\n\n[Cut here: no room is left in this answer for more tool results.]";
+
+/** 예산을 다 쓴 뒤의 도구 호출에 실행 대신 돌려주는 결과. toolUse 마다 toolResult 가 있어야 한다. */
+export const CONTEXT_SKIPPED_RESULT = "Not run: no room is left in this answer for more tool results.";
+
 /**
  * - done: 모델이 도구 없이 답을 마쳤다
  * - aborted: 사용자가 중지했다. 그때까지 받은 텍스트는 남긴다
@@ -42,7 +57,10 @@ export const TOOL_FAILURE_INSTRUCTION =
  * - round-limit-answered: 한도에 닿아 모은 근거로 마지막 답을 썼다
  * - tool-failures: 도구 실패가 한도를 넘었고, 마지막 호출에서도 답을 마치지 못했다
  * - tool-failures-answered: 도구 실패가 한도를 넘어 모은 근거로 마지막 답을 썼다
- * - truncated: 답이 출력 한도(최대 토큰)에 닿아 잘렸다. 받은 글은 남긴다
+ * - truncated: 답이 모델의 출력 한도에 닿아 잘렸다. 받은 글은 남긴다
+ * - context-limit: 도구 결과가 이 답의 문맥 예산을 넘었고, 마지막 호출에서도 답을 마치지 못했다
+ * - context-limit-answered: 도구 결과가 문맥 예산을 넘어 모은 결과로 마지막 답을 썼다
+ * - error: 도구를 쓴 뒤의 호출이 실패했다. 받은 글과 도구 기록은 남기고 오류는 error 에 담는다
  */
 export type AgentLoopEnd =
   | "done"
@@ -51,7 +69,10 @@ export type AgentLoopEnd =
   | "round-limit-answered"
   | "tool-failures"
   | "tool-failures-answered"
-  | "truncated";
+  | "truncated"
+  | "context-limit"
+  | "context-limit-answered"
+  | "error";
 
 /** 네 클라이언트가 출력 한도로 끊긴 응답에 붙이는 종료 사유 */
 const MAX_TOKENS_STOP = "max_tokens";
@@ -75,6 +96,12 @@ const TOOL_FAILURE_CASE: FinalAnswerCase = {
   unanswered: "tool-failures",
 };
 
+const CONTEXT_LIMIT_CASE: FinalAnswerCase = {
+  instruction: CONTEXT_LIMIT_INSTRUCTION,
+  answered: "context-limit-answered",
+  unanswered: "context-limit",
+};
+
 export interface AgentLoopHooks {
   /** 텍스트 조각이 왔다. 스트리밍 표시에 쓴다. */
   onText(delta: string): void;
@@ -94,6 +121,11 @@ export interface AgentLoopOptions {
   signal: AbortSignal;
   webSearch: boolean;
   hooks: AgentLoopHooks;
+  /**
+   * 이 답에서 대화(지난 기록 + 이번 도구 결과)에 쓸 수 있는 토큰(chatTokenBudget).
+   * 도구 결과는 한 답 안에서 줄지 않고 라운드마다 다시 가므로, 넘치기 전에 자르고 모은 결과로 답한다. 없으면 재지 않는다.
+   */
+  contextBudgetTokens?: number;
 }
 
 export interface AgentLoopResult {
@@ -102,6 +134,8 @@ export interface AgentLoopResult {
   end: AgentLoopEnd;
   /** 실행한 도구의 요약. 다음 턴에도 모델이 이미 한 일을 알도록 대화 기록에 남긴다(chat-memory.ts). */
   toolCalls: ToolCallRecord[];
+  /** end 가 error 일 때 실패한 호출의 오류 */
+  error?: unknown;
 }
 
 /** 응답 블록을 Converse API 의 assistant 메시지 내용으로 바꾼다. Gemini 3.x thoughtSignature 는 보존한다. */
@@ -187,6 +221,75 @@ async function answerFromGathered(
   }
 }
 
+/** 한 응답의 도구 호출을 차례로 실행한 결과 */
+interface BatchOutcome {
+  records: ToolCallRecord[];
+  toolResults: unknown[];
+  failures: ToolFailureState;
+  hasTooManyFailures: boolean;
+  /** 결과가 이 답의 문맥 예산을 다 써, 자르거나 실행하지 않은 호출이 있다 */
+  isContextFull: boolean;
+  isAborted: boolean;
+}
+
+function toolResultOf(block: ContentBlockToolUse, output: string): unknown {
+  return { toolResult: { toolUseId: block.toolUseId, name: block.name, content: [{ text: output }] } };
+}
+
+/** 도구 결과를 남은 자리(토큰)에 맞춘다. 넘치면 앞부분만 두고 잘린 표시를 붙인다. */
+function fitToRoom(output: string, roomTokens: number): string {
+  if (output.length / CHARS_PER_TOKEN <= roomTokens) return output;
+  const room = Math.max(0, Math.floor(roomTokens * CHARS_PER_TOKEN) - CONTEXT_CUT_MARK.length);
+  return output.slice(0, keptLength(output, room)) + CONTEXT_CUT_MARK;
+}
+
+/**
+ * 한 응답의 도구 호출을 차례로 실행한다. 실패 한도에 닿아도 이 응답의 호출은 끝까지 실행한다.
+ * 결과가 남은 자리(roomTokens)를 넘으면 그 결과를 자르고, 뒤 호출은 실행하지 않는다(쓰기 도구도 같다).
+ */
+async function runToolBatch(
+  blocks: readonly ContentBlockToolUse[],
+  options: AgentLoopOptions,
+  startFailures: ToolFailureState,
+  roomTokens: number
+): Promise<BatchOutcome> {
+  const { signal, hooks } = options;
+  const records: ToolCallRecord[] = [];
+  const toolResults: unknown[] = [];
+  let failures = startFailures;
+  let hasTooManyFailures = false;
+  let room = roomTokens;
+  const outcome = (isAborted: boolean): BatchOutcome => ({
+    records, toolResults, failures, hasTooManyFailures, isContextFull: room <= 0, isAborted,
+  });
+  for (const block of blocks) {
+    if (signal.aborted) return outcome(true);
+    if (room <= 0) {
+      records.push(toToolCallRecord(block, CONTEXT_SKIPPED_RESULT));
+      toolResults.push(toolResultOf(block, CONTEXT_SKIPPED_RESULT));
+      continue;
+    }
+    const output = await hooks.executeTool(block, signal);
+    // 중지로 끝난 도구도 남긴다. 끝까지 돈 내장 도구는 이미 볼트를 바꿨다.
+    records.push(toToolCallRecord(block, output));
+    // 중지로 끝난 도구의 결과는 실패로 세지 않는다. 세면 중지가 "도구 실패" 로 끝날 수 있다.
+    if (signal.aborted) return outcome(true);
+    const tracked = updateToolFailureState(failures, block.name, output, MAX_TOOL_FAILURES);
+    failures = tracked.state;
+    if (tracked.shouldStop) hasTooManyFailures = true;
+    const fitted = fitToRoom(output, room);
+    room = fitted === output ? room - output.length / CHARS_PER_TOKEN : 0;
+    toolResults.push(toolResultOf(block, fitted));
+  }
+  return outcome(false);
+}
+
+/** 대화가 이미 쓴 몫을 뺀, 이번 도구 결과에 남은 토큰. 예산이 없으면 무한이다. */
+function roomFor(conversation: readonly ConverseMessage[], options: AgentLoopOptions): number {
+  const budget = options.contextBudgetTokens;
+  return budget === undefined ? Number.POSITIVE_INFINITY : budget - estimateTokens(conversation);
+}
+
 export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoopResult> {
   const { signal, hooks } = options;
   const conversation = [...options.messages];
@@ -194,7 +297,8 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
   let failures: ToolFailureState = { consecutive: 0, byTool: {} };
   const toolCalls: ToolCallRecord[] = [];
   // 끝나는 길이 여럿이라 결과는 여기서만 만든다.
-  const finish = (end: AgentLoopEnd): AgentLoopResult => ({ text, end, toolCalls });
+  const finish = (end: AgentLoopEnd, error?: unknown): AgentLoopResult =>
+    error === undefined ? { text, end, toolCalls } : { text, end, toolCalls, error };
   const answerAndFinish = async (finalCase: FinalAnswerCase): Promise<AgentLoopResult> => {
     const final = await answerFromGathered(conversation, options, finalCase);
     text += final.roundText;
@@ -204,34 +308,33 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
     if (signal.aborted) return finish("aborted");
 
-    const { roundText, result } = await converseRound(conversation, options);
-    text += roundText;
-    if (result === null) return finish("aborted");
-
-    conversation.push({ role: "assistant", content: toAssistantContent(result.contentBlocks) });
-    const blocks = toolUseBlocks(result);
-    if (blocks.length === 0) return finish(result.stopReason === MAX_TOKENS_STOP ? "truncated" : "done");
-
-    const toolResults: unknown[] = [];
-    let hasTooManyFailures = false;
-    for (const block of blocks) {
-      if (signal.aborted) return finish("aborted");
-      const output = await hooks.executeTool(block, signal);
-      // 중지로 끝난 도구도 남긴다. 끝까지 돈 내장 도구는 이미 볼트를 바꿨다.
-      toolCalls.push(toToolCallRecord(block, output));
-      // 중지로 끝난 도구의 결과는 실패로 세지 않는다. 세면 중지가 "도구 실패" 로 끝날 수 있다.
-      if (signal.aborted) return finish("aborted");
-      const tracked = updateToolFailureState(failures, block.name, output, MAX_TOOL_FAILURES);
-      failures = tracked.state;
-      if (tracked.shouldStop) hasTooManyFailures = true;
-      toolResults.push({ toolResult: { toolUseId: block.toolUseId, name: block.name, content: [{ text: output }] } });
+    let reply: Awaited<ReturnType<typeof converseRound>>;
+    try {
+      reply = await converseRound(conversation, options);
+    } catch (error) {
+      // 아무것도 받지 못했으면 예전처럼 던진다. 도구를 쓴 뒤라면 읽은 것과 받은 글을 버리지 않는다.
+      if (toolCalls.length === 0 && text === "") throw error;
+      console.error("[agent-loop] 도구 라운드 뒤 호출 실패:", error);
+      return finish("error", error);
     }
+    text += reply.roundText;
+    if (reply.result === null) return finish("aborted");
 
-    conversation.push({ role: "user", content: toolResults });
+    conversation.push({ role: "assistant", content: toAssistantContent(reply.result.contentBlocks) });
+    const blocks = toolUseBlocks(reply.result);
+    if (blocks.length === 0) return finish(reply.result.stopReason === MAX_TOKENS_STOP ? "truncated" : "done");
+
+    const batch = await runToolBatch(blocks, options, failures, roomFor(conversation, options));
+    toolCalls.push(...batch.records);
+    failures = batch.failures;
+    if (batch.isAborted) return finish("aborted");
+
+    conversation.push({ role: "user", content: batch.toolResults });
     hooks.onNextRound();
-    // 실패 한도에 닿아도 이 응답의 호출은 끝까지 실행하고 다음 라운드만 막는다.
+    // 실패·문맥 한도에 닿아도 이 응답의 호출 결과는 버리지 않고 다음 라운드만 막는다.
     // 예전에는 노트 20개를 한 번에 읽다 없는 경로 3개가 이어지면, 읽은 노트까지 버리고 답 없이 멈췄다.
-    if (hasTooManyFailures) return answerAndFinish(TOOL_FAILURE_CASE);
+    if (batch.isContextFull) return answerAndFinish(CONTEXT_LIMIT_CASE);
+    if (batch.hasTooManyFailures) return answerAndFinish(TOOL_FAILURE_CASE);
   }
 
   return answerAndFinish(ROUND_LIMIT_CASE);

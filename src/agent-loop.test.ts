@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  CONTEXT_CUT_MARK,
+  CONTEXT_LIMIT_INSTRUCTION,
+  CONTEXT_SKIPPED_RESULT,
   MAX_TOOL_ROUNDS,
   ROUND_LIMIT_INSTRUCTION,
   TOOL_FAILURE_INSTRUCTION,
@@ -324,5 +327,68 @@ describe("runAgentLoop", () => {
     expect(result.toolCalls).toHaveLength(3);
     expect(errorSpy).toHaveBeenCalled();
     errorSpy.mockRestore();
+  });
+});
+
+describe("runAgentLoop 한 답의 문맥 예산", () => {
+  it("도구 결과가 예산을 넘으면 넘치는 결과를 자르고 남은 호출은 실행하지 않은 채, 모은 결과로 한 번 더 답한다", async () => {
+    // 노트를 거듭 읽어 문맥 한도를 넘기면, 예전에는 요청이 통째로 거절돼 읽은 것까지 잃었다.
+    const paths = ["01.md", "02.md", "03.md"];
+    const batch: ConverseResult = {
+      stopReason: "tool_use",
+      contentBlocks: paths.map((path, i) => ({ type: "tool_use" as const, toolUseId: `r${i}`, name: "read_note", input: { path } })),
+    };
+    const client = fakeClient(batch, textReply("읽은 만큼으로 쓴 답"));
+    // 2,000자 ≈ 800토큰. 예산 1,000토큰이면 첫 결과만 다 들어간다.
+    const hooks = makeHooks({ executeTool: vi.fn(async () => "가".repeat(2_000)) });
+
+    const result = await runAgentLoop({
+      client,
+      messages: QUESTION,
+      tools: TOOLS,
+      signal: new AbortController().signal,
+      webSearch: false,
+      hooks,
+      contextBudgetTokens: 1_000,
+    });
+
+    expect(result).toMatchObject({ text: "읽은 만큼으로 쓴 답", end: "context-limit-answered" });
+    expect(hooks.executeTool).toHaveBeenCalledTimes(2);
+    const finalTurn = client.requests[1].at(-1)!;
+    const outputs = finalTurn.content.flatMap((block) =>
+      typeof block === "object" && block !== null && "toolResult" in block
+        ? [(block as { toolResult: { content: Array<{ text: string }> } }).toolResult.content[0].text]
+        : []
+    );
+    expect(outputs).toHaveLength(paths.length);
+    expect(outputs[0]).toBe("가".repeat(2_000));
+    expect(outputs[1].endsWith(CONTEXT_CUT_MARK)).toBe(true);
+    expect(outputs[2]).toBe(CONTEXT_SKIPPED_RESULT);
+    expect(finalTurn.content.at(-1)).toEqual({ text: CONTEXT_LIMIT_INSTRUCTION });
+    // 실행하지 않은 호출도 기록에 남아, 다음 턴이 무엇을 못 읽었는지 안다.
+    expect(result.toolCalls).toHaveLength(paths.length);
+  });
+});
+
+describe("runAgentLoop 도구 라운드 뒤 오류", () => {
+  it("도구를 쓴 뒤의 호출이 실패하면 던지지 않고, 받은 글과 도구 기록에 오류를 붙여 error 로 끝난다", async () => {
+    const client = fakeClient(
+      {
+        stopReason: "tool_use",
+        contentBlocks: [
+          { type: "text", text: "찾아보겠습니다. " },
+          { type: "tool_use", toolUseId: "t1", name: "read_note", input: { path: "a.md" } },
+        ],
+      },
+      async () => {
+        throw new Error("API error 500");
+      }
+    );
+
+    const result = await run(client, makeHooks());
+
+    expect(result).toMatchObject({ text: "찾아보겠습니다. ", end: "error" });
+    expect(result.toolCalls).toHaveLength(1);
+    expect((result.error as Error).message).toBe("API error 500");
   });
 });
