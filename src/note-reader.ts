@@ -88,27 +88,34 @@ export function notePaths(raw: unknown): string[] | null {
 export type NoteRead = { path: string; text: string } | { path: string; problem: string };
 
 /**
- * 읽은 노트들을 한 도구 결과로 묶는다. 하나도 못 읽었으면 isError.
+ * 노트들을 차례로 읽어 한 도구 결과로 묶는다. 하나도 못 읽었으면 isError.
  *
- * 합이 maxChars 를 넘는 지점부터는 뒤 노트를 모두 미룬다. 순서를 지켜야 "나머지를 다시 읽으라"가 분명하다.
+ * 합이 maxChars 를 넘는 노트부터는 뒤 노트를 모두 미루고, 미룬 뒤의 노트는 읽지도 않는다.
+ * 순서를 지켜야 "나머지를 다시 읽으라"가 분명하다. 예전에는 다 읽은 뒤 묶어, 보내지 않을 파일(PDF 포함)까지 읽었다.
  */
-export function bundleNotes(
-  reads: readonly NoteRead[],
+export async function bundleNotes(
+  paths: readonly string[],
+  read: (path: string) => Promise<NoteRead>,
   maxChars: number,
   deferredNotice: (paths: string) => string
-): { text: string; isError: boolean } {
+): Promise<{ text: string; isError: boolean }> {
   const blocks: string[] = [];
   const problems: string[] = [];
   const deferred: string[] = [];
   let used = 0;
-  for (const read of reads) {
-    if ("problem" in read) {
-      problems.push(read.problem);
-    } else if (deferred.length > 0 || (blocks.length > 0 && used + read.text.length > maxChars)) {
-      deferred.push(read.path);
+  for (const path of paths) {
+    if (deferred.length > 0) {
+      deferred.push(path);
+      continue;
+    }
+    const note = await read(path);
+    if ("problem" in note) {
+      problems.push(note.problem);
+    } else if (blocks.length > 0 && used + note.text.length > maxChars) {
+      deferred.push(note.path);
     } else {
-      blocks.push(read.text);
-      used += read.text.length;
+      blocks.push(note.text);
+      used += note.text.length;
     }
   }
   if (blocks.length === 0) return { text: problems.join("\n"), isError: true };

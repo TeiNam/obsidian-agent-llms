@@ -133,6 +133,19 @@ describe("read_notes", () => {
     expect(result).toContain(TOOL_I18N.en.notesDeferred("c.md, d.md"));
   });
 
+  it("한 번에 보낼 양이 차면, 미룬 뒤의 노트는 파일을 읽지도 않는다", async () => {
+    // 예전에는 노트 50개(PDF 포함)를 모두 읽은 뒤에 묶어, 보내지도 않을 파일을 읽느라 기다렸다.
+    const app = appWithNotes({ "a.md": "가".repeat(900), "b.md": "나".repeat(900), "c.md": "다", "d.md": "라" });
+    const cachedRead = vi.spyOn(app.vault, "cachedRead");
+    const limits = { noteChars: 1_000, bundleChars: 1_500 };
+    const executor = new ToolExecutor(app, {} as any, () => "templates", undefined, undefined, undefined, undefined, () => limits);
+
+    const result = await executor.execute("read_notes", { paths: ["a.md", "b.md", "c.md", "d.md"] });
+
+    expect(result).toContain(TOOL_I18N.en.notesDeferred("b.md, c.md, d.md"));
+    expect(cachedRead.mock.calls.map(([file]) => (file as TFile).path)).toEqual(["a.md", "b.md"]);
+  });
+
   it("한 번에 보내는 양도 모델 문맥 한도를 따른다", async () => {
     const notes = { "a.md": "가".repeat(900), "b.md": "나".repeat(900) };
     const result = await executorFor(notes, { noteChars: 1_000, bundleChars: 1_500 }).execute("read_notes", {

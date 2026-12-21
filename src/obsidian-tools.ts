@@ -429,8 +429,7 @@ export class ToolExecutor {
   private async readNotes(raw: unknown): Promise<string> {
     const paths = notePaths(raw);
     if (paths === null) return this.toolError(this.tt.readNotesPaths(READ_NOTES_MAX_PATHS));
-    const reads = await Promise.all(paths.map((path) => this.readForBundle(path)));
-    const bundle = bundleNotes(reads, this.readLimits.bundleChars, this.tt.notesDeferred);
+    const bundle = await bundleNotes(paths, (path) => this.readForBundle(path), this.readLimits.bundleChars, this.tt.notesDeferred);
     return bundle.isError ? this.toolError(bundle.text) : bundle.text;
   }
 
