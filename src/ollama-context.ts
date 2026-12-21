@@ -68,6 +68,8 @@ async function loadedEntry(
   model: string,
   signal?: AbortSignal
 ): Promise<Record<string, unknown> | null | undefined> {
+  // 중지했으면 묻지 않는다. requestUrl 은 시작하면 멈출 수 없다.
+  if (signal?.aborted) return null;
   const response = await settleWithin(
     requestUrl({ url: `${baseUrl}/api/ps`, method: "GET", throw: false }),
     PS_TIMEOUT_MS,
@@ -97,10 +99,6 @@ function contextLengthOf(entry: Record<string, unknown> | null | undefined): num
 /** promise 의 값을 기다린다. 실패하거나 시간이 지나거나 중지되면 undefined. requestUrl 은 멈출 수 없어 기다림만 멈춘다. */
 function settleWithin<T>(promise: Promise<T>, timeoutMs: number, signal?: AbortSignal): Promise<T | undefined> {
   return new Promise((resolve) => {
-    if (signal?.aborted) {
-      resolve(undefined);
-      return;
-    }
     const finish = (value: T | undefined): void => {
       window.clearTimeout(timer);
       signal?.removeEventListener("abort", stop);
@@ -109,6 +107,8 @@ function settleWithin<T>(promise: Promise<T>, timeoutMs: number, signal?: AbortS
     const stop = (): void => finish(undefined);
     const timer = window.setTimeout(stop, timeoutMs);
     signal?.addEventListener("abort", stop, { once: true });
+    // 기다림을 먼저 멈춰도 요청의 실패는 여기서 받는다. 받을 곳이 없으면 처리되지 않은 거부가 남는다.
     promise.then(finish, stop);
+    if (signal?.aborted) stop();
   });
 }

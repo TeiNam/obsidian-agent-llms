@@ -101,6 +101,21 @@ describe("refreshOllamaContext", () => {
     await expect(refreshing).resolves.toBeUndefined();
     expect(knownOllamaContext("qwen3:8b")).toBeNull();
   });
+
+  it("중지한 뒤에는 서버에 더 묻지 않는다", async () => {
+    // 예전에는 중지해도 /api/ps 를 한 번 더 불렀고, 그 요청이 실패하면 받을 곳 없는 거부가 남았다.
+    server([ps()], () => new Promise(() => {}));
+    const controller = new AbortController();
+    const refreshing = refreshOllamaContext(BASE, "qwen3:8b", controller.signal);
+    await vi.waitFor(() => expect(urls()).toContain(`${BASE}/api/generate`));
+    controller.abort();
+    await refreshing;
+    expect(urls()).toEqual([`${BASE}/api/ps`, `${BASE}/api/generate`]);
+
+    requestUrlMock.mockClear();
+    await refreshOllamaContext(BASE, "qwen3:8b", controller.signal);
+    expect(urls()).toEqual([]);
+  });
 });
 
 describe("ollamaAnswerTokens", () => {
