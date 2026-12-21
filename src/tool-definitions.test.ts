@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TOOLS } from "./tool-definitions";
+import { chatTools, SECOND_BRAIN_TOOL_NAMES, TOOLS } from "./tool-definitions";
 
 /**
  * 도구 설명 문구 테스트
@@ -38,5 +38,17 @@ describe("read_note 정의", () => {
     const description = schema?.properties.offset?.description ?? "";
     expect(description).toContain("with the heading or pages that result gives");
     expect(description).not.toContain("Keep the same");
+  });
+});
+
+describe("chatTools", () => {
+  it("Second Brain 이 꺼져 있으면 그 도구 8개를 빼고, 켜져 있으면 모두 보낸다", () => {
+    // 꺼져 있으면 부를 수도 없는데 설명만 요청마다 1,000토큰쯤 차지했다.
+    const names = TOOLS.map((tool) => tool.name);
+    expect(SECOND_BRAIN_TOOL_NAMES).toHaveLength(8);
+    for (const name of SECOND_BRAIN_TOOL_NAMES) expect(names).toContain(name);
+
+    expect(chatTools(true)).toEqual(TOOLS);
+    expect(chatTools(false).map((tool) => tool.name)).toEqual(names.filter((name) => !SECOND_BRAIN_TOOL_NAMES.includes(name)));
   });
 });

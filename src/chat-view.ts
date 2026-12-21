@@ -1,7 +1,7 @@
 import { Component, ItemView, WorkspaceLeaf, MarkdownView, TFile, Notice } from "obsidian";
 import type GeminiAssistantPlugin from "./main";
 import type { ChatMessage, ConverseMessage, ContentBlockToolUse, ChatSession } from "./types";
-import { TOOLS } from "./tool-definitions";
+import { chatTools } from "./tool-definitions";
 import { BRANDING } from "./branding";
 import { runAgentLoop, type AgentLoopEnd, type AgentLoopResult } from "./agent-loop";
 import { createStreamRenderer } from "./chat-stream-renderer";
@@ -337,7 +337,7 @@ export class ChatView extends ItemView {
         await this.plugin.aiClient.refreshContextWindow?.(controller.signal);
         const converseMessages = this.buildConverseMessages(sent);
         // 옵시디언 내장 도구 + MCP 도구 합치기
-        const allTools = [...TOOLS, ...(this.plugin.mcpManager?.getAllTools() ?? [])];
+        const allTools = [...chatTools(this.plugin.settings.secondBrain.enabled), ...(this.plugin.mcpManager?.getAllTools() ?? [])];
         // 오래된 메시지부터 덜어, 이번 답의 도구 결과가 들어갈 자리를 남긴다(chat-request.ts).
         trimMessages(converseMessages, allTools, this.plugin.settings);
         const contextBudgetTokens = chatTokenBudget(this.plugin.settings, allTools);

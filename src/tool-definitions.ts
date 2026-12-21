@@ -335,6 +335,17 @@ export const TOOLS: ToolDefinition[] = [
   },
 ];
 
+/** Second Brain 이 켜져 있을 때만 채팅 모델에 보이는 도구 */
+export const SECOND_BRAIN_TOOL_NAMES: readonly string[] = [
+  "create_wiki_note", "update_index", "synthesize_topic", "reconcile_topic",
+  "architect", "challenge", "connect", "emerge",
+];
+
+/** 채팅에 보낼 기본 도구. Second Brain 이 꺼져 있으면 부를 수 없는 그 도구의 설명(1,000토큰쯤)을 뺀다. */
+export function chatTools(isSecondBrainEnabled: boolean): ToolDefinition[] {
+  return TOOLS.filter((tool) => isSecondBrainEnabled || !SECOND_BRAIN_TOOL_NAMES.includes(tool.name));
+}
+
 /**
  * 스키마가 문자열로 정한 인자 중 빠졌거나(required) 문자열이 아닌 키를 찾는다.
  *
