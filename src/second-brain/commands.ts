@@ -27,6 +27,9 @@ function getEditorSelection(host: SecondBrainCommandHost): string {
   return view.editor.getSelection() ?? "";
 }
 
+/** 명령 팔레트에서 지금 돌고 있는 도구. 같은 도구를 겹쳐 돌리면 같은 노트를 두 번 쓰고 LLM 비용도 두 배다. */
+const runningTools = new Set<string>();
+
 /**
  * 채팅 도구와 동일한 핸들러(ToolExecutor.execute)로 second-brain 도구를 실행하고
  * 결과를 Notice로 표시한다(명령 팔레트 경로 공용, DRY). 결과 문자열은 콘솔에도 남겨
@@ -37,12 +40,24 @@ async function runSecondBrainTool(
   toolName: string,
   input: Record<string, unknown>,
 ): Promise<void> {
+  const t = noticeI18n(host.settings.language);
+  if (runningTools.has(toolName)) {
+    new Notice(t.sbToolAlreadyRunning(toolName));
+    return;
+  }
+  runningTools.add(toolName);
+  // 합성·대조는 LLM 을 수십 초 부른다. 끝날 때까지 진행 알림을 띄워 둬야 멈춘 줄 알지 않는다.
+  // 핸들러가 중지 신호를 받지 않으므로 누르면 멈추는 ProgressNotice 는 쓰지 않는다.
+  const progress = new Notice(t.sbToolRunning(toolName), 0);
   try {
     const result = await host.toolExecutor.execute(toolName, input);
     new Notice(result, 10000);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    new Notice(noticeI18n(host.settings.language).toolFailed(toolName, reason), 10000);
+    new Notice(t.toolFailed(toolName, reason), 10000);
+  } finally {
+    progress.hide();
+    runningTools.delete(toolName);
   }
 }
 
