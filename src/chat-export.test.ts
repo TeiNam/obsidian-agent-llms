@@ -55,6 +55,20 @@ describe("exportChatToVault", () => {
     );
   });
 
+  it("여러 줄인 오류도 인용 안에 둔다. 빈 줄이나 제목 줄이 대화 제목처럼 빠져나오지 않는다", async () => {
+    // 서버 오류 본문은 여러 줄일 수 있다. 둘째 줄부터 인용 밖에 나오면 내보낸 노트의 구조가 깨진다.
+    const create = vi.fn(async (_path: string, _data: string) => undefined);
+
+    await exportChatToVault({ vault: { create } } as never, [
+      { role: "user", content: "질문", timestamp: 1 },
+      { role: "assistant", content: "답", timestamp: 2, error: "Bad request\n\n## Details\nfield" },
+    ], VIEW_I18N.en);
+
+    const markdown = create.mock.calls[0][1];
+    expect(markdown).toContain("## Assistant\n답\n\n> Error: Bad request\n> \n> ## Details\n> field\n");
+    expect(markdown).not.toMatch(/^## Details/m);
+  });
+
   it("대화가 비었으면 파일을 만들지 않는다", async () => {
     const create = vi.fn();
 

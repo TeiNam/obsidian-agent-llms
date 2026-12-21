@@ -45,10 +45,11 @@ async function runSecondBrainTool(
     new Notice(t.sbToolAlreadyRunning(toolName));
     return;
   }
-  runningTools.add(toolName);
   // 합성·대조는 LLM 을 수십 초 부른다. 끝날 때까지 진행 알림을 띄워 둬야 멈춘 줄 알지 않는다.
   // 핸들러가 중지 신호를 받지 않으므로 누르면 멈추는 ProgressNotice 는 쓰지 않는다.
   const progress = new Notice(t.sbToolRunning(toolName), 0);
+  // 알림을 띄운 뒤에 잡고 알림보다 먼저 푼다. 알림 쪽이 던져도 이 도구가 영영 막히지 않는다.
+  runningTools.add(toolName);
   try {
     const result = await host.toolExecutor.execute(toolName, input);
     new Notice(result, 10000);
@@ -56,8 +57,8 @@ async function runSecondBrainTool(
     const reason = error instanceof Error ? error.message : String(error);
     new Notice(t.toolFailed(toolName, reason), 10000);
   } finally {
-    progress.hide();
     runningTools.delete(toolName);
+    progress.hide();
   }
 }
 

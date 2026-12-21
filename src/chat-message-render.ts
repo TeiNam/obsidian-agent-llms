@@ -96,13 +96,13 @@ export function renderLoopLimit(
 
 /**
  * 저장된 답 끝의 안내를 오류 → Ollama 문맥 경고 → 한도 순서로 만든다. 다시 연 대화와 내보내기가 같이 쓴다.
- * 세션 파일은 손으로 고칠 수 있어 오류는 글일 때만, 문맥 길이는 양의 유한수일 때만 쓴다.
+ * 세션 파일은 손으로 고칠 수 있어 오류는 글일 때만, 문맥 길이는 감지처럼 양의 정수일 때만 쓴다.
  */
 export function storedAnswerNotices(message: ChatMessage, t: ViewLang): AnswerNotice[] {
   const notices: AnswerNotice[] = [];
   if (typeof message.error === "string") notices.push({ text: t.error(message.error), isError: true });
   const raw = message.ollamaSmallContext;
-  const smallContext = typeof raw === "number" && Number.isFinite(raw) && raw > 0 ? raw : null;
+  const smallContext = typeof raw === "number" && Number.isSafeInteger(raw) && raw > 0 ? raw : null;
   if (smallContext !== null) notices.push({ text: t.ollamaContextTooSmall(smallContext), isError: false });
   const limit = message.end === undefined ? null : loopLimitNotice(message.end, t, smallContext);
   if (limit !== null) notices.push(limit);

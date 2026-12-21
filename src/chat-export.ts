@@ -20,7 +20,8 @@ export async function exportChatToVault(app: App, messages: readonly ChatMessage
   for (const msg of messages) {
     const role = msg.role === "user" ? "User" : "Assistant";
     // 다시 연 대화처럼 오류·한도 안내 뒤에 쓴 도구를 한 줄로 적는다. 결과 발췌는 모델용이라 넣지 않는다.
-    const notices = storedAnswerNotices(msg, t).map((notice) => `\n\n> ${notice.text}`).join("");
+    // 여러 줄인 오류(서버 오류 본문 등)도 줄마다 > 를 붙여 인용 안에 둔다.
+    const notices = storedAnswerNotices(msg, t).map((notice) => `\n\n> ${notice.text.replace(/\n/g, "\n> ")}`).join("");
     const tools = toolSummaryLine(msg.toolCalls, t);
     lines.push(`## ${role}\n${msg.content}${notices}${tools ? `\n\n> ${tools}` : ""}\n\n---\n`);
   }

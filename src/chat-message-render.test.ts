@@ -22,7 +22,7 @@ describe("storedAnswerNotices", () => {
   });
 
   it("세션 파일에서 손으로 고친 문맥 길이는 무시한다", () => {
-    for (const bad of ["4096", -1, 0, Number.NaN]) {
+    for (const bad of ["4096", -1, 0, 0.5, Number.NaN]) {
       expect(storedAnswerNotices({ ...answer, end: "context-limit-answered", ollamaSmallContext: bad as number }, t))
         .toEqual([{ text: t.contextLimitAnswered, isError: false }]);
     }
