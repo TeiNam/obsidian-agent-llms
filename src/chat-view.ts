@@ -1,9 +1,9 @@
 import { Component, ItemView, WorkspaceLeaf, MarkdownView, TFile, Notice } from "obsidian";
 import type GeminiAssistantPlugin from "./main";
-import type { ChatMessage, ConverseMessage, ContentBlockToolUse, ChatSession, ToolCallRecord } from "./types";
+import type { ChatMessage, ConverseMessage, ContentBlockToolUse, ChatSession } from "./types";
 import { TOOLS } from "./tool-definitions";
 import { BRANDING } from "./branding";
-import { runAgentLoop, type AgentLoopEnd } from "./agent-loop";
+import { runAgentLoop, type AgentLoopEnd, type AgentLoopResult } from "./agent-loop";
 import { createStreamRenderer } from "./chat-stream-renderer";
 import { renderUntrustedMarkdown } from "./untrusted-markdown";
 import { prepareRegeneration } from "./regenerate-helper";
@@ -285,22 +285,21 @@ export class ChatView extends ItemView {
    * @param showRegenerate 마지막 어시스턴트 메시지에만 true. 중간 메시지에 붙이면
    *   어느 것을 다시 만드는지 모호해진다.
    */
-  private async renderStoredAssistantMessage(
-    content: string,
-    showRegenerate: boolean,
-    toolCalls?: readonly ToolCallRecord[]
-  ): Promise<void> {
+  private async renderStoredAssistantMessage(message: ChatMessage, showRegenerate: boolean): Promise<void> {
     const msgEl = this.messagesEl.createDiv({ cls: "ba-message ba-message-assistant" });
     this.addAssistantLabel(msgEl);
     const contentEl = msgEl.createDiv({ cls: "ba-message-content" });
-    await renderUntrustedMarkdown(this.app, content, contentEl, this);
+    await renderUntrustedMarkdown(this.app, message.content, contentEl, this);
+    // 답할 때 보인 오류·한도 안내도 다시 그린다. 세션 파일은 손으로 고칠 수 있어 오류는 글일 때만 쓴다.
+    if (typeof message.error === "string") this.showError(contentEl, message.error);
+    if (message.end !== undefined) renderLoopLimit(contentEl, message.end, this.t);
     // 도구 진행 상자는 저장하지 않는다. 무엇을 썼는지 한 줄만 남긴다.
-    const tools = toolSummaryLine(toolCalls, this.t);
+    const tools = toolSummaryLine(message.toolCalls, this.t);
     if (tools) msgEl.createDiv({ cls: "ba-tool-summary-line", text: tools });
 
     // 경고는 저장되지 않으므로 복원할 때 다시 검증한다. 그러지 않으면 같은 허위 인용이
     // 아무 표시 없이 근거처럼 보인다.
-    this.appendCitationWarning(msgEl, content);
+    this.appendCitationWarning(msgEl, message.content);
 
     if (!showRegenerate) return;
 
@@ -338,7 +337,7 @@ export class ChatView extends ItemView {
 
       const stream = createStreamRenderer(this.app, this, contentEl, () => this.scrollToBottom());
       try {
-        const { text, end, toolCalls, error } = await runAgentLoop({
+        const result = await runAgentLoop({
           client: this.plugin.aiClient,
           messages: converseMessages,
           tools: allTools,
@@ -357,10 +356,10 @@ export class ChatView extends ItemView {
           },
         });
         // 호출이 실패했다(한도 뒤 마지막 답 포함). 오류를 보이되, 읽은 것과 받은 글은 기록에 남긴다.
-        if (error !== undefined) this.showError(contentEl, error);
-        this.showLoopLimit(contentEl, end);
+        if (result.error !== undefined) this.showError(contentEl, result.error);
+        this.showLoopLimit(contentEl, result.end);
         // 중지한 답도 받은 데까지 기록에 남긴다.
-        this.completeResponse(msgEl, text, startTime, toolCalls, conversation);
+        this.completeResponse(msgEl, result, startTime, conversation);
       } catch (error) {
         this.showError(contentEl, error);
       } finally {
@@ -394,9 +393,9 @@ export class ChatView extends ItemView {
   }
 
   /** 인용 검증·응답 시간·재생성 버튼을 붙이고, 받은 텍스트와 쓴 도구를 대화 기록에 남긴다. */
-  private completeResponse(msgEl: HTMLElement, text: string, startTime: number, toolCalls: ToolCallRecord[], conversation: ChatMessage[]): void {
+  private completeResponse(msgEl: HTMLElement, result: AgentLoopResult, startTime: number, conversation: ChatMessage[]): void {
     // 인용 검증 — 모델이 지어낸 노트 경로를 표시한다.
-    this.appendCitationWarning(msgEl, text);
+    this.appendCitationWarning(msgEl, result.text);
 
     // 응답 시간 표시
     const duration = ((Date.now() - startTime) / 1000).toFixed(1);
@@ -412,8 +411,8 @@ export class ChatView extends ItemView {
 
     // 답을 받는 사이 새 대화를 열었거나 다른 대화를 불러왔으면, 그 대화에 이 답을 넣지 않는다.
     if (this.messages !== conversation) return;
-    // 최종 텍스트와 쓴 도구를 히스토리에 저장. 도구만 쓰고 끝난 답도 남는다(chat-memory.ts).
-    const answer = assistantRecord(text, toolCalls, Date.now());
+    // 최종 텍스트와 쓴 도구, 한도·오류 안내를 히스토리에 저장. 도구만 쓰고 끝난 답도 남는다(chat-memory.ts).
+    const answer = assistantRecord(result.text, result.toolCalls, Date.now(), result);
     if (answer) this.messages.push(answer);
 
     // 대화 히스토리 영속화
@@ -734,17 +733,22 @@ export class ChatView extends ItemView {
     this.messages = [...session.messages];
     this.messagesEl.empty();
     this.attachedBinaryFiles.clear();
-    const lastAssistant = lastAssistantIndex(this.messages);
-    for (let i = 0; i < this.messages.length; i++) {
-      const msg = this.messages[i];
-      if (msg.role === "user") this.renderUserMessage(msg);
-      else await this.renderStoredAssistantMessage(msg.content, i === lastAssistant, msg.toolCalls);
-    }
+    await this.renderHistory(this.messages);
     await this.plugin.saveChatHistory(this.messages);
     this.scrollToBottom();
     this.updateContextRing();
   }
 
+
+  /** 저장된 대화를 그린다. 재생성 버튼은 마지막 답에만 붙인다. */
+  private async renderHistory(messages: readonly ChatMessage[]): Promise<void> {
+    const lastAssistant = lastAssistantIndex(messages);
+    for (let i = 0; i < messages.length; i++) {
+      const msg = messages[i];
+      if (msg.role === "user") this.renderUserMessage(msg);
+      else await this.renderStoredAssistantMessage(msg, i === lastAssistant);
+    }
+  }
 
   private setGenerating(generating: boolean): void {
     this.isGenerating = generating;
@@ -766,12 +770,7 @@ export class ChatView extends ItemView {
       const history = await this.plugin.loadChatHistory();
       if (history.length > 0) {
         this.messages = history;
-        const lastAssistant = lastAssistantIndex(history);
-        for (let i = 0; i < history.length; i++) {
-          const msg = history[i];
-          if (msg.role === "user") this.renderUserMessage(msg);
-          else await this.renderStoredAssistantMessage(msg.content, i === lastAssistant, msg.toolCalls);
-        }
+        await this.renderHistory(history);
         this.scrollToBottom();
       } else {
         this.renderWelcome();

@@ -129,6 +129,20 @@ describe("messageTextForModel", () => {
   });
 });
 
+describe("assistantRecord 의 끝난 이유와 오류", () => {
+  it("한도·오류로 끝난 답은 끝난 이유와 오류 메시지를 남긴다", () => {
+    expect(assistantRecord("쓰다 만 답", [], 1, { end: "truncated" })).toEqual({
+      role: "assistant", content: "쓰다 만 답", timestamp: 1, end: "truncated",
+    });
+    expect(assistantRecord("읽은 만큼", [record("read_note")], 1, { end: "error", error: new Error("API error 500") }))
+      .toMatchObject({ end: "error", error: "API error 500" });
+  });
+
+  it("정상으로 끝난 답은 예전 모양 그대로 저장한다", () => {
+    expect(assistantRecord("답", [], 1, { end: "done" })).toEqual({ role: "assistant", content: "답", timestamp: 1 });
+  });
+});
+
 describe("문맥 한도로 잘리거나 실행하지 않은 호출", () => {
   it("잘린 결과는 모델에게 잘렸다고 알린다", () => {
     const answer: ChatMessage = {

@@ -5,7 +5,9 @@
 // 공급자별 tool_use·tool_result 블록은 다시 보내지 않고 일반 텍스트로 펼친다 — 네 백엔드가 모두 받는다.
 // 첨부는 경로만 남긴다. 예전 첨부 내용을 매번 다시 보내면 비용이 든다.
 
+import type { AgentLoopEnd } from "./agent-loop";
 import type { ViewLang } from "./chat-view-i18n";
+import { getErrorMessage } from "./error-utils";
 import { isToolError } from "./tool-failure-tracker";
 import type { ChatMessage, ContentBlockToolUse, ToolCallRecord } from "./types";
 
@@ -23,6 +25,14 @@ const TOOL_INPUT_SUMMARY_CHARS = 200;
 const TOOL_PATHS_SUMMARY_CHARS = 1000;
 /** 질문 하나에 남기는 첨부 경로 수 */
 export const MAX_ATTACHMENT_RECORDS = 20;
+/** 답에 남기는 오류 메시지 한도(글자) */
+const ERROR_RECORD_CHARS = 500;
+
+/** 답이 끝난 모습. 다시 열 때 같은 한도·오류 안내를 그리려고 남긴다 */
+export interface AnswerOutcome {
+  end?: AgentLoopEnd;
+  error?: unknown;
+}
 
 /** 도구 호출 하나를 대화 기록용으로 줄인다. 입력은 경로나 잘린 JSON, 결과는 앞부분만 남긴다. */
 export function toToolCallRecord(block: ContentBlockToolUse, output: string): ToolCallRecord {
@@ -52,12 +62,25 @@ function inputSummary(input: ContentBlockToolUse["input"] | null | undefined): s
  * 도구만 쓰고 끝난 답(중지·도구 한도)도 남긴다 — 그래야 다음 턴의 모델이 이미 바꾼 노트를 안다.
  * 도구가 없으면 필드를 만들지 않아 예전과 같은 모양으로 저장된다.
  */
-export function assistantRecord(text: string, toolCalls: readonly ToolCallRecord[], timestamp: number): ChatMessage | null {
+export function assistantRecord(
+  text: string,
+  toolCalls: readonly ToolCallRecord[],
+  timestamp: number,
+  outcome: AnswerOutcome = {}
+): ChatMessage | null {
   if (!text && toolCalls.length === 0) return null;
   const kept = toolCalls
     .slice(0, MAX_TOOL_RECORDS)
     .map((call, i) => (i < FULL_TOOL_RECORDS ? call : { ...call, result: excerpt(call.result, SHORT_TOOL_RESULT_CHARS) }));
-  return { role: "assistant", content: text, timestamp, ...(kept.length > 0 ? { toolCalls: kept } : {}) };
+  return {
+    role: "assistant",
+    content: text,
+    timestamp,
+    ...(kept.length > 0 ? { toolCalls: kept } : {}),
+    // 다시 연 대화에서도 한도·오류 안내를 그린다. 그러지 않으면 잘리거나 실패한 답이 다 쓴 답처럼 보인다.
+    ...(outcome.end !== undefined && outcome.end !== "done" ? { end: outcome.end } : {}),
+    ...(outcome.error !== undefined ? { error: excerpt(getErrorMessage(outcome.error), ERROR_RECORD_CHARS) } : {}),
+  };
 }
 
 /** 대화 기록에 남길 질문. 붙인 파일(텍스트·바이너리)은 경로만 남기고 내용은 남기지 않는다. */

@@ -1,3 +1,5 @@
+import type { AgentLoopEnd } from "./agent-loop";
+
 // 사용자 정의(커스텀) 스킬. 설정(data.json)에 저장되며 토글로 활성화한다.
 export interface CustomSkill {
   /** 고유 ID (소문자/숫자/하이픈) */
@@ -375,6 +377,10 @@ export interface ChatMessage {
   toolCalls?: ToolCallRecord[];
   /** 사용자 질문에 붙인 파일 경로. 내용은 남기지 않는다 */
   attachments?: string[];
+  /** 답이 끝난 이유. 정상(done)이면 생략한다. 다시 열 때 한도 안내를 그린다 */
+  end?: AgentLoopEnd;
+  /** 답을 받다 실패한 오류 메시지. 다시 열 때 오류 안내를 그린다 */
+  error?: string;
 }
 
 // 채팅 세션 타입 (다중 대화 관리)

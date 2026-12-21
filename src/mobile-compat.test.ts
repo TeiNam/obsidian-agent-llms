@@ -467,6 +467,48 @@ describe("모바일 배포 번들", () => {
     vi.restoreAllMocks();
   });
 
+  it("한도·오류 안내는 대화 기록에 남아, 대화를 다시 열어도 같은 안내를 그린다", async () => {
+    // 예전에는 다시 연 대화에서 안내가 사라져, 한도에 닿거나 실패한 답이 다 쓴 답처럼 보였다.
+    const { plugin } = runtime();
+    await plugin.onload();
+    const view = plugin.registerView.mock.calls[0][1]({});
+    let calls = 0;
+    plugin.aiClient.converse = vi.fn(async () => {
+      calls += 1;
+      if (calls > MAX_TOOL_ROUNDS) throw new Error("API error 400: input is too long");
+      return { stopReason: "tool_use", contentBlocks: [{ type: "tool_use", toolUseId: `t${calls}`, name: "read_note", input: { path: "note.md" } }] };
+    });
+    const recorder = () => {
+      const shown: Array<{ cls?: string; text?: string }> = [];
+      const el = (): any => Object.assign(element(), {
+        createDiv: (options?: { cls?: string; text?: string }) => {
+          shown.push(options ?? {});
+          return el();
+        },
+      });
+      return { shown, el: el() };
+    };
+    const notices = (shown: Array<{ cls?: string; text?: string }>) =>
+      shown.filter((o) => o.cls === "ba-error" || o.cls === "ba-citation-warning").map((o) => o.text);
+    const live = recorder();
+    Object.assign(view, {
+      messages: [{ role: "user", content: "질문" }], messagesEl: live.el,
+      setGenerating: vi.fn(), addAssistantLabel: vi.fn(), scrollToBottom: vi.fn(),
+      appendCitationWarning: vi.fn(), persistHistory: vi.fn(),
+    });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await view.generateResponse();
+    const restored = recorder();
+    view.messagesEl = restored.el;
+    await view.renderStoredAssistantMessage(view.messages.at(-1), true);
+
+    // 한도 안내와 오류, 두 개다.
+    expect(notices(live.shown)).toHaveLength(2);
+    expect(notices(restored.shown)).toEqual(notices(live.shown));
+    vi.restoreAllMocks();
+  });
+
   it("답을 받는 중에 새 대화를 열면 응답을 멈추고, 그 답을 새 대화에 넣지 않는다", async () => {
     // 예전에는 응답이 끝까지 돌아, 지난 대화의 답이 새 대화의 기록에 들어갔다.
     const { plugin } = runtime();
@@ -534,7 +576,7 @@ describe("모바일 배포 번들", () => {
     });
 
     await view.generateResponse();
-    await view.renderStoredAssistantMessage(answer, false);
+    await view.renderStoredAssistantMessage({ role: "assistant", content: answer, timestamp: 1 }, false);
 
     const rendered = MarkdownRenderer.render.mock.calls.map((call: unknown[]) => call[1]);
     expect(rendered).toHaveLength(2);
