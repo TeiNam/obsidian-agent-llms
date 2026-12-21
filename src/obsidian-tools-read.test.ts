@@ -232,4 +232,25 @@ describe("볼트의 PDF 읽기", () => {
     expect(result).toContain("[2/2] Path: report.pdf\n\n[p. 1]\nPDF 본문");
     expect(result).toContain(TOOL_I18N.en.notReadable("photo.png"));
   });
+
+  it("녹음·영상·압축 파일은 열지 않고 읽을 수 없다고 알린다", async () => {
+    // 예전에는 m4a·mp4·zip 을 글로 읽어 깨진 글자를 모델에 보냈고, 큰 영상도 통째로 읽었다.
+    const app = appWithNotes({ "rec.m4a": "\u0000\u0000\u0000\u0018ftypM4A ", "clip.MP4": "\u0000\u0000ftyp", "a.zip": "PK\u0003\u0004" });
+    const cachedRead = vi.spyOn(app.vault, "cachedRead");
+    const executor = new ToolExecutor(app, {} as any, () => "templates");
+
+    for (const path of ["rec.m4a", "clip.MP4", "a.zip"]) {
+      const result = await executor.execute("read_note", { path });
+      expect(isToolError(result)).toBe(true);
+      expect(result).toContain(TOOL_I18N.en.notReadable(path));
+    }
+    expect(cachedRead).not.toHaveBeenCalled();
+  });
+
+  it("확장자로 알 수 없는 바이너리도 앞부분에 NUL 이 있으면 읽지 않는다", async () => {
+    const result = await executorFor({ "dump.bin": "SQLite format 3\u0000\u0010\u0000" }).execute("read_note", { path: "dump.bin" });
+
+    expect(isToolError(result)).toBe(true);
+    expect(result).toContain(TOOL_I18N.en.notReadable("dump.bin"));
+  });
 });

@@ -12,6 +12,17 @@ export const INDEXABLE_TEXT_EXTENSIONS: string[] = [
 ];
 
 /**
+ * 글로 읽으면 깨진 글자만 나오는 오디오·영상·이미지·압축·오피스 확장자.
+ * 바이너리 첨부 형식(이미지·문서, provider-utils)에 없는 것들이다. read_note 는 이 파일을 열지 않는다.
+ */
+export const NON_TEXT_EXTENSIONS: readonly string[] = [
+  'mp3', 'wav', 'm4a', 'ogg', 'flac', '3gp', 'aac', 'opus',
+  'mp4', 'webm', 'ogv', 'mov', 'mkv', 'avi',
+  'avif', 'bmp', 'heic', 'heif', 'tif', 'tiff', 'ico',
+  'zip', '7z', 'rar', 'gz', 'tar', 'ppt', 'pptx', 'hwp', 'epub',
+];
+
+/**
  * 파일 확장자가 텍스트 기반인지 판단하는 헬퍼 함수
  * @param extension - 파일 확장자 (점 없이, 예: "md", "json")
  * @returns 허용된 텍스트 확장자이면 true, 아니면 false

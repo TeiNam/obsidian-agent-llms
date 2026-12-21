@@ -27,6 +27,7 @@ import {
 import { getErrorMessage } from "./error-utils";
 import { readPdfFile } from "./pdf-reader";
 import { BINARY_ATTACHMENT_EXTENSIONS } from "./provider-utils";
+import { NON_TEXT_EXTENSIONS } from "./file-extension-utils";
 import { MATCHED_TEXT_MAX_CHARS } from "./index-search";
 import { withoutWindowMarks } from "./graph-rag/lexical-search";
 import { formatToolError, isToolError } from "./tool-failure-tracker";
@@ -49,6 +50,8 @@ function excerptLimit(resultCount: number): number {
 
 /** 맞은 글이 어느 절에서 나왔는지 대볼 줄의 최소 길이. 짧은 줄(`# 진행`, `---`)은 절마다 겹친다. */
 const SECTION_PROBE_MIN_CHARS = 8;
+/** 바이너리인지 NUL 을 찾아볼 앞부분 길이(git 과 같은 8,000) */
+const BINARY_SNIFF_CHARS = 8_000;
 
 /**
  * 맞은 글이 이 절들에서 나왔는지. 청크는 다음 절로 넘어가기도 하므로 통째 포함은 보지 않고,
@@ -444,10 +447,13 @@ export class ToolExecutor {
       const read = await readPdfFile(this.app.vault, file, pages, noteChars, this.tt);
       return "problem" in read ? read : { text: this.tt.pathHeader(file.path, read.text) };
     }
-    if (BINARY_ATTACHMENT_EXTENSIONS.includes(file.extension.toLowerCase())) {
+    const extension = file.extension.toLowerCase();
+    if (BINARY_ATTACHMENT_EXTENSIONS.includes(extension) || NON_TEXT_EXTENSIONS.includes(extension)) {
       return { problem: this.tt.notReadable(file.path) };
     }
     const content = await this.app.vault.cachedRead(file);
+    // 목록에 없는 바이너리도 앞부분에 NUL 이 있으면 보내지 않는다(git 이 바이너리를 가리는 어림과 같다).
+    if (content.slice(0, BINARY_SNIFF_CHARS).includes("\0")) return { problem: this.tt.notReadable(file.path) };
     const text = capNoteText(content, noteChars, () => this.noteHeadings(file), this.tt.noteCut);
     return { text: this.tt.pathHeader(file.path, text) };
   }
