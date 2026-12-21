@@ -47,7 +47,7 @@ function modelMaxOutputTokens(settings: GeminiAssistantSettings): number {
 }
 
 /**
- * Ollama 가 띄운 문맥이 지시문과 도구 설명도 다 담지 못하면(기본값 4K·8K) 그 길이, 아니면 null.
+ * Ollama 가 띄운 문맥이 지시문과 도구 설명도 다 담지 못하면(4K·8K 같은 길이. Ollama 기본값은 GPU 메모리 24GB 미만에서 4K) 그 길이, 아니면 null.
  * 그대로 보내면 서버가 앞쪽을 잘라 모델은 그 일부만 본다. 채팅 창이 고칠 길을 알린다.
  */
 export function smallOllamaContext(settings: GeminiAssistantSettings, budgetTokens: number): number | null {
