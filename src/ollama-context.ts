@@ -55,6 +55,8 @@ export async function refreshOllamaContext(baseUrl: string, model: string, signa
       await settleWithin(load, LOAD_TIMEOUT_MS, signal);
       entry = await loadedEntry(baseUrl, model, signal);
     }
+    // 중지했으면 서버의 답을 받지 못한 것이다. 모른다고 덮으면 전에 읽은 길이가 사라진다.
+    if (signal?.aborted) return;
     detected = { model, tokens: contextLengthOf(entry) };
   } catch (error) {
     console.error("[ollama-context] 문맥 길이를 읽지 못했습니다:", error);

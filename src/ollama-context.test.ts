@@ -116,6 +116,26 @@ describe("refreshOllamaContext", () => {
     await refreshOllamaContext(BASE, "qwen3:8b", controller.signal);
     expect(urls()).toEqual([]);
   });
+
+  it("중지해도 전에 읽은 문맥 길이는 버리지 않는다", async () => {
+    // 예전에는 중지한 감지가 길이를 비워, 다음 답 전까지 문맥 사용량 고리가 128K 기준으로 보였다.
+    server([ps({ name: "qwen3:8b", model: "qwen3:8b", context_length: 4096 })]);
+    await refreshOllamaContext(BASE, "qwen3:8b");
+    const stopped = new AbortController();
+    stopped.abort();
+
+    await refreshOllamaContext(BASE, "qwen3:8b", stopped.signal);
+    expect(knownOllamaContext("qwen3:8b")).toBe(4096);
+
+    // 모델을 띄우기를 기다리다 중지해도 같다.
+    server([ps()], () => new Promise(() => {}));
+    const loading = new AbortController();
+    const refreshing = refreshOllamaContext(BASE, "qwen3:8b", loading.signal);
+    await vi.waitFor(() => expect(urls()).toContain(`${BASE}/api/generate`));
+    loading.abort();
+    await refreshing;
+    expect(knownOllamaContext("qwen3:8b")).toBe(4096);
+  });
 });
 
 describe("ollamaAnswerTokens", () => {
