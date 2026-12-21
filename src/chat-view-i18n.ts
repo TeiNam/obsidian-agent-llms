@@ -69,7 +69,7 @@ export const VIEW_I18N = {
     binaryDropped: (names: string) =>
       `Not sent: ${names}. The current backend cannot forward image or document attachments.`,
     attachmentTruncated: (shown: number, total: number) =>
-      `[Truncated: only the first ${formatCount(shown)} of ${formatCount(total)} characters of this file were attached. If it is a note in the vault, read the rest with read_note. If the answer may depend on the rest, say so.]`,
+      `[Truncated: only the first ${formatCount(shown)} of ${formatCount(total)} characters of this file were attached. If it is a note in the vault, read the rest with read_note and offset ${shown}. If the answer may depend on the rest, say so.]`,
     attachmentTruncatedChip: (shown: number, total: number) =>
       `Only the first ${formatCount(shown)} of ${formatCount(total)} characters are sent`,
     citationsUnresolved: (targets: string) =>
@@ -269,7 +269,7 @@ ${content}`,
     binaryDropped: (names: string) =>
       `전송하지 않았습니다: ${names}. 현재 백엔드는 이미지·문서 첨부를 전달할 수 없습니다.`,
     attachmentTruncated: (shown: number, total: number) =>
-      `[잘림: 이 파일은 전체 ${formatCount(total)}자 중 앞 ${formatCount(shown)}자만 첨부했습니다. 볼트의 노트라면 나머지는 read_note 로 읽으세요. 뒷부분에 따라 답이 달라질 수 있으면 그 점을 밝히세요.]`,
+      `[잘림: 이 파일은 전체 ${formatCount(total)}자 중 앞 ${formatCount(shown)}자만 첨부했습니다. 볼트의 노트라면 나머지는 read_note 에 offset ${shown} 을 넘겨 읽으세요. 뒷부분에 따라 답이 달라질 수 있으면 그 점을 밝히세요.]`,
     attachmentTruncatedChip: (shown: number, total: number) =>
       `전체 ${formatCount(total)}자 중 앞 ${formatCount(shown)}자만 보냅니다`,
     citationsUnresolved: (targets: string) =>
@@ -469,7 +469,7 @@ ${content}`,
     binaryDropped: (names: string) =>
       `送信しませんでした: ${names}。現在のバックエンドは画像・文書の添付を転送できません。`,
     attachmentTruncated: (shown: number, total: number) =>
-      `[切り詰め: このファイルは全${formatCount(total)}文字のうち先頭${formatCount(shown)}文字のみ添付しました。ボルト内のノートなら、残りは read_note で読んでください。残りの部分で回答が変わり得る場合は、その旨を明記してください。]`,
+      `[切り詰め: このファイルは全${formatCount(total)}文字のうち先頭${formatCount(shown)}文字のみ添付しました。ボルト内のノートなら、残りは read_note に offset ${shown} を渡して読んでください。残りの部分で回答が変わり得る場合は、その旨を明記してください。]`,
     attachmentTruncatedChip: (shown: number, total: number) =>
       `全${formatCount(total)}文字のうち先頭${formatCount(shown)}文字のみ送信します`,
     citationsUnresolved: (targets: string) =>

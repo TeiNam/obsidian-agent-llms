@@ -244,6 +244,8 @@ describe("ChatView 첨부 텍스트 잘림 안내", () => {
     expect(prefix).toContain("A".repeat(noteChars));
     expect(prefix).not.toContain("Z");
     expect(prefix).toContain(VIEW_I18N.ko.attachmentTruncated(noteChars, total));
+    // 나머지를 read_note 로 이어 읽을 자리. 쉼표를 넣은 수("40,000")는 offset 으로 받지 않는다.
+    expect(prefix).toContain(`offset ${noteChars}`);
   });
 
   it("한도 이하 첨부는 잘림 안내 없이 그대로 보낸다", () => {

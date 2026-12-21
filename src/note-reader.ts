@@ -1,4 +1,4 @@
-// read_note·read_notes 가 모델에 보내는 노트 본문 — 길이 상한과, 잘린 뒤 이어 읽을 헤딩 안내
+// read_note·read_notes 가 모델에 보내는 노트 본문 — 길이 상한과, 잘린 뒤 이어 읽을 offset·헤딩 안내
 
 import type { SectionHeading } from "./note-section";
 import { throwIfAborted } from "./abort-utils";
@@ -80,10 +80,10 @@ export function capNoteText(
   return `${text.slice(start, end)}\n\n${notice(end, text.length, shown)}`;
 }
 
-/** read_note 의 offset 인자. 없으면 0, 0 이상의 정수(숫자 문자열 포함)가 아니면 null. */
+/** read_note 의 offset 인자. 없거나 빈 문자열이면 0(작은 모델은 선택 인자를 "" 로 채운다), 0 이상의 정수(숫자 문자열 포함)가 아니면 null. */
 export function readOffset(raw: unknown): number | null {
-  if (raw === undefined) return 0;
-  const value = typeof raw === "string" && raw.trim() !== "" ? Number(raw) : raw;
+  if (raw === undefined || (typeof raw === "string" && raw.trim() === "")) return 0;
+  const value = typeof raw === "string" ? Number(raw) : raw;
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 

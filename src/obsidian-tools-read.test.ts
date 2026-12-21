@@ -362,3 +362,15 @@ describe("볼트의 PDF 읽기", () => {
     expect(result).toContain(TOOL_I18N.en.notReadable("dump.bin"));
   });
 });
+
+describe("read_note 의 빈 offset", () => {
+  it("빈 문자열 offset 은 heading·pages 처럼 넘기지 않은 것으로 본다", async () => {
+    // 작은 모델은 선택 인자를 "" 로 채운다. 예전에는 offset 만 형식 오류로 실패해 도구 실패로 셌다.
+    const tools = executorFor({ "a.md": "본문" });
+    for (const offset of ["", "  "]) {
+      const result = await tools.execute("read_note", { path: "a.md", heading: "", pages: "", offset });
+      expect(isToolError(result)).toBe(false);
+      expect(result).toContain("본문");
+    }
+  });
+});

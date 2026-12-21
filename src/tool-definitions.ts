@@ -74,7 +74,7 @@ export const TOOLS: ToolDefinition[] = [
         offset: {
           type: "number",
           description:
-            "Optional. The character to start from, as given at the end of a cut result. Keep the same heading (or pages for a PDF, where it counts within the first page).",
+            "Optional. The character to start from, as given at the end of a cut result. Pass it with the heading or pages that result gives; for a PDF it counts within the first of those pages.",
         },
       },
       required: ["path"],

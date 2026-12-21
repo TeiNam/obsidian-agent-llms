@@ -29,3 +29,14 @@ describe("search_vault 정의", () => {
     expect(properties.properties.description).toContain("YYYY-MM-DD dates");
   });
 });
+
+describe("read_note 정의", () => {
+  it("offset 은 잘린 결과가 알려 준 heading·pages 와 함께 넘기라고 한다", () => {
+    // PDF 의 잘림 안내는 잘린 쪽부터 시작하는 새 pages 를 준다. "같은 pages" 를 따르면 첫 쪽을 엉뚱한 자리부터 다시 읽는다.
+    const tool = TOOLS.find((candidate) => candidate.name === "read_note");
+    const schema = tool?.input_schema as { properties: Record<string, { description: string }> } | undefined;
+    const description = schema?.properties.offset?.description ?? "";
+    expect(description).toContain("with the heading or pages that result gives");
+    expect(description).not.toContain("Keep the same");
+  });
+});

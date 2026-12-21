@@ -414,7 +414,7 @@ export class ToolExecutor {
     return this.tt.pathHeader(file.path, capNoteText(text, this.readLimits.noteChars, () => [], notice, offset));
   }
 
-  /** 노트 여러 개를 한 번에 통째로 읽는다. 하나라도 읽으면 성공이고, 못 읽은 노트는 끝에 적는다. */
+  /** 노트 여러 개를 한 번에 통째로 읽는다. 하나라도 읽으면 성공이고, 못 읽은 노트는 맨 앞에 적는다. */
   private async readNotes(raw: unknown, signal?: AbortSignal): Promise<string> {
     const paths = notePaths(raw);
     if (paths === null) return this.toolError(this.tt.readNotesPaths(READ_NOTES_MAX_PATHS));
@@ -424,7 +424,7 @@ export class ToolExecutor {
   }
 
   /**
-   * 파일 전체를 상한까지 읽고 경로 줄을 붙인다. 잘렸으면 이어 읽을 헤딩(PDF 는 쪽 범위)을 붙인다.
+   * 파일을 offset 부터 상한까지 읽고 경로 줄을 붙인다. 잘렸으면 이어 읽을 offset 과 헤딩(PDF 는 쪽 범위와 offset)을 붙인다.
    * 파일명을 마크다운 제목으로 붙이면 edit_note의 find에 가짜 원문이 섞여 경로 줄만 붙인다.
    * PDF 는 쪽마다 글을 뽑고, 그 밖의 바이너리(이미지 등)는 읽지 않는다.
    */
