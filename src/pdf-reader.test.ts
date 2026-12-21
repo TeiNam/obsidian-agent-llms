@@ -1,5 +1,14 @@
 import { describe, it, expect, vi } from "vitest";
-import { pageRange, pageText, readPdfPages, type PdfDocument } from "./pdf-reader";
+
+// 가짜 PDF.js. 테스트마다 getDocument 가 돌려줄 불러오기 작업을 정한다.
+const pdfjs = vi.hoisted(() => ({ getDocument: vi.fn() }));
+vi.mock("obsidian", async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  loadPdfJs: async () => pdfjs,
+}));
+
+import { TFile } from "obsidian";
+import { pageRange, pageText, readPdfFile, readPdfPages, type PdfDocument } from "./pdf-reader";
 
 /** 쪽마다 글 한 덩이를 가진 가짜 PDF 문서 */
 function fakeDocument(pages: readonly string[]): PdfDocument {
@@ -8,7 +17,6 @@ function fakeDocument(pages: readonly string[]): PdfDocument {
     getPage: async (pageNumber: number) => ({
       getTextContent: async () => ({ items: [{ str: pages[pageNumber - 1], hasEOL: false }] }),
     }),
-    destroy: vi.fn(async () => undefined),
   };
 }
 
@@ -55,5 +63,28 @@ describe("readPdfPages", () => {
 
   it("글이 한 자도 없으면(스캔한 PDF) null", async () => {
     expect(await readPdfPages(fakeDocument(["", " "]), { from: 1, to: 2 }, 1_000, cutNotice)).toBeNull();
+  });
+});
+
+describe("readPdfFile", () => {
+  const labels = { pdfCut: cutNotice, pdfPages: () => "pages", pdfNoText: () => "no text" };
+  const vault = { readBinary: async () => new ArrayBuffer(4) };
+  const file = Object.assign(new TFile(), { path: "a.pdf", extension: "pdf" });
+
+  it("열다 실패한 PDF(깨진 파일·암호)도 불러오기 작업을 닫는다", async () => {
+    // 예전에는 연 문서만 닫아, 열다 실패하면 PDF.js 워커가 작업을 붙잡고 있었다.
+    const destroy = vi.fn(async () => undefined);
+    pdfjs.getDocument.mockImplementation(() => ({ promise: Promise.reject(new Error("Invalid PDF structure")), destroy }));
+
+    await expect(readPdfFile(vault, file, undefined, 1_000, labels)).rejects.toThrow("Invalid PDF structure");
+    expect(destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it("다 읽으면 닫는다", async () => {
+    const destroy = vi.fn(async () => undefined);
+    pdfjs.getDocument.mockImplementation(() => ({ promise: Promise.resolve(fakeDocument(["본문"])), destroy }));
+
+    await expect(readPdfFile(vault, file, undefined, 1_000, labels)).resolves.toEqual({ text: "[p. 1]\n본문" });
+    expect(destroy).toHaveBeenCalledTimes(1);
   });
 });

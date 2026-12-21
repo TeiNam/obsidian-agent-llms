@@ -11,8 +11,8 @@ vi.mock("obsidian", async (importOriginal) => ({
         promise: Promise.resolve({
           numPages: pages.length,
           getPage: async (n: number) => ({ getTextContent: async () => ({ items: [{ str: pages[n - 1] }] }) }),
-          destroy: async () => undefined,
         }),
+        destroy: async () => undefined,
       };
     },
   }),

@@ -15,15 +15,20 @@ interface PdfPage {
   getTextContent(): Promise<{ items: readonly PdfTextItem[] }>;
 }
 
-/** 여기서 쓰는 PDF.js 문서의 부분. 다 읽으면 destroy 로 닫는다. */
+/** 여기서 쓰는 PDF.js 문서의 부분 */
 export interface PdfDocument {
   numPages: number;
   getPage(pageNumber: number): Promise<PdfPage>;
+}
+
+/** PDF.js 의 불러오기 작업. destroy 는 연 문서도 함께 닫는다(문서의 destroy 가 이것을 부른다). */
+interface PdfLoadingTask {
+  promise: Promise<PdfDocument>;
   destroy(): Promise<void>;
 }
 
 interface PdfJs {
-  getDocument(source: { data: Uint8Array }): { promise: Promise<PdfDocument> };
+  getDocument(source: { data: Uint8Array }): PdfLoadingTask;
 }
 
 /** 읽을 쪽 범위(1부터, 양끝 포함) */
@@ -86,7 +91,7 @@ export async function readPdfPages(
   return hasText ? blocks.join("\n\n") : null;
 }
 
-/** 볼트의 PDF 를 열어 pages 쪽을 maxChars 까지 읽는다. 문서는 읽은 뒤 늘 닫는다. */
+/** 볼트의 PDF 를 열어 pages 쪽을 maxChars 까지 읽는다. 열다 실패해도 읽은 뒤에도 늘 닫는다. */
 export async function readPdfFile(
   vault: Pick<Vault, "readBinary">,
   file: TFile,
@@ -95,15 +100,17 @@ export async function readPdfFile(
   labels: PdfReadLabels
 ): Promise<{ text: string } | { problem: string }> {
   const pdfjs = (await loadPdfJs()) as PdfJs;
-  const doc = await pdfjs.getDocument({ data: new Uint8Array(await vault.readBinary(file)) }).promise;
+  const task = pdfjs.getDocument({ data: new Uint8Array(await vault.readBinary(file)) });
   try {
+    const doc = await task.promise;
     const range = pageRange(pages, doc.numPages);
     if (range === null) return { problem: labels.pdfPages(pages ?? "", doc.numPages) };
     const text = await readPdfPages(doc, range, maxChars, labels.pdfCut);
     return text === null ? { problem: labels.pdfNoText(file.path) } : { text };
   } finally {
+    // 예전에는 연 문서만 닫아, 열다 실패한 PDF(깨진 파일·암호)는 PDF.js 워커가 붙잡고 있었다.
     try {
-      await doc.destroy();
+      await task.destroy();
     } catch (error) {
       // 닫다 실패해도 읽은 글은 돌려준다. PDF.js 워커가 문서를 붙잡고 있을 수 있어 남긴다.
       console.error("[pdf-reader] PDF 닫기 실패:", file.path, error);
