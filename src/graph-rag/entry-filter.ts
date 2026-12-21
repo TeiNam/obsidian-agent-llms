@@ -399,7 +399,9 @@ function rangeOrder(actual: unknown, expected: PropertyFilter["value"]): number 
   const expectedNumber = numericValue(expected);
   if (expectedNumber !== null) {
     const actualNumber = numericValue(actual);
-    return actualNumber === null ? null : actualNumber - expectedNumber;
+    if (actualNumber === null) return null;
+    if (actualNumber === expectedNumber) return 0;
+    return actualNumber < expectedNumber ? -1 : 1;
   }
   // YYYY-MM-DD 는 사전순이 곧 날짜순이다. 시각이 붙은 값은 날짜만 본다.
   const expectedDate = isoDateValue(expected);
