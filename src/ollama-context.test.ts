@@ -8,11 +8,11 @@ vi.mock("obsidian", async (importOriginal) => ({
 }));
 
 import { knownOllamaContext, ollamaAnswerTokens, refreshOllamaContext } from "./ollama-context";
-import { chatTokenBudget, getModelContextWindow, smallOllamaContext } from "./chat-request";
+import { chatTokenBudget, getModelContextWindow, smallOllamaContext, trimMessages } from "./chat-request";
 import { buildSystemPrompt } from "./system-prompt";
 import { TOOLS } from "./tool-definitions";
 import { contextWindowFor, estimateTextTokens, maxOutputTokensFor, messageTokenBudget } from "./token-trimmer";
-import { DEFAULT_SETTINGS } from "./types";
+import { DEFAULT_SETTINGS, type ConverseMessage } from "./types";
 
 const BASE = "http://localhost:11434";
 interface Request { url: string; method: string; body?: string }
@@ -140,5 +140,18 @@ describe("Ollama 의 채팅 예산", () => {
     expect(smallOllamaContext(settings, chatTokenBudget(settings, TOOLS))).toBe(4096);
     expect(smallOllamaContext(settings, 1)).toBeNull();
     expect(smallOllamaContext({ ...settings, aiBackend: "gemini" }, -1)).toBeNull();
+  });
+
+  it("문맥이 작아도(16K) 이번 답의 읽기 몫 때문에 지난 대화를 모두 버리지 않는다", async () => {
+    // 예전에는 read_notes 몫이 대화 예산보다 커서, 매 턴 이번 질문만 보내고 아무 안내도 없었다.
+    server([ps({ name: "qwen3:32b", model: "qwen3:32b", context_length: 16384 })]);
+    await refreshOllamaContext(BASE, "qwen3:32b");
+    const messages = (["user", "assistant", "user", "assistant", "user"] as const).map(
+      (role, i): ConverseMessage => ({ role, content: [{ text: `메시지 ${i}` }] })
+    );
+
+    trimMessages(messages, TOOLS, settings);
+
+    expect(messages).toHaveLength(5);
   });
 });

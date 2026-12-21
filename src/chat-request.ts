@@ -84,7 +84,10 @@ export function trimMessages(
   tools: ToolDefinition[],
   settings: GeminiAssistantSettings,
 ): void {
-  trimConversationHistory(messages, chatTokenBudget(settings, tools) - chatReadLimits(settings).bundleChars);
+  const budget = chatTokenBudget(settings, tools);
+  // 읽기 몫은 많아야 예산의 절반이다. 작은 문맥(Ollama 16K, MCP 도구가 많은 32K)에서는 그 몫이 예산을 넘어 지난 대화가 다 빠졌다.
+  const readRoom = Math.min(chatReadLimits(settings).bundleChars, Math.floor(Math.max(0, budget) / 2));
+  trimConversationHistory(messages, budget - readRoom);
 }
 
 // 메시지에 첨부 파일 컨텍스트 주입
