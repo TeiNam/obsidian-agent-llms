@@ -83,10 +83,15 @@ export function estimateTokens(messages: readonly ConverseMessage[]): number {
   const json = JSON.stringify(messages, (key, value: unknown) => {
     const bytes = attachmentBytes(key, value);
     if (bytes === null) return value;
-    attachmentTokens += key === "image" ? IMAGE_TOKENS : Math.ceil(bytes / DOCUMENT_BYTES_PER_TOKEN);
+    attachmentTokens += attachmentTokenEstimate(key === "image" ? "image" : "document", bytes);
     return key;
   });
   return estimateTextTokens(json) + attachmentTokens;
+}
+
+/** 첨부 하나의 토큰 어림. 대화 자르기와 사용량 고리(context-ring.ts)가 같은 값을 쓴다. */
+export function attachmentTokenEstimate(kind: "image" | "document", byteLength: number): number {
+  return kind === "image" ? IMAGE_TOKENS : Math.ceil(byteLength / DOCUMENT_BYTES_PER_TOKEN);
 }
 
 /** Converse 첨부 블록(`image`·`document` 의 source.bytes)이면 바이트 수, 아니면 null. */

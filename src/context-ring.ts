@@ -4,7 +4,7 @@
 
 import type { ChatMessage } from "./types";
 import type { ViewLang } from "./chat-view-i18n";
-import { CHARS_PER_TOKEN, estimateTextTokens } from "./token-trimmer";
+import { attachmentTokenEstimate, estimateTextTokens } from "./token-trimmer";
 import { attachmentShownLengths, type ReadLimits } from "./note-reader";
 import { messageTextForModel } from "./chat-memory";
 
@@ -84,12 +84,12 @@ export function estimateContextTokens(usage: ContextUsage): number {
     usage.systemPrompt,
   ];
 
-  // 바이너리 첨부 파일 (이미지: ~765토큰, 문서: 바이트/3 글자로 추정)
+  // 바이너리 첨부는 보낼 때 대화를 자르는 잣대와 같게 센다(token-trimmer.ts). 다르면 고리만 가득 차 보인다.
   let binaryTokens = 0;
   for (const [path, data] of usage.attachedBinaryFiles) {
     const ext = path.split(".").pop()?.toLowerCase() || "";
     const imageExts = ["png", "jpg", "jpeg", "gif", "webp"];
-    binaryTokens += imageExts.includes(ext) ? 765 : data.byteLength / 3 / CHARS_PER_TOKEN;
+    binaryTokens += attachmentTokenEstimate(imageExts.includes(ext) ? "image" : "document", data.byteLength);
   }
 
   // 글은 estimateTokens 와 같은 잣대(한글은 글자마다 한 토큰)로 한 번에 잰다
