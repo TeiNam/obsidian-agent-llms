@@ -224,6 +224,7 @@ describe("ChatView 첨부 텍스트 잘림 안내", () => {
       attachedFiles: new Map(Object.entries(files)),
       attachedBinaryFiles: new Map(),
       autoAttachedPath: null,
+      messages: [{ role: "user", content: "질문" }],
       fileChipContainer: fakeEl(),
       contextRow: fakeEl(),
       updateContextRing: vi.fn(),
@@ -231,8 +232,14 @@ describe("ChatView 첨부 텍스트 잘림 안내", () => {
     return view;
   }
 
+  // 첨부 접두사는 보내는 마지막 질문 앞에 붙는다.
+  function prefixOf(view: any): string {
+    const text: string = view.buildConverseMessages().at(-1).content[0].text;
+    return text.slice(0, -"질문".length);
+  }
+
   it("한도를 넘는 첨부는 앞부분만 보내고 잘린 사실을 프롬프트에 적는다", () => {
-    const prefix: string = contextView({ "long.md": long }).buildContextPrefix();
+    const prefix = prefixOf(contextView({ "long.md": long }));
 
     expect(prefix).toContain("A".repeat(noteChars));
     expect(prefix).not.toContain("Z");
@@ -240,7 +247,7 @@ describe("ChatView 첨부 텍스트 잘림 안내", () => {
   });
 
   it("한도 이하 첨부는 잘림 안내 없이 그대로 보낸다", () => {
-    const prefix: string = contextView({ "short.md": "짧은 본문" }).buildContextPrefix();
+    const prefix = prefixOf(contextView({ "short.md": "짧은 본문" }));
 
     expect(prefix).toBe(`${VIEW_I18N.ko.attachedFileLabel("short.md")}\n짧은 본문\n\n---\n\n`);
   });

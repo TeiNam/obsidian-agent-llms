@@ -24,6 +24,14 @@ export interface ContextPrefixInput {
   t: ViewLang;
 }
 
+/** 보낸 순간의 대화와 첨부. 답을 준비하는 사이(Ollama 문맥 감지) 다른 노트를 열어도 요청이 바뀌지 않게 잡아 둔다. */
+export interface SentRequest {
+  messages: readonly ChatMessage[];
+  attachedFiles: ReadonlyMap<string, string>;
+  autoAttachedPath: string | null;
+  attachedBinaryFiles: ReadonlyMap<string, ArrayBuffer>;
+}
+
 export interface ConverseMessagesInput {
   messages: readonly ChatMessage[];
   /** buildContextPrefix 결과. 빈 문자열이면 붙이지 않는다 */

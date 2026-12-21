@@ -33,4 +33,37 @@ describe("Ollama 채팅의 문맥 감지", () => {
     expect(shown).toContainEqual({ cls: "ba-citation-warning", text: view.t.ollamaContextTooSmall(4096) });
     expect(view.messages.at(-1)).toMatchObject({ role: "assistant", content: "답" });
   });
+
+  it("Ollama 의 문맥 길이를 기다리는 사이 다른 노트를 열어도, 보낸 순간에 붙어 있던 노트를 보낸다", async () => {
+    // 감지가 모델을 띄우느라 몇 분 걸릴 수 있다. 그사이 연 노트가 질문에 섞여 나가면 안 된다.
+    const { plugin, requestUrl } = runtime(true, { aiBackend: "ollama", ollamaChatModel: "big" });
+    let answerPs!: (value: unknown) => void;
+    requestUrl.mockImplementation((() => new Promise((resolve) => { answerPs = resolve; })) as never);
+    await plugin.onload();
+    const view = plugin.registerView.mock.calls[0][1]({});
+    const sent: any[] = [];
+    plugin.aiClient.converse = vi.fn(async (messages: unknown[]) => {
+      sent.push(JSON.parse(JSON.stringify(messages)));
+      return { stopReason: "end_turn", contentBlocks: [] };
+    });
+    Object.assign(view, {
+      messages: [{ role: "user", content: "질문" }], messagesEl: element(),
+      setGenerating: vi.fn(), addAssistantLabel: vi.fn(), scrollToBottom: vi.fn(),
+      appendCitationWarning: vi.fn(), persistHistory: vi.fn(),
+    });
+    view.attachedFiles.set("A.md", "보낼 때 열린 노트");
+    view.autoAttachedPath = "A.md";
+
+    const answering = view.generateResponse();
+    // 자동 첨부가 새로 연 노트로 바뀐다(file-open).
+    view.attachedFiles.delete("A.md");
+    view.attachedFiles.set("B.md", "나중에 연 노트");
+    view.autoAttachedPath = "B.md";
+    answerPs({ status: 200, json: { models: [{ name: "big:latest", context_length: 65_536 }] } });
+    await answering;
+
+    const question = sent[0].at(-1).content[0].text;
+    expect(question).toContain("보낼 때 열린 노트");
+    expect(question).not.toContain("나중에 연 노트");
+  });
 });

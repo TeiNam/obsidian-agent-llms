@@ -26,6 +26,7 @@ import {
   hasWebSearchMcp,
   smallOllamaContext,
   trimMessages,
+  type SentRequest,
 } from "./chat-request";
 import { executeAndRenderTool } from "./chat-tool-call";
 import { getErrorMessage } from "./error-utils";
@@ -329,10 +330,11 @@ export class ChatView extends ItemView {
       this.scrollToBottom();
 
       const stream = createStreamRenderer(this.app, this, contentEl, () => this.scrollToBottom());
+      const sent = this.captureRequest();
       try {
         // Ollama 는 서버가 이 모델을 띄운 문맥 길이를 먼저 읽는다. 대화 자르기와 읽기 한도가 이 값을 쓴다.
         await this.plugin.aiClient.refreshContextWindow?.(controller.signal);
-        const converseMessages = this.buildConverseMessages();
+        const converseMessages = this.buildConverseMessages(sent);
         // 옵시디언 내장 도구 + MCP 도구 합치기
         const allTools = [...TOOLS, ...(this.plugin.mcpManager?.getAllTools() ?? [])];
         // 오래된 메시지부터 덜어, 이번 답의 도구 결과가 들어갈 자리를 남긴다(chat-request.ts).
@@ -376,11 +378,20 @@ export class ChatView extends ItemView {
     }
 
   /** API 호출용 대화 복사본을 만든다(chat-request.ts). 원본 this.messages 는 바꾸지 않는다. */
-  private buildConverseMessages(): ConverseMessage[] {
+  /** 보낸 순간의 대화와 첨부. 자동 첨부는 노트를 열 때마다 바뀌므로 답을 준비하기 전에 복사해 둔다. */
+  private captureRequest(): SentRequest {
+    const { messages, autoAttachedPath } = this;
+    return { messages, autoAttachedPath, attachedFiles: new Map(this.attachedFiles), attachedBinaryFiles: new Map(this.attachedBinaryFiles) };
+  }
+
+  private buildConverseMessages(sent = this.captureRequest()): ConverseMessage[] {
+    // 첨부 한도는 감지한 문맥 길이를 따르므로 보낼 때 정한다.
+    const limits = chatReadLimits(this.plugin.settings);
+    const { attachedFiles, autoAttachedPath, attachedBinaryFiles } = sent;
     return buildConverseMessages({
-      messages: this.messages,
-      contextPrefix: this.buildContextPrefix(),
-      attachedBinaryFiles: this.attachedBinaryFiles,
+      messages: sent.messages,
+      contextPrefix: buildContextPrefix({ webSearchEnabled: this.webSearchEnabled, attachedFiles, autoAttachedPath, limits, t: this.t }),
+      attachedBinaryFiles,
       backend: this.plugin.settings.aiBackend,
       t: this.t,
     });
@@ -537,16 +548,6 @@ export class ChatView extends ItemView {
   }
 
   // 메시지에 첨부 파일 컨텍스트 주입
-  private buildContextPrefix(): string {
-    return buildContextPrefix({
-      webSearchEnabled: this.webSearchEnabled,
-      attachedFiles: this.attachedFiles,
-      autoAttachedPath: this.autoAttachedPath,
-      limits: chatReadLimits(this.plugin.settings),
-      t: this.t,
-    });
-  }
-
   // 파일 첨부 (md·txt 같은 텍스트, 이미지, PDF, XLSX 등)
   // 로컬 디바이스에서 파일 첨부 (네이티브 파일 선택)
   private openBinaryFileAttach(): void {
