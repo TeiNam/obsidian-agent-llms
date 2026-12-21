@@ -68,15 +68,16 @@ describe("read_note 길이 상한", () => {
     expect(result.length).toBeLessThan(READ_NOTE_MAX_CHARS + 500);
     expect(result).not.toContain("끝 문장");
     // 잘린 자리가 든 절(앞)과 읽지 못한 절(뒤)을 heading 으로 이어 읽게 한다.
-    expect(result).toContain(`${READ_NOTE_MAX_CHARS} of ${LONG.length} characters`);
-    expect(result).toMatch(/headings: 앞, 뒤\]$/);
+    expect(result).toContain(`cut at character ${READ_NOTE_MAX_CHARS} of ${LONG.length}`);
+    expect(result).toContain(`offset ${READ_NOTE_MAX_CHARS}`);
+    expect(result).toMatch(/headings: 앞, 뒤\.\]$/);
   });
 
   it("헤딩 절이 상한을 넘어도 자른다", async () => {
     const result = await executorFor({ "long.md": LONG }).execute("read_note", { path: "long.md", heading: "앞" });
 
     expect(result.length).toBeLessThan(READ_NOTE_MAX_CHARS + 500);
-    expect(result).toContain("characters");
+    expect(result).toContain(`heading "앞" and offset ${READ_NOTE_MAX_CHARS}`);
   });
 
   it("모델 문맥이 크면 그만큼 더 읽는다", async () => {
@@ -183,6 +184,72 @@ describe("read_notes", () => {
   });
 });
 
+describe("잘린 노트·절·쪽 이어 읽기(offset)", () => {
+  afterEach(() => pdfs.clear());
+  const LONG = "# 앞\n" + "가".repeat(READ_NOTE_MAX_CHARS) + "\n## 뒤\n" + "나".repeat(5000) + "\n끝 문장\n";
+  const small = { noteChars: 1_000, bundleChars: 2_000 };
+
+  it("잘린 노트는 안내한 offset 으로 잘린 자리부터 이어 읽는다", async () => {
+    const result = await executorFor({ "long.md": LONG }).execute("read_note", { path: "long.md", offset: READ_NOTE_MAX_CHARS });
+
+    expect(result).toBe(TOOL_I18N.en.pathHeader("long.md", LONG.slice(READ_NOTE_MAX_CHARS)));
+  });
+
+  it("하위 헤딩이 없는 긴 절도 같은 heading 과 offset 으로 끝까지 읽는다", async () => {
+    // 예전에는 같은 heading 으로 다시 읽으면 같은 앞부분이 다시 나왔다.
+    const note = "# 긴 절\n" + "가".repeat(1_500) + "끝 문장\n";
+    const executor = executorFor({ "s.md": note }, small);
+
+    const first = await executor.execute("read_note", { path: "s.md", heading: "긴 절" });
+    const rest = await executor.execute("read_note", { path: "s.md", heading: "긴 절", offset: 1_000 });
+
+    expect(first).toContain('heading "긴 절" and offset 1000');
+    expect(first).not.toContain("끝 문장");
+    expect(rest).toContain("끝 문장");
+    expect(rest).not.toContain("# 긴 절");
+  });
+
+  it("한 쪽이 한도보다 긴 PDF 는 그 쪽 안의 offset 으로 이어 읽는다", async () => {
+    pdfs.set("page.pdf", ["가".repeat(1_500) + "끝"]);
+    const executor = executorFor({}, small);
+
+    const first = await executor.execute("read_note", { path: "page.pdf" });
+    const rest = await executor.execute("read_note", { path: "page.pdf", pages: "1-1", offset: 993 });
+
+    // 쪽 표시 "[p. 1]\n"(7자) 뒤 993자를 보냈다.
+    expect(first).toContain(TOOL_I18N.en.pdfCut(1, "1-1", 993));
+    expect(rest).toBe(TOOL_I18N.en.pathHeader("page.pdf", "[p. 1]\n" + "가".repeat(507) + "끝"));
+  });
+
+  it("앞쪽이 스캔본이어도 글 없는 쪽이 한도를 채우지 않아, 뒤쪽의 글을 읽는다", async () => {
+    // 예전에는 빈 쪽마다 [p. N] 표시가 한도를 채워, 글이 있는 쪽에 닿기 전에 "글이 없다"고 했다.
+    pdfs.set("scan-first.pdf", [...Array<string>(300).fill(""), "본문 쪽"]);
+
+    const result = await executorFor({}, small).execute("read_note", { path: "scan-first.pdf" });
+
+    expect(result).toBe(TOOL_I18N.en.pathHeader("scan-first.pdf", "[p. 301]\n본문 쪽"));
+  });
+
+  it("offset 이 글 끝을 넘으면 더 읽을 글이 없다고 알린다", async () => {
+    const note = "# 짧은 노트\n본문\n";
+
+    const result = await executorFor({ "short.md": note }).execute("read_note", { path: "short.md", offset: 999 });
+
+    expect(isToolError(result)).toBe(true);
+    expect(result).toContain(TOOL_I18N.en.offsetPastEnd(999));
+  });
+
+  it("offset 이 0 이상의 정수가 아니면 읽지 않고 알린다", async () => {
+    const executor = executorFor({ "short.md": "본문" });
+
+    for (const offset of [-1, 1.5, "앞"]) {
+      const result = await executor.execute("read_note", { path: "short.md", offset });
+      expect(isToolError(result)).toBe(true);
+      expect(result).toContain(TOOL_I18N.en.offsetInvalid(String(offset)));
+    }
+  });
+});
+
 describe("볼트의 PDF 읽기", () => {
   afterEach(() => pdfs.clear());
 
@@ -207,7 +274,8 @@ describe("볼트의 PDF 읽기", () => {
 
     const result = await executorFor({}, { noteChars: 1_000, bundleChars: 2_000 }).execute("read_note", { path: "book.pdf" });
 
-    expect(result).toContain(TOOL_I18N.en.pdfCut(2, "2-3"));
+    // 1쪽(7+800자)과 줄바꿈 둘 뒤에 191자가 남아, 2쪽은 쪽 표시 뒤 184자까지 갔다.
+    expect(result).toContain(TOOL_I18N.en.pdfCut(2, "2-3", 184));
     expect(result).not.toContain("다");
   });
 

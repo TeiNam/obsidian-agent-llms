@@ -49,28 +49,41 @@ export function keptLength(text: string, maxChars: number): number {
 /** 잘린 노트 안내에 적는 헤딩 수 */
 const CUT_HEADINGS_SHOWN = 50;
 
-/** 잘린 노트 끝에 붙이는 안내. headings 가 비면 이어 읽을 헤딩이 없다는 뜻이다. */
-export type NoteCutNotice = (kept: number, total: number, headings: string) => string;
+/**
+ * 잘린 노트 끝에 붙이는 안내. next 는 이어 읽을 offset(text 기준 글자 위치), total 은 text 의 길이다.
+ * headings 가 비면 이어 읽을 헤딩이 없다는 뜻이다.
+ */
+export type NoteCutNotice = (next: number, total: number, headings: string) => string;
 
 /**
- * 상한을 넘는 본문을 앞부분만 남기고, 이어 읽을 헤딩(잘린 자리가 든 절과 그 뒤 절들)을 안내한다.
+ * text 를 start 글자부터 상한까지 남기고, 잘렸으면 이어 읽을 offset 과 헤딩(잘린 자리가 든 절과 그 뒤 절들)을 안내한다.
  * headingsOf 는 잘라야 할 때만 부른다. 헤딩의 offset 은 text 기준이어야 하고, 기준이 다르면 빈 목록을 준다.
+ * 예전에는 헤딩만 안내해, 하위 헤딩이 없는 긴 절은 다시 읽어도 같은 앞부분이 나왔다.
  */
 export function capNoteText(
   text: string,
   maxChars: number,
   headingsOf: () => readonly SectionHeading[],
-  notice: NoteCutNotice
+  notice: NoteCutNotice,
+  start = 0
 ): string {
-  if (text.length <= maxChars) return text;
-  const kept = keptLength(text, maxChars);
+  const rest = text.slice(start);
+  if (rest.length <= maxChars) return rest;
+  const end = start + keptLength(rest, maxChars);
   const headings = headingsOf();
-  const next = headings.findIndex((h) => h.offset >= kept);
+  const next = headings.findIndex((h) => h.offset >= end);
   // 잘린 자리가 든 절부터. 첫 헤딩 앞에서 잘렸으면 첫 헤딩부터다.
   const from = Math.max(0, (next === -1 ? headings.length : next) - 1);
   const names = headings.slice(from).map((h) => h.heading);
   const shown = names.slice(0, CUT_HEADINGS_SHOWN).join(", ") + (names.length > CUT_HEADINGS_SHOWN ? ", …" : "");
-  return `${text.slice(0, kept)}\n\n${notice(kept, text.length, shown)}`;
+  return `${text.slice(start, end)}\n\n${notice(end, text.length, shown)}`;
+}
+
+/** read_note 의 offset 인자. 없으면 0, 0 이상의 정수(숫자 문자열 포함)가 아니면 null. */
+export function readOffset(raw: unknown): number | null {
+  if (raw === undefined) return 0;
+  const value = typeof raw === "string" && raw.trim() !== "" ? Number(raw) : raw;
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
 /** read_notes 한 번에 받는 경로 수 */

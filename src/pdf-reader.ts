@@ -39,9 +39,10 @@ export interface PageRange {
 
 /** PDF 를 읽을 때 쓰는 도구 결과 문구(ToolLabels 의 일부) */
 export interface PdfReadLabels {
-  pdfCut: (page: number, rest: string) => string;
+  pdfCut: (page: number, rest: string, offset: number) => string;
   pdfPages: (raw: string, pageCount: number) => string;
   pdfNoText: (path: string) => string;
+  offsetPastEnd: (offset: number) => string;
 }
 
 /** pages 인자("5", "3-10"). 비면 전체, 끝이 넘치면 마지막 쪽까지. 형식이 틀리거나 시작 쪽이 없으면 null. */
@@ -63,26 +64,37 @@ export function pageText(items: readonly PdfTextItem[]): string {
 }
 
 /**
- * range 쪽의 글을 쪽 표시와 함께 maxChars 까지 모은다. 넘치면 그 쪽에서 자르고 이어 읽을 범위를 붙인다.
- * 글이 한 자도 없으면(스캔한 PDF) null.
+ * range 쪽의 글을 쪽 표시와 함께 maxChars 까지 모은다. 넘치면 그 쪽에서 자르고 이어 읽을 범위와 offset 을 붙인다.
+ * offset 은 첫 쪽에서 건너뛸 글자 수다(잘린 쪽을 이어 읽을 때). 글이 한 자도 없으면(스캔한 PDF) null,
+ * 글은 있는데 offset 뒤에 남은 글이 없으면 빈 문자열이다.
+ *
+ * 글 없는 쪽(스캔한 쪽)에는 쪽 표시도 붙이지 않는다. 예전에는 빈 쪽의 표시가 한도를 채워,
+ * 앞쪽이 스캔본인 PDF 를 글이 있는 쪽에 닿기 전에 "글이 없다"고 했다.
  */
 export async function readPdfPages(
   doc: PdfDocument,
   range: PageRange,
   maxChars: number,
-  cutNotice: (page: number, rest: string) => string
+  cutNotice: (page: number, rest: string, offset: number) => string,
+  offset = 0
 ): Promise<string | null> {
   const blocks: string[] = [];
   let used = 0;
   let hasText = false;
   for (let page = range.from; page <= range.to; page++) {
-    const text = pageText((await (await doc.getPage(page)).getTextContent()).items);
-    hasText = hasText || text !== "";
-    const block = `[p. ${page}]\n${text}`;
+    const full = pageText((await (await doc.getPage(page)).getTextContent()).items);
+    hasText = hasText || full !== "";
+    const skipped = page === range.from ? offset : 0;
+    const text = full.slice(skipped);
+    if (text === "") continue;
+    const mark = `[p. ${page}]\n`;
+    const block = mark + text;
     const room = maxChars - used;
     if (block.length > room) {
-      const kept = block.slice(0, keptLength(block, Math.max(0, room)));
-      blocks.push(...(kept === "" ? [] : [kept]), cutNotice(page, `${page}-${range.to}`));
+      const keptChars = keptLength(block, Math.max(0, room));
+      // 쪽 표시 뒤 글이 한 자도 못 들어갔으면 그 쪽은 시작하지 않은 것이다.
+      const sent = Math.max(0, keptChars - mark.length);
+      blocks.push(...(sent > 0 ? [block.slice(0, keptChars)] : []), cutNotice(page, `${page}-${range.to}`, skipped + sent));
       break;
     }
     blocks.push(block);
@@ -91,13 +103,14 @@ export async function readPdfPages(
   return hasText ? blocks.join("\n\n") : null;
 }
 
-/** 볼트의 PDF 를 열어 pages 쪽을 maxChars 까지 읽는다. 열다 실패해도 읽은 뒤에도 늘 닫는다. */
+/** 볼트의 PDF 를 열어 pages 쪽을 maxChars 까지 읽는다(offset 은 첫 쪽에서 건너뛸 글자 수). 열다 실패해도 읽은 뒤에도 늘 닫는다. */
 export async function readPdfFile(
   vault: Pick<Vault, "readBinary">,
   file: TFile,
   pages: string | undefined,
   maxChars: number,
-  labels: PdfReadLabels
+  labels: PdfReadLabels,
+  offset = 0
 ): Promise<{ text: string } | { problem: string }> {
   const pdfjs = (await loadPdfJs()) as PdfJs;
   const task = pdfjs.getDocument({ data: new Uint8Array(await vault.readBinary(file)) });
@@ -105,8 +118,9 @@ export async function readPdfFile(
     const doc = await task.promise;
     const range = pageRange(pages, doc.numPages);
     if (range === null) return { problem: labels.pdfPages(pages ?? "", doc.numPages) };
-    const text = await readPdfPages(doc, range, maxChars, labels.pdfCut);
-    return text === null ? { problem: labels.pdfNoText(file.path) } : { text };
+    const text = await readPdfPages(doc, range, maxChars, labels.pdfCut, offset);
+    if (text === null) return { problem: labels.pdfNoText(file.path) };
+    return text === "" ? { problem: labels.offsetPastEnd(offset) } : { text };
   } finally {
     // 예전에는 연 문서만 닫아, 열다 실패한 PDF(깨진 파일·암호)는 PDF.js 워커가 붙잡고 있었다.
     try {

@@ -21,6 +21,7 @@ import {
   DEFAULT_READ_LIMITS,
   notePaths,
   READ_NOTES_MAX_PATHS,
+  readOffset,
   type NoteRead,
   type ReadLimits,
 } from "./note-reader";
@@ -197,7 +198,8 @@ export class ToolExecutor {
         return await this.readNote(
           input.path as string,
           input.heading as string | undefined,
-          input.pages as string | undefined
+          input.pages as string | undefined,
+          input.offset
         );
       case "read_notes":
         return await this.readNotes(input.paths);
@@ -403,14 +405,16 @@ export class ToolExecutor {
     );
   }
 
-  private async readNote(path: string, heading?: string, pages?: string): Promise<string> {
+  private async readNote(path: string, heading?: string, pages?: string, rawOffset?: unknown): Promise<string> {
     const file = this.app.vault.getAbstractFileByPath(path);
     if (!file || !(file instanceof TFile)) {
       return this.toolError(this.tt.notFound(path));
     }
+    const offset = readOffset(rawOffset);
+    if (offset === null) return this.toolError(this.tt.offsetInvalid(String(rawOffset)));
     // PDF 에는 헤딩이 없다. 쪽 범위(pages)로 나눠 읽는다.
     if (isPdf(file) || !heading?.trim()) {
-      const read = await this.readWhole(file, pages);
+      const read = await this.readWhole(file, pages, offset);
       return "problem" in read ? this.toolError(read.problem) : read.text;
     }
     const content = await this.app.vault.cachedRead(file);
@@ -422,11 +426,11 @@ export class ToolExecutor {
       const available = headings.map((h) => h.heading).join(", ") || "-";
       return this.toolError(this.tt.headingNotFound(heading, available));
     }
-    // 절들을 이어 붙인 글이라 헤딩 offset 이 맞지 않는다. 이어 읽을 헤딩은 안내하지 않는다.
-    return this.tt.pathHeader(
-      file.path,
-      capNoteText(sections.join("\n\n"), this.readLimits.noteChars, () => [], this.tt.noteCut)
-    );
+    const text = sections.join("\n\n");
+    if (offset > 0 && offset >= text.length) return this.toolError(this.tt.offsetPastEnd(offset));
+    // 절들을 이어 붙인 글이라 헤딩 offset 이 맞지 않는다. 이어 읽을 헤딩 대신 같은 heading 과 offset 을 안내한다.
+    const notice = (next: number, total: number) => this.tt.noteCut(next, total, "", heading);
+    return this.tt.pathHeader(file.path, capNoteText(text, this.readLimits.noteChars, () => [], notice, offset));
   }
 
   /** 노트 여러 개를 한 번에 통째로 읽는다. 하나라도 읽으면 성공이고, 못 읽은 노트는 끝에 적는다. */
@@ -442,10 +446,10 @@ export class ToolExecutor {
    * 파일명을 마크다운 제목으로 붙이면 edit_note의 find에 가짜 원문이 섞여 경로 줄만 붙인다.
    * PDF 는 쪽마다 글을 뽑고, 그 밖의 바이너리(이미지 등)는 읽지 않는다.
    */
-  private async readWhole(file: TFile, pages?: string): Promise<{ text: string } | { problem: string }> {
+  private async readWhole(file: TFile, pages?: string, offset = 0): Promise<{ text: string } | { problem: string }> {
     const { noteChars } = this.readLimits;
     if (isPdf(file)) {
-      const read = await readPdfFile(this.app.vault, file, pages, noteChars, this.tt);
+      const read = await readPdfFile(this.app.vault, file, pages, noteChars, this.tt, offset);
       return "problem" in read ? read : { text: this.tt.pathHeader(file.path, read.text) };
     }
     const extension = file.extension.toLowerCase();
@@ -455,7 +459,8 @@ export class ToolExecutor {
     const content = await this.app.vault.cachedRead(file);
     // 목록에 없는 바이너리도 앞부분에 NUL 이 있으면 보내지 않는다(git 이 바이너리를 가리는 어림과 같다).
     if (content.slice(0, BINARY_SNIFF_CHARS).includes("\0")) return { problem: this.tt.notReadable(file.path) };
-    const text = capNoteText(content, noteChars, () => this.noteHeadings(file), this.tt.noteCut);
+    if (offset > 0 && offset >= content.length) return { problem: this.tt.offsetPastEnd(offset) };
+    const text = capNoteText(content, noteChars, () => this.noteHeadings(file), this.tt.noteCut, offset);
     return { text: this.tt.pathHeader(file.path, text) };
   }
 

@@ -55,9 +55,9 @@ export const TOOLS: ToolDefinition[] = [
     description:
       "Read the full content of a note. The path line at the top is metadata; the actual body starts after the blank line." +
       " Pass heading to read one section instead of the whole note." +
-      " A very long note is cut, and the end of the result names the headings to read the rest with." +
+      " A very long note or section is cut, and the end of the result gives the offset (and headings) to read the rest with." +
       " Also reads PDF files in the vault as text with [p. N] page marks: pass pages to read a page range," +
-      " and a long PDF is cut with the pages to read next. A scanned PDF without a text layer cannot be read this way.",
+      " and a long PDF is cut with the pages and offset to read next. A scanned PDF without a text layer cannot be read this way.",
     input_schema: {
       type: "object",
       properties: {
@@ -70,6 +70,11 @@ export const TOOLS: ToolDefinition[] = [
         pages: {
           type: "string",
           description: 'Optional, PDF only. A page or a page range to read, e.g. "5" or "3-10".',
+        },
+        offset: {
+          type: "number",
+          description:
+            "Optional. The character to start from, as given at the end of a cut result. Keep the same heading (or pages for a PDF, where it counts within the first page).",
         },
       },
       required: ["path"],
