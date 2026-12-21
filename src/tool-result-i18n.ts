@@ -63,6 +63,9 @@ export const TOOL_I18N = {
     emptyFolder: "The folder is empty.",
     noActiveNote: "No note is currently open.",
     pathHeader: (path: string, content: string) => `Path: ${path}\n\n${content}`,
+    noteCut: (kept: number, total: number, headings: string) =>
+      `[This note was cut at ${kept} of ${total} characters.` +
+      (headings ? ` To read the rest, call read_note with one of these headings: ${headings}]` : "]"),
     headingNotFound: (heading: string, available: string) =>
       `Heading "${heading}" was not found in this note. Headings: ${available}`,
 
@@ -181,6 +184,9 @@ export const TOOL_I18N = {
     emptyFolder: "빈 폴더입니다.",
     noActiveNote: "현재 열려있는 노트가 없습니다.",
     pathHeader: (path: string, content: string) => `경로: ${path}\n\n${content}`,
+    noteCut: (kept: number, total: number, headings: string) =>
+      `[노트가 길어 ${total}자 중 앞 ${kept}자만 보냈습니다.` +
+      (headings ? ` 나머지는 read_note 에 다음 헤딩 중 하나를 넘겨 읽으세요: ${headings}]` : "]"),
     headingNotFound: (heading: string, available: string) =>
       `이 노트에 "${heading}" 헤딩이 없습니다. 헤딩 목록: ${available}`,
 
@@ -294,6 +300,9 @@ export const TOOL_I18N = {
     emptyFolder: "空のフォルダです。",
     noActiveNote: "現在開いているノートがありません。",
     pathHeader: (path: string, content: string) => `パス: ${path}\n\n${content}`,
+    noteCut: (kept: number, total: number, headings: string) =>
+      `[ノートが長いため、${total}文字のうち先頭の${kept}文字だけを送りました。` +
+      (headings ? `残りは read_note に次の見出しのいずれかを渡して読んでください: ${headings}]` : "]"),
     headingNotFound: (heading: string, available: string) =>
       `このノートに見出し「${heading}」はありません。見出し一覧: ${available}`,
 

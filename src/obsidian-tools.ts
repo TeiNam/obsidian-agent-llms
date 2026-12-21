@@ -14,6 +14,7 @@ import { SecondBrainToolHandlers } from "./second-brain/tool-handlers";
 import { ensureWithinFolder, escapesVault } from "./second-brain/vault-path-guard";
 import { planNoteEdit, type NoteEditPlan } from "./note-edit";
 import { hasHeading, headingSections, type SectionHeading } from "./note-section";
+import { capNoteText } from "./note-reader";
 import { MATCHED_TEXT_MAX_CHARS } from "./index-search";
 import { withoutWindowMarks } from "./graph-rag/lexical-search";
 import { formatToolError, isToolError } from "./tool-failure-tracker";
@@ -420,7 +421,9 @@ export class ToolExecutor {
     }
     const content = await this.app.vault.cachedRead(file);
     // 파일명을 마크다운 제목으로 붙이면 edit_note의 find에 가짜 원문이 섞인다.
-    if (!heading?.trim()) return this.tt.pathHeader(file.path, content);
+    if (!heading?.trim()) {
+      return this.tt.pathHeader(file.path, capNoteText(content, () => this.noteHeadings(file), this.tt.noteCut));
+    }
 
     // 헤딩을 받으면 그 절만 준다. 검색 결과의 인용 헤딩으로, 노트를 통째로 열지 않고 근거를 읽게 한다.
     const headings = this.noteHeadings(file);
@@ -429,7 +432,8 @@ export class ToolExecutor {
       const available = headings.map((h) => h.heading).join(", ") || "-";
       return this.toolError(this.tt.headingNotFound(heading, available));
     }
-    return this.tt.pathHeader(file.path, sections.join("\n\n"));
+    // 절들을 이어 붙인 글이라 헤딩 offset 이 맞지 않는다. 이어 읽을 헤딩은 안내하지 않는다.
+    return this.tt.pathHeader(file.path, capNoteText(sections.join("\n\n"), () => [], this.tt.noteCut));
   }
 
   /**

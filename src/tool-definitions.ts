@@ -53,7 +53,8 @@ export const TOOLS: ToolDefinition[] = [
     name: "read_note",
     description:
       "Read the full content of a note. The path line at the top is metadata; the actual body starts after the blank line." +
-      " Pass heading to read one section instead of the whole note.",
+      " Pass heading to read one section instead of the whole note." +
+      " A very long note is cut, and the end of the result names the headings to read the rest with.",
     input_schema: {
       type: "object",
       properties: {
