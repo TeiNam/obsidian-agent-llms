@@ -55,6 +55,21 @@ describe("assistantRecord", () => {
     });
   });
 
+  it("한 답에서 노트 20개를 읽어도 다음 턴이 모두 읽었다는 걸 알고, 앞 10개 뒤로는 결과를 짧게 남긴다", () => {
+    const reads = Array.from({ length: 20 }, (_, i) => ({
+      name: "read_note",
+      input: `daily/2026-12-${String(i + 1).padStart(2, "0")}.md`,
+      result: "가".repeat(TOOL_RESULT_EXCERPT_CHARS),
+    }));
+    const answer = assistantRecord("요약", reads, 1);
+    const kept = answer?.toolCalls ?? [];
+
+    expect(kept.map((c) => c.input)).toEqual(reads.map((c) => c.input));
+    expect(kept[9].result).toBe(reads[9].result);
+    expect(kept[10].result.length).toBeLessThanOrEqual(101);
+    expect(messageTextForModel(answer as ChatMessage, t)).toContain("daily/2026-12-20.md");
+  });
+
   it("글도 도구도 없으면 남기지 않고, 도구가 없으면 예전 모양 그대로다", () => {
     expect(assistantRecord("", [], 1)).toBeNull();
     expect(assistantRecord("답", [], 1)).toEqual({ role: "assistant", content: "답", timestamp: 1 });

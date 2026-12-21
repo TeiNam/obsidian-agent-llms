@@ -9,10 +9,14 @@ import type { ViewLang } from "./chat-view-i18n";
 import { isToolError } from "./tool-failure-tracker";
 import type { ChatMessage, ContentBlockToolUse, ToolCallRecord } from "./types";
 
-/** 답 하나에 남기는 도구 호출 수. 세션 파일이 불어나지 않게 한다(세션 수 상한은 MAX_SESSIONS). */
-export const MAX_TOOL_RECORDS = 10;
+/** 답 하나에 남기는 도구 호출 수. 한 달 치 노트를 읽은 답도 다음 턴이 무엇을 읽었는지 안다. */
+export const MAX_TOOL_RECORDS = 50;
 /** 도구 결과 발췌 한도(글자) */
 export const TOOL_RESULT_EXCERPT_CHARS = 1000;
+/** 결과를 위 한도까지 남기는 앞쪽 호출 수. 뒤쪽은 짧게 줄여 세션 파일이 불어나지 않게 한다(세션 수 상한은 MAX_SESSIONS). */
+const FULL_TOOL_RECORDS = 10;
+/** 앞쪽 뒤 호출의 결과 발췌 한도(글자) */
+const SHORT_TOOL_RESULT_CHARS = 100;
 /** 도구 입력 요약 한도(글자) */
 const TOOL_INPUT_SUMMARY_CHARS = 200;
 /** 질문 하나에 남기는 첨부 경로 수 */
@@ -39,7 +43,9 @@ export function toToolCallRecord(block: ContentBlockToolUse, output: string): To
  */
 export function assistantRecord(text: string, toolCalls: readonly ToolCallRecord[], timestamp: number): ChatMessage | null {
   if (!text && toolCalls.length === 0) return null;
-  const kept = toolCalls.slice(0, MAX_TOOL_RECORDS);
+  const kept = toolCalls
+    .slice(0, MAX_TOOL_RECORDS)
+    .map((call, i) => (i < FULL_TOOL_RECORDS ? call : { ...call, result: excerpt(call.result, SHORT_TOOL_RESULT_CHARS) }));
   return { role: "assistant", content: text, timestamp, ...(kept.length > 0 ? { toolCalls: kept } : {}) };
 }
 
