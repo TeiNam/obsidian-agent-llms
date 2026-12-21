@@ -20,6 +20,12 @@ describe("readLimitsFor", () => {
 describe("attachmentShownLengths", () => {
   const limits = { noteChars: 100, bundleChars: 150 };
 
+  it("이모지(서로게이트 쌍)를 반으로 쪼개지 않는다", () => {
+    const shown = attachmentShownLengths(new Map([["a.md", "x".repeat(99) + "😀"]]), limits);
+
+    expect(shown.get("a.md")).toBe(99);
+  });
+
   it("파일마다 노트 한도까지, 모두 합쳐 묶음 한도까지 보낸다", () => {
     const shown = attachmentShownLengths(
       new Map([

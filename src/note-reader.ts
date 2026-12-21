@@ -32,7 +32,7 @@ export function attachmentShownLengths(
   let left = limits.bundleChars;
   return new Map(
     [...files].map(([path, text]) => {
-      const shown = Math.min(text.length, limits.noteChars, left);
+      const shown = keptLength(text, Math.min(limits.noteChars, left));
       left -= shown;
       return [path, shown] as const;
     })
