@@ -1,11 +1,48 @@
-// 업데이트 안내 창 문구 — 이번 버전(latest)·이전 버전(previous)의 변경과 CHANGELOG 1.0.0 의 전체 변경을 사용자 말로 간추린다.
+// 업데이트 안내 창 문구 — 이번 버전(latest, 1.0.4)·1.0.2(v102)·1.0.1(previous)의 변경과 CHANGELOG 1.0.0 의 전체 변경을 사용자 말로 간추린다.
 import type { Locale } from "./types";
 
 export const UPDATE_NOTICE_I18N = {
   en: {
-    title: "Agent LLMs 1.0.2 update",
-    intro: "1.0.2 improves how chat searches your vault to answer questions (RAG). Below that are what is new in 1.0.1 and everything that changed in the 1.0.0 major update, which focused Agent LLMs on AI chat and the LLM wiki (knowledge base).",
+    title: "Agent LLMs 1.0.4 update",
+    intro: "1.0.4 lets chat read many notes and PDFs at once and uses each model's full limits. 1.0.3 was not released separately; its changes are included here. Below that are the changes in 1.0.2 and 1.0.1, and everything that changed in the 1.0.0 major update, which focused Agent LLMs on AI chat and the LLM wiki (knowledge base).",
     latest: {
+      heading: "Changed in 1.0.4",
+      sections: {
+        reading: {
+          heading: "Reading many notes and PDFs",
+          items: {
+            readNotes: "A new read_notes tool reads up to 50 notes in one call. Summarizing a month of daily reports no longer runs into the 10-round tool limit. Each note is numbered with its path, and notes that could not be read are listed at the end.",
+            summary: "To summarize, compare, or review a folder, a project, or a period, chat finds every note in the set and reads them all with read_notes.",
+            period: "Questions about a period find notes by the date they record, in the file name or a frontmatter date, instead of by when the file was last modified. Editing old reports later no longer moves them all into that day.",
+            pdf: "read_note and read_notes read PDFs in your vault as text on all four backends, with a [p. N] mark on each page. read_note can read only some pages, such as 3-10. A PDF without a text layer, such as a scan, is reported as unreadable.",
+            limits: "How much is read follows the selected model's context window: on a 1M-token model, about 500,000 characters per note and about 1,000,000 per call, and at least 40,000 and 100,000 on any model. Attached text files used to send only their first 8,000 characters.",
+            longNote: "A note longer than that is cut, and the result names the headings to read the rest from.",
+            memory: "Even when one answer uses more than 10 tools, the next turn knows what was read. Up to 50 tool calls per answer are kept in the conversation.",
+          },
+        },
+        models: {
+          heading: "Model limits",
+          items: {
+            maxTokens: "The Max tokens setting is gone. Answers can be as long as the model allows (128K tokens on the Claude 5 and GPT-6 families).",
+            window: "The Claude 5 family (Opus, Sonnet, Haiku 5.5, Fable 5.2) is treated as having a 1M-token context and the GPT-6 family 1.05M, so long conversations are no longer trimmed early at 200K or 128K.",
+          },
+        },
+        fixed: {
+          heading: "Fixed",
+          items: {
+            contextOverflow: "When reading many notes made one answer's tool results larger than the context, the whole request was rejected and what had been read was lost. Now the result that does not fit is cut, the remaining calls are skipped, and chat answers from what it read, with a note below the answer.",
+            errorAfterTools: "When a request failed after tools had run, for example with a server error, the answer was not saved, so the next turn did not know which notes had been read. Now the error is shown, and the text and tool calls received so far are kept.",
+            attachments: "Attaching a PDF or an image no longer wipes the earlier conversation. Attachment bytes were counted as characters, so one 200 KB PDF counted as 830,000 tokens.",
+            toolFailures: "When reading several notes in one response hit three failed calls in a row (for example, missing paths), the remaining calls were dropped and chat stopped without an answer. Now it runs the calls already requested and answers once more from what it found, with a note below the answer.",
+            truncated: "An answer cut off at the model's output limit now says so. After the tool round limit, a cut-off final answer no longer claims it answered from what was found.",
+            dateRange: "Frontmatter range filters (>, >=, <, <=) now compare YYYY-MM-DD dates, so date >= 2026-12-01 works. A value that is neither a number nor a date is reported instead of silently matching nothing.",
+            codeComment: "When a heading had the same name as a # comment line inside a code block, search results quoted the comment line as that heading's text. Fixed.",
+            listFiles: "list_files returns vault paths instead of bare names, so the model no longer guesses the path to pass to read_note.",
+          },
+        },
+      },
+    },
+    v102: {
       heading: "Changed in 1.0.2",
       sections: {
         rag: {
@@ -111,9 +148,46 @@ export const UPDATE_NOTICE_I18N = {
     sponsor: "If Agent LLMs helps you, please consider supporting its development.",
   },
   ko: {
-    title: "Agent LLMs 1.0.2 업데이트 안내",
-    intro: "1.0.2는 채팅이 볼트를 찾아 답하는 방식(RAG)을 다듬은 업데이트입니다. 그 아래에 1.0.1에서 더한 것과, AI 채팅과 LLM 위키(지식 베이스)에 집중하도록 크게 바꾼 1.0.0의 변경을 모두 정리했습니다.",
+    title: "Agent LLMs 1.0.4 업데이트 안내",
+    intro: "1.0.4는 채팅이 노트 여러 개와 PDF를 한 번에 읽고, 모델마다 쓸 수 있는 한도를 다 쓰도록 바꾼 업데이트입니다. 1.0.3은 따로 내지 않고 이 버전에 합쳤습니다. 그 아래에 1.0.2와 1.0.1의 변경, 그리고 AI 채팅과 LLM 위키(지식 베이스)에 집중하도록 크게 바꾼 1.0.0의 변경을 모두 정리했습니다.",
     latest: {
+      heading: "1.0.4에서 바뀐 것",
+      sections: {
+        reading: {
+          heading: "노트 여러 개와 PDF 읽기",
+          items: {
+            readNotes: "새 read_notes 도구가 노트를 한 번에 50개까지 읽습니다. 한 달 치 일일 보고를 요약해도 도구 호출 한도(10라운드)에 닿지 않습니다. 노트마다 번호와 경로가 붙고, 읽지 못한 노트는 끝에 적습니다.",
+            summary: "폴더·프로젝트·기간 단위로 요약·비교·검토를 부탁하면 대상 노트를 모두 찾아 read_notes로 한꺼번에 읽습니다.",
+            period: "기간을 묻는 질문은 파일 수정 시각이 아니라 노트에 적힌 날짜(파일 이름, 프론트매터 날짜)로 찾습니다. 지난 보고서를 나중에 몰아서 고쳐도 모두 그날 노트로 잡히지 않습니다.",
+            pdf: "read_note와 read_notes가 볼트의 PDF를 글로 읽습니다. 네 백엔드 모두에서 되고, 쪽마다 [p. N] 표시가 붙습니다. read_note는 3-10처럼 일부 쪽만 읽을 수도 있습니다. 글 층이 없는 PDF(스캔본)는 읽을 수 없다고 알립니다.",
+            limits: "한 번에 읽는 양은 고른 모델의 문맥 크기를 따릅니다. 1M 토큰 모델이면 노트 하나에 약 50만 자, 한 번에 약 100만 자까지 읽고, 어느 모델이든 4만 자와 10만 자는 읽습니다. 텍스트 첨부는 예전에는 파일마다 앞 8,000자만 보냈습니다.",
+            longNote: "이보다 긴 노트는 앞부분만 보내고, 나머지를 읽을 헤딩을 결과에 알려 줍니다.",
+            memory: "한 답에서 도구를 10번 넘게 써도 다음 턴의 모델이 무엇을 읽었는지 압니다. 대화 기록에 답마다 도구 호출을 50개까지 남깁니다.",
+          },
+        },
+        models: {
+          heading: "모델 한도",
+          items: {
+            maxTokens: "설정의 최대 토큰 항목을 없앴습니다. 답은 모델이 낼 수 있는 길이까지 이어집니다(Claude 5·GPT-6 계열은 128K 토큰).",
+            window: "Claude 5 계열(Opus·Sonnet·Haiku 5.5, Fable 5.2)은 문맥을 1M 토큰, GPT-6 계열은 1.05M 토큰으로 봅니다. 예전처럼 200K·128K에서 긴 대화를 일찍 자르지 않습니다.",
+          },
+        },
+        fixed: {
+          heading: "고친 점",
+          items: {
+            contextOverflow: "노트를 여러 개 읽어 한 답의 도구 결과가 문맥보다 커지면 요청이 통째로 거절돼, 읽은 내용까지 잃던 문제를 고쳤습니다. 이제 넘치는 결과는 자르고 남은 호출은 건너뛴 뒤, 읽은 내용으로 답하고 답 아래에 안내를 붙입니다.",
+            errorAfterTools: "도구를 쓴 뒤의 호출이 서버 오류 등으로 실패하면 그 답이 저장되지 않아, 다음 턴의 모델이 어떤 노트를 읽었는지 몰랐습니다. 이제 오류를 보여 주되 그때까지 받은 글과 도구 기록은 남깁니다.",
+            attachments: "PDF나 이미지를 첨부하면 앞 대화가 모두 지워지던 문제를 고쳤습니다. 첨부 바이트를 글자 수로 세어, 200KB PDF 하나를 83만 토큰으로 잡았습니다.",
+            toolFailures: "한 응답에서 노트 여러 개를 읽다 도구가 연달아 3번 실패하면(없는 경로 등) 남은 호출을 버리고 답 없이 멈추던 문제를 고쳤습니다. 이제 그 응답에서 부른 도구까지는 실행하고, 찾은 내용으로 한 번 더 답하며 답 아래에 안내를 붙입니다.",
+            truncated: "답이 모델의 출력 한도에 닿아 끊기면 잘렸다고 알립니다. 도구 한도 뒤 마지막 답이 잘렸을 때도 \"찾은 내용으로 답했다\"고 하지 않습니다.",
+            dateRange: "프론트매터 범위 조건(>, >=, <, <=)이 YYYY-MM-DD 날짜끼리도 비교해서, date >= 2026-12-01 같은 조건이 됩니다. 값이 숫자도 날짜도 아니면 조용히 0건을 돌려주지 않고 문제로 알립니다.",
+            codeComment: "코드 블록 안의 # 주석 줄과 이름이 같은 헤딩이 있으면, 검색 결과가 주석 줄을 그 헤딩의 본문으로 인용하던 문제를 고쳤습니다.",
+            listFiles: "list_files가 이름 대신 볼트 경로를 돌려줘서, 모델이 read_note에 넘길 경로를 짐작하지 않습니다.",
+          },
+        },
+      },
+    },
+    v102: {
       heading: "1.0.2에서 바뀐 것",
       sections: {
         rag: {
@@ -219,9 +293,46 @@ export const UPDATE_NOTICE_I18N = {
     sponsor: "Agent LLMs가 도움이 되었다면 개발을 후원해 주세요.",
   },
   ja: {
-    title: "Agent LLMs 1.0.2 アップデートのお知らせ",
-    intro: "1.0.2は、チャットがボルトを検索して回答する仕組み(RAG)を改善したアップデートです。その下に、1.0.1で追加したものと、AIチャットとLLM Wiki(ナレッジベース)に集中するための大型アップデート1.0.0の変更点をすべてまとめました。",
+    title: "Agent LLMs 1.0.4 アップデートのお知らせ",
+    intro: "1.0.4は、チャットが複数のノートやPDFを一度に読み、モデルごとの上限をすべて使えるようにしたアップデートです。1.0.3は単独では公開せず、このバージョンにまとめました。その下に、1.0.2と1.0.1の変更点と、AIチャットとLLM Wiki(ナレッジベース)に集中するための大型アップデート1.0.0の変更点をすべてまとめました。",
     latest: {
+      heading: "1.0.4の変更点",
+      sections: {
+        reading: {
+          heading: "複数のノートとPDFの読み込み",
+          items: {
+            readNotes: "新しいread_notesツールが、ノートを1回で50件まで読みます。1か月分の日報を要約しても、ツール呼び出しの上限(10ラウンド)に達しません。ノートごとに番号とパスが付き、読めなかったノートは最後に記します。",
+            summary: "フォルダ・プロジェクト・期間ごとの要約・比較・振り返りを頼むと、対象のノートをすべて探し、read_notesでまとめて読みます。",
+            period: "期間についての質問は、ファイルの更新日時ではなく、ノートに記された日付(ファイル名やフロントマターの日付)で探します。過去の日報を後でまとめて編集しても、すべてがその日のノートとして扱われることはありません。",
+            pdf: "read_noteとread_notesが、ボルト内のPDFをテキストとして読みます。4バックエンドすべてで使え、ページごとに[p. N]の印が付きます。read_noteは3-10のように一部のページだけを読むこともできます。テキスト層のないPDF(スキャンしたもの)は読めないと知らせます。",
+            limits: "1回に読む量は、選んだモデルのコンテキストの大きさに合わせます。1Mトークンのモデルならノート1つで約50万文字、1回で約100万文字まで読み、どのモデルでも4万文字と10万文字は読みます。テキストの添付は、以前はファイルごとに先頭8,000文字しか送っていませんでした。",
+            longNote: "これより長いノートは先頭部分だけを送り、残りを読むための見出しを結果で知らせます。",
+            memory: "1回の回答でツールを10回以上使っても、次のターンのモデルは何を読んだかを把握しています。会話の記録に、回答ごとにツール呼び出しを50件まで残します。",
+          },
+        },
+        models: {
+          heading: "モデルの上限",
+          items: {
+            maxTokens: "設定の最大トークン項目をなくしました。回答はモデルが出せる長さまで続きます(Claude 5系・GPT-6系は128Kトークン)。",
+            window: "Claude 5系(Opus・Sonnet・Haiku 5.5、Fable 5.2)のコンテキストを1Mトークン、GPT-6系を1.05Mトークンとして扱います。以前のように200K・128Kで長い会話を早めに切り詰めることはありません。",
+          },
+        },
+        fixed: {
+          heading: "修正点",
+          items: {
+            contextOverflow: "複数のノートを読んで1回の回答のツール結果がコンテキストより大きくなると、リクエスト全体が拒否され、読んだ内容まで失われる問題を修正しました。今後は、はみ出す結果を切り詰めて残りの呼び出しを飛ばし、読んだ内容で回答して、回答の下に案内を表示します。",
+            errorAfterTools: "ツールを使った後の呼び出しがサーバーエラーなどで失敗すると、その回答が保存されず、次のターンのモデルはどのノートを読んだかを知りませんでした。今後はエラーを表示しつつ、そこまでに受け取った文章とツールの記録を残します。",
+            attachments: "PDFや画像を添付すると、それまでの会話がすべて消える問題を修正しました。添付のバイト数を文字数として数えていたため、200KBのPDF1つを83万トークンと見なしていました。",
+            toolFailures: "1回の応答で複数のノートを読む途中でツールが3回続けて失敗すると(存在しないパスなど)、残りの呼び出しを捨てて回答せずに止まる問題を修正しました。今後は、その応答で呼び出したツールまでは実行し、見つかった内容でもう一度回答して、回答の下に案内を表示します。",
+            truncated: "回答がモデルの出力上限に達して途中で切れると、そう知らせます。ツールの上限の後の最後の回答が切れたときも、「見つかった内容で回答した」とは表示しません。",
+            dateRange: "フロントマターの範囲条件(>、>=、<、<=)がYYYY-MM-DDの日付どうしも比較するため、date >= 2026-12-01のような条件が使えます。値が数値でも日付でもなければ、黙って0件を返さず、問題として知らせます。",
+            codeComment: "コードブロック内の#コメント行と同じ名前の見出しがあると、検索結果がコメント行をその見出しの本文として引用する問題を修正しました。",
+            listFiles: "list_filesが名前ではなくボルトのパスを返すため、モデルがread_noteに渡すパスを推測しなくなりました。",
+          },
+        },
+      },
+    },
+    v102: {
       heading: "1.0.2の変更点",
       sections: {
         rag: {

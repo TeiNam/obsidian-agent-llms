@@ -298,7 +298,7 @@ export function filterStaleCredentials(
 export const SETTINGS_VERSION = 1;
 
 /** 업데이트 안내 창의 버전. 안내 내용을 바꿔 다시 보여 주려면 올린다(settings-migration.ts isUpdateNoticeDue). */
-export const UPDATE_NOTICE_VERSION = "1.0.2";
+export const UPDATE_NOTICE_VERSION = "1.0.4";
 
 export const DEFAULT_SETTINGS: GeminiAssistantSettings = {
   language: "en",
