@@ -46,7 +46,7 @@ import { ChatModelBar, runEffortCommand } from "./chat-model-picker";
 import { indexVaultWithProgress } from "./chat-index-progress";
 import { activeNotePath, generateTagsForActiveNote } from "./chat-active-note";
 import { exportChatToVault } from "./chat-export";
-import { assistantRecord, toolSummaryLine, userRecord } from "./chat-memory";
+import { assistantRecord, toolSummaryLine, userRecord, type AnswerOutcome } from "./chat-memory";
 
 export const VIEW_TYPE = BRANDING.viewType;
 
@@ -363,9 +363,9 @@ export class ChatView extends ItemView {
         });
         // 호출이 실패했다(한도 뒤 마지막 답 포함). 오류를 보이되, 읽은 것과 받은 글은 기록에 남긴다.
         if (result.error !== undefined) this.showError(contentEl, result.error);
-        this.showLoopLimit(contentEl, result.end);
+        this.showLoopLimit(contentEl, result.end, smallContext);
         // 중지한 답도 받은 데까지 기록에 남긴다.
-        this.completeResponse(msgEl, result, startTime, conversation);
+        this.completeResponse(msgEl, { ...result, ollamaSmallContext: smallContext }, startTime, conversation);
       } catch (error) {
         this.showError(contentEl, error);
       } finally {
@@ -403,12 +403,12 @@ export class ChatView extends ItemView {
   }
 
   /** 도구 한도에 걸려 끝났으면 알린다 (chat-message-render.ts). */
-  private showLoopLimit(contentEl: HTMLElement, end: AgentLoopEnd): void {
-    if (renderLoopLimit(contentEl, end, this.t)) this.scrollToBottom();
+  private showLoopLimit(contentEl: HTMLElement, end: AgentLoopEnd, smallContext: number | null): void {
+    if (renderLoopLimit(contentEl, end, this.t, smallContext)) this.scrollToBottom();
   }
 
   /** 인용 검증·응답 시간·재생성 버튼을 붙이고, 받은 텍스트와 쓴 도구를 대화 기록에 남긴다. */
-  private completeResponse(msgEl: HTMLElement, result: AgentLoopResult, startTime: number, conversation: ChatMessage[]): void {
+  private completeResponse(msgEl: HTMLElement, result: AgentLoopResult & AnswerOutcome, startTime: number, conversation: ChatMessage[]): void {
     // 인용 검증 — 모델이 지어낸 노트 경로를 표시한다.
     this.appendCitationWarning(msgEl, result.text);
 

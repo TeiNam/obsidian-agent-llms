@@ -52,8 +52,13 @@ export interface AnswerNotice {
   isError: boolean;
 }
 
-/** 답이 끝난 이유를 알릴 문구. 알릴 것이 없으면 null 이다. */
-export function loopLimitNotice(end: AgentLoopEnd, t: ViewLang): AnswerNotice | null {
+/**
+ * 답이 끝난 이유를 알릴 문구. 알릴 것이 없으면 null 이다.
+ * Ollama 문맥이 너무 작았으면(ollamaSmallContext) 문맥 한도 안내는 내지 않는다. 지시문과 도구 설명만으로 넘친 것이라
+ * "범위를 좁혀 다시 물으라"는 틀린 처방이고, 원인은 문맥 경고(ollamaContextTooSmall)가 알린다.
+ */
+export function loopLimitNotice(end: AgentLoopEnd, t: ViewLang, ollamaSmallContext: number | null = null): AnswerNotice | null {
+  if (ollamaSmallContext !== null && (end === "context-limit" || end === "context-limit-answered")) return null;
   // 한도에서 모은 근거로 답을 썼다. 오류가 아니라 "근거가 덜 모였을 수 있다"는 안내다.
   if (end === "round-limit-answered") return { text: t.toolRoundLimitAnswered(MAX_TOOL_ROUNDS), isError: false };
   if (end === "tool-failures-answered") return { text: t.toolFailuresAnswered, isError: false };
@@ -77,21 +82,29 @@ export function renderAnswerNotice(contentEl: HTMLElement, notice: AnswerNotice)
  *
  * @returns 알림을 붙였으면 true (스크롤은 부르는 쪽이 한다)
  */
-export function renderLoopLimit(contentEl: HTMLElement, end: AgentLoopEnd, t: ViewLang): boolean {
-  const notice = loopLimitNotice(end, t);
+export function renderLoopLimit(
+  contentEl: HTMLElement,
+  end: AgentLoopEnd,
+  t: ViewLang,
+  ollamaSmallContext: number | null = null
+): boolean {
+  const notice = loopLimitNotice(end, t, ollamaSmallContext);
   if (notice === null) return false;
   renderAnswerNotice(contentEl, notice);
   return true;
 }
 
 /**
- * 저장된 답 끝의 안내를 오류 → 한도 순서로 만든다. 다시 연 대화와 내보내기가 같이 쓴다.
- * 세션 파일은 손으로 고칠 수 있어 오류는 글일 때만 쓴다.
+ * 저장된 답 끝의 안내를 오류 → Ollama 문맥 경고 → 한도 순서로 만든다. 다시 연 대화와 내보내기가 같이 쓴다.
+ * 세션 파일은 손으로 고칠 수 있어 오류는 글일 때만, 문맥 길이는 양의 유한수일 때만 쓴다.
  */
 export function storedAnswerNotices(message: ChatMessage, t: ViewLang): AnswerNotice[] {
   const notices: AnswerNotice[] = [];
   if (typeof message.error === "string") notices.push({ text: t.error(message.error), isError: true });
-  const limit = message.end === undefined ? null : loopLimitNotice(message.end, t);
+  const raw = message.ollamaSmallContext;
+  const smallContext = typeof raw === "number" && Number.isFinite(raw) && raw > 0 ? raw : null;
+  if (smallContext !== null) notices.push({ text: t.ollamaContextTooSmall(smallContext), isError: false });
+  const limit = message.end === undefined ? null : loopLimitNotice(message.end, t, smallContext);
   if (limit !== null) notices.push(limit);
   return notices;
 }

@@ -141,6 +141,12 @@ describe("assistantRecord 의 끝난 이유와 오류", () => {
   it("정상으로 끝난 답은 예전 모양 그대로 저장한다", () => {
     expect(assistantRecord("답", [], 1, { end: "done" })).toEqual({ role: "assistant", content: "답", timestamp: 1 });
   });
+
+  it("Ollama 문맥이 너무 작았던 답은 그 길이를 남겨, 다시 열어도 원인 경고를 그린다", () => {
+    expect(assistantRecord("답", [], 1, { end: "context-limit-answered", ollamaSmallContext: 4096 }))
+      .toEqual({ role: "assistant", content: "답", timestamp: 1, end: "context-limit-answered", ollamaSmallContext: 4096 });
+    expect(assistantRecord("답", [], 1, { ollamaSmallContext: null })).toEqual({ role: "assistant", content: "답", timestamp: 1 });
+  });
 });
 
 describe("문맥 한도로 잘리거나 실행하지 않은 호출", () => {

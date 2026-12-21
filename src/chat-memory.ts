@@ -32,6 +32,8 @@ const ERROR_RECORD_CHARS = 500;
 export interface AnswerOutcome {
   end?: AgentLoopEnd;
   error?: unknown;
+  /** Ollama 가 모델을 너무 작은 문맥으로 띄웠으면 그 길이(smallOllamaContext), 아니면 null */
+  ollamaSmallContext?: number | null;
 }
 
 /** 도구 호출 하나를 대화 기록용으로 줄인다. 입력은 경로나 잘린 JSON, 결과는 앞부분만 남긴다. */
@@ -80,6 +82,7 @@ export function assistantRecord(
     // 다시 연 대화에서도 한도·오류 안내를 그린다. 그러지 않으면 잘리거나 실패한 답이 다 쓴 답처럼 보인다.
     ...(outcome.end !== undefined && outcome.end !== "done" ? { end: outcome.end } : {}),
     ...(outcome.error !== undefined ? { error: excerpt(getErrorMessage(outcome.error), ERROR_RECORD_CHARS) } : {}),
+    ...(typeof outcome.ollamaSmallContext === "number" ? { ollamaSmallContext: outcome.ollamaSmallContext } : {}),
   };
 }
 
