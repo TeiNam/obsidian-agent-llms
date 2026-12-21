@@ -1,6 +1,6 @@
 // Second Brain 명령 팔레트 등록. 입력이 필요한 도구는 모달로 값을 받아 채팅과 같은 핸들러로 실행한다.
 
-import { Notice, TFile, MarkdownView } from "obsidian";
+import { MarkdownView, Notice, TFile, normalizePath } from "obsidian";
 import { ReviewQueueModal } from "../modals/review-queue-modal";
 import { SecondBrainInputModal } from "../modals/second-brain-modals";
 import { noticeI18n } from "../notice-i18n";
@@ -318,11 +318,11 @@ export function registerSecondBrainCommands(host: SecondBrainCommandHost): void 
         const gaps = collectGaps(host.indexer.getEntries(), unresolved, wikiFolder);
         await ensureWikiFolders(host.app, wikiFolder);
         await writeGapReport(host.app, wikiFolder, buildGapReport(gaps, host.settings.language));
-        new Notice(
-          gaps.length === 0
-            ? t.gapsNone
-            : t.gapsWritten(gaps.length, `${wikiFolder}/${GAP_REPORT_FILE}`)
-        );
+        const reportPath = normalizePath(`${wikiFolder}/${GAP_REPORT_FILE}`);
+        new Notice(gaps.length === 0 ? t.gapsNone : t.gapsWritten(gaps.length, reportPath));
+        // 공백이 있으면 리포트를 바로 연다. 경로만 알리면 위키 폴더에서 찾아 열어야 한다.
+        const report = host.app.vault.getAbstractFileByPath(reportPath);
+        if (gaps.length > 0 && report instanceof TFile) await host.app.workspace.getLeaf(false).openFile(report);
       } catch (error) {
         new Notice(t.gapsFailed(error instanceof Error ? error.message : String(error)));
       }
