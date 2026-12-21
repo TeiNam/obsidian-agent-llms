@@ -34,6 +34,22 @@ function excerptLimit(resultCount: number): number {
   return Math.max(MIN_EXCERPT_CHARS, Math.min(MATCHED_TEXT_MAX_CHARS, share));
 }
 
+/** 맞은 글이 어느 절에서 나왔는지 대볼 줄의 최소 길이. 짧은 줄(`# 진행`, `---`)은 절마다 겹친다. */
+const SECTION_PROBE_MIN_CHARS = 8;
+
+/**
+ * 맞은 글이 이 절들에서 나왔는지. 청크는 다음 절로 넘어가기도 하므로 통째 포함은 보지 않고,
+ * 충분히 긴 줄 하나라도 절 안에 있으면 그렇다고 본다. 대볼 줄이 없으면 판단하지 않는다(true).
+ */
+function comesFromSections(sections: readonly string[], matched: string): boolean {
+  const probes = matched
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length >= SECTION_PROBE_MIN_CHARS);
+  if (probes.length === 0) return true;
+  return sections.some((section) => probes.some((probe) => section.includes(probe)));
+}
+
 /** 검색 결과·템플릿 오류 문구. 도구 결과는 채팅에 그대로 보이므로 사용자 언어를 따른다. */
 export const SEARCH_RESULT_I18N = {
   en: {
@@ -430,34 +446,34 @@ export class ToolExecutor {
     const fallback = (item.matchedText || item.excerpt).slice(0, excerptMax);
     const file = this.app.vault.getAbstractFileByPath(item.path);
     if (!item.heading || !(file instanceof TFile)) return { item, excerpt: fallback };
+    const unanchored = { item: { ...item, heading: null }, excerpt: fallback };
     const headings = this.noteHeadings(file);
-    if (!hasHeading(headings, item.heading)) return { item: { ...item, heading: null }, excerpt: fallback };
-    const section = await this.matchedSection(file, headings, item, excerptMax);
+    if (!hasHeading(headings, item.heading)) return unanchored;
+    if (!item.matchedText) return { item, excerpt: fallback };
+    const sections = await this.sectionsUnder(file, headings, item.heading);
+    // 노트를 못 읽으면 확인할 길이 없다. 메타데이터에 있는 헤딩이니 그대로 둔다.
+    if (sections === null) return { item, excerpt: fallback };
+    const matched = withoutWindowMarks(item.matchedText);
+    // 펜스 안 `# 주석` 에서 맞은 청크도 같은 이름의 진짜 헤딩이 있으면 위 검사를 통과한다.
+    if (!comesFromSections(sections, matched)) return unanchored;
+    // 청크는 크기로 잘려 절 중간에서 시작하거나 다음 절로 넘어가므로, 절을 보이면 앞뒤 문맥이 산다.
+    const section = sections.find((s) => s.length <= excerptMax && s.includes(matched));
     return { item, excerpt: section ?? fallback };
   }
 
-  /**
-   * 맞은 조각을 통째로 담은 그 헤딩의 절. 상한을 넘거나 찾지 못하면 null.
-   * 청크는 크기로 잘려 절 중간에서 시작하거나 다음 절로 넘어가므로, 절을 보이면 앞뒤 문맥이 산다.
-   */
-  private async matchedSection(
+  /** 그 헤딩의 절들. 노트를 읽지 못하면 null. */
+  private async sectionsUnder(
     file: TFile,
     headings: readonly SectionHeading[],
-    item: GraphRagSearchItem,
-    excerptMax: number
-  ): Promise<string | null> {
-    if (!item.heading || !item.matchedText) return null;
-    let content: string;
+    heading: string
+  ): Promise<string[] | null> {
     try {
-      content = await this.app.vault.cachedRead(file);
+      return headingSections(await this.app.vault.cachedRead(file), headings, heading);
     } catch (error) {
       // 결과 하나를 못 읽었다고 검색 전체를 실패시키지 않는다. 그 결과는 청크 본문으로 보인다.
-      console.error("[obsidian-tools] 검색 결과 절 읽기 실패:", item.path, error);
+      console.error("[obsidian-tools] 검색 결과 절 읽기 실패:", file.path, error);
       return null;
     }
-    const matched = withoutWindowMarks(item.matchedText);
-    const sections = headingSections(content, headings, item.heading);
-    return sections.find((s) => s.length <= excerptMax && s.includes(matched)) ?? null;
   }
 
   /** 메타데이터 캐시의 헤딩 목록. 코드 펜스 안의 `#` 줄은 Obsidian 이 헤딩으로 치지 않는다. */
