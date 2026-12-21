@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { trimConversationHistory, estimateTokens, contextWindowFor, CHARS_PER_TOKEN } from "./token-trimmer";
+import { trimConversationHistory, estimateTokens, contextWindowFor, messageTokenBudget, CHARS_PER_TOKEN } from "./token-trimmer";
 import type { ConverseMessage, ToolDefinition } from "./types";
 
 // 테스트용 헬퍼: 지정된 길이의 텍스트를 가진 메시지 생성
@@ -278,10 +278,68 @@ describe("contextWindowFor", () => {
     ["gpt-5-mini", 400_000],
     ["o3-mini", 200_000],
     ["global.anthropic.claude-sonnet-4-5-20250929-v1:0", 200_000],
+    ["global.anthropic.claude-opus-4-5-20251101-v1:0", 200_000],
+    // Bedrock 모델 카드: Claude 5.x 는 1M, GPT-6 계열은 1,050,000 토큰
+    ["global.anthropic.claude-opus-5-5", 1_000_000],
+    ["us.anthropic.claude-sonnet-5-5-v1:0", 1_000_000],
+    ["global.anthropic.claude-haiku-5-5", 1_000_000],
+    ["global.anthropic.claude-fable-5-2", 1_000_000],
+    ["global.openai.gpt-6-luna", 1_050_000],
+    ["openai.gpt-6.2-astra", 1_050_000],
+    ["gpt-6-sol", 1_050_000],
     ["amazon.nova-pro-v1:0", 300_000],
     ["us.meta.llama3-3-70b-instruct-v1:0", 128_000],
     ["my-local-model", 128_000],
   ])("%s 는 %i 토큰", (model, expected) => {
     expect(contextWindowFor(model)).toBe(expected);
+  });
+});
+
+describe("첨부 파일의 토큰 추정", () => {
+  const text = (role: "user" | "assistant", t: string): ConverseMessage => ({ role, content: [{ text: t }] });
+  const withAttachment = (block: unknown): ConverseMessage => ({ role: "user", content: [{ text: "이 파일 봐줘" }, block] });
+  const pdf = (bytes: number) => ({ document: { format: "pdf", name: "a", source: { bytes: new Uint8Array(bytes) } } });
+  const image = (bytes: number) => ({ image: { format: "png", source: { bytes: new Uint8Array(bytes) } } });
+
+  it("첨부 바이트를 글자로 세지 않는다. 200KB PDF 는 수천 토큰이다", () => {
+    const tokens = estimateTokens([withAttachment(pdf(200_000))]);
+
+    expect(tokens).toBeGreaterThan(1_000);
+    expect(tokens).toBeLessThan(10_000);
+  });
+
+  it("이미지는 크기와 상관없이 한 장에 정해진 토큰으로 센다", () => {
+    expect(estimateTokens([withAttachment(image(3_000_000))])).toBeLessThan(2_000);
+  });
+
+  it("PDF 를 붙여도 앞 대화를 지우지 않는다", () => {
+    const messages = [
+      text("user", "첫 질문"), text("assistant", "첫 답"),
+      text("user", "둘째 질문"), text("assistant", "둘째 답"),
+      withAttachment(pdf(200_000)),
+    ];
+
+    trimConversationHistory(messages, emptyTools, 200_000);
+
+    expect(messages).toHaveLength(5);
+  });
+});
+
+describe("messageTokenBudget", () => {
+  it("문맥 한도의 80% 에서 시스템 프롬프트·도구 몫을 뺀다", () => {
+    expect(messageTokenBudget(emptyTools, 1_000_000, 32_000)).toBe(800_000 - 3_000);
+  });
+
+  it("출력 몫(최대 토큰)을 빼면 더 작을 때는 그 값을 쓴다. 입력과 출력은 같은 한도를 나눠 쓴다", () => {
+    expect(messageTokenBudget(emptyTools, 128_000, 32_000)).toBe(96_000 - 3_000);
+  });
+
+  it("대화 자르기도 출력 몫을 뺀 한도를 따른다", () => {
+    // 메시지당 약 4,000토큰 × 20개 = 80,000토큰. 128K 의 80% 안이지만 출력 64K 를 빼면 넘친다.
+    const messages = makeConversation(10, 10_000);
+
+    trimConversationHistory(messages, emptyTools, 128_000, 64_000);
+
+    expect(estimateTokens(messages)).toBeLessThanOrEqual(128_000 - 64_000 - 3_000);
   });
 });

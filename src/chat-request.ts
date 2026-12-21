@@ -43,7 +43,7 @@ export function trimMessages(
   tools: ToolDefinition[],
   settings: GeminiAssistantSettings,
 ): void {
-  trimConversationHistory(messages, tools, getModelContextWindow(settings));
+  trimConversationHistory(messages, tools, getModelContextWindow(settings), settings.maxTokens);
 }
 
 // 메시지에 첨부 파일 컨텍스트 주입

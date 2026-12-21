@@ -11,10 +11,13 @@ const CONTEXT_USAGE_RATIO = 0.8;
 // 이름으로 한도를 알 수 없는 모델에 쓰는 값. 실제보다 크게 잡으면 요청이 거절된다.
 const FALLBACK_CONTEXT_WINDOW = 128_000;
 // 모델 이름 패턴별 컨텍스트 한도(토큰). 위에서부터 처음 맞는 것을 쓴다.
+// Claude 5 이후와 GPT-6 이후는 Bedrock 모델 카드(2026-12 확인) 값이다. 4.x 이하 Claude 는 200K 로 둔다.
 const CONTEXT_WINDOWS: ReadonlyArray<readonly [RegExp, number]> = [
   [/gemini/i, 1_048_576],
   [/gpt-4\.1/i, 1_047_576],
   [/gpt-5/i, 400_000],
+  [/gpt-(?:[6-9]|\d{2,})/i, 1_050_000],
+  [/claude-(?:opus|sonnet|haiku|fable|mythos)-(?:[5-9]|\d{2,})/i, 1_000_000],
   [/claude|\bo[134](-|$)/i, 200_000],
   [/nova-(pro|lite|premier)/i, 300_000],
 ];
@@ -33,20 +36,55 @@ const BASE_RESERVED_TOKENS = 3000;
 // 최소 유지할 메시지 수 (마지막 user + assistant 쌍)
 const MIN_MESSAGES = 2;
 
+/** 이미지 한 장의 토큰 추정치. 공급자가 크기를 줄여 받으므로 바이트 수와 상관없다(Claude 기준 최대 약 1,600). */
+const IMAGE_TOKENS = 1_600;
+/** 문서(PDF 등) 바이트당 토큰. 글자를 뽑아 받으면 1MB 가 수만 토큰 안쪽이다. */
+const DOCUMENT_BYTES_PER_TOKEN = 40;
+
 /**
  * 메시지 배열의 토큰 수를 추정합니다.
- * 한국어 혼합 기준 약 2.5자/토큰 비율을 사용합니다.
+ * 한국어 혼합 기준 약 2.5자/토큰 비율을 사용하고, 첨부(이미지·문서)는 따로 셉니다.
  */
-export function estimateTokens(messages: ConverseMessage[]): number {
-  return Math.ceil(JSON.stringify(messages).length / CHARS_PER_TOKEN);
+export function estimateTokens(messages: readonly ConverseMessage[]): number {
+  let attachmentTokens = 0;
+  // 첨부 바이트를 JSON 으로 쓰면 1바이트가 숫자 3~4자가 된다. 200KB PDF 하나가 83만 토큰으로 잡혀 앞 대화가 다 잘렸다.
+  const json = JSON.stringify(messages, (key, value: unknown) => {
+    const bytes = attachmentBytes(key, value);
+    if (bytes === null) return value;
+    attachmentTokens += key === "image" ? IMAGE_TOKENS : Math.ceil(bytes / DOCUMENT_BYTES_PER_TOKEN);
+    return key;
+  });
+  return Math.ceil(json.length / CHARS_PER_TOKEN) + attachmentTokens;
+}
+
+/** Converse 첨부 블록(`image`·`document` 의 source.bytes)이면 바이트 수, 아니면 null. */
+function attachmentBytes(key: string, value: unknown): number | null {
+  if (key !== "image" && key !== "document") return null;
+  const bytes = (value as { source?: { bytes?: unknown } } | null)?.source?.bytes;
+  return bytes instanceof Uint8Array ? bytes.byteLength : null;
+}
+
+/**
+ * 대화 메시지에 쓸 수 있는 토큰. 문맥 한도의 80% 와 (한도 − 출력 몫) 중 작은 쪽에서
+ * 시스템 프롬프트·도구 정의 몫을 뺀다. Claude·GPT 는 입력과 출력(최대 토큰)이 같은 한도를
+ * 나눠 쓰고, 합이 넘으면 요청을 거절한다.
+ */
+export function messageTokenBudget(
+  tools: readonly ToolDefinition[],
+  contextWindow = DEFAULT_CONTEXT_WINDOW,
+  maxOutputTokens = 0
+): number {
+  const toolTokens = tools.length === 0 ? 0 : Math.ceil(JSON.stringify(tools).length / CHARS_PER_TOKEN);
+  const usable = Math.min(contextWindow * CONTEXT_USAGE_RATIO, contextWindow - maxOutputTokens);
+  return usable - (BASE_RESERVED_TOKENS + toolTokens);
 }
 
 /**
  * 컨텍스트 윈도우 초과를 방지하기 위해 오래된 메시지를 제거합니다.
  * 원본 배열을 직접 수정(mutate)합니다.
  *
- * - 토큰 추정: JSON.stringify(messages).length / CHARS_PER_TOKEN
- * - 컨텍스트 윈도우의 80% 초과 시 가장 오래된 메시지부터 제거
+ * - 토큰 추정: estimateTokens (첨부 이미지·문서는 따로 센다)
+ * - messageTokenBudget(문맥 한도의 80% 와 한도 − 출력 몫 중 작은 쪽) 초과 시 가장 오래된 메시지부터 제거
  * - 시스템 프롬프트 + 도구 정의 토큰도 예약
  * - 최소 마지막 2개 메시지(user + assistant)는 유지
  * - Converse API 규약: 첫 메시지는 반드시 user 역할이어야 함
@@ -54,15 +92,11 @@ export function estimateTokens(messages: ConverseMessage[]): number {
 export function trimConversationHistory(
   messages: ConverseMessage[],
   tools: ToolDefinition[],
-  contextWindow = DEFAULT_CONTEXT_WINDOW
+  contextWindow = DEFAULT_CONTEXT_WINDOW,
+  maxOutputTokens = 0
 ): void {
-  const MAX_MESSAGE_TOKENS = contextWindow * CONTEXT_USAGE_RATIO;
-  // 도구 정의 크기도 토큰 예약에 포함
-  const toolTokens = Math.ceil(JSON.stringify(tools).length / CHARS_PER_TOKEN);
-  const reservedTokens = BASE_RESERVED_TOKENS + toolTokens;
-
-  // 메시지에 사용 가능한 실제 토큰 한도
-  const availableTokens = MAX_MESSAGE_TOKENS - reservedTokens;
+  // 메시지에 사용 가능한 실제 토큰 한도(도구 정의·출력 몫 제외)
+  const availableTokens = messageTokenBudget(tools, contextWindow, maxOutputTokens);
 
   let currentTokens = estimateTokens(messages);
 
