@@ -6,7 +6,7 @@ import { formatToolError } from "./tool-failure-tracker";
 import { noticeI18n } from "./notice-i18n";
 import { toolI18n } from "./tool-result-i18n";
 import { getErrorMessage } from "./error-utils";
-import { isAbortError } from "./abort-utils";
+import { abortError, isAbortError } from "./abort-utils";
 import type { Locale } from "./types";
 
 // Node 내장 모듈은 PC에만 있다. 번들이 cjs라 import()는 그대로 남아 실패하므로 require로 불러온다.
@@ -20,12 +20,6 @@ const node = Platform.isDesktopApp
 const DESKTOP_ONLY = "MCP servers run on desktop only.";
 // notifications/cancelled 에 싣는 사유. 서버 로그에만 남는다.
 const CANCEL_REASON = "The user stopped the response.";
-
-/** 중지된 요청을 거부할 오류. 신호의 사유(보통 AbortError)를 그대로 쓴다 — isAbortError 가 알아본다. */
-function abortError(signal?: AbortSignal): Error {
-  const reason: unknown = signal?.reason;
-  return reason instanceof Error ? reason : new DOMException(CANCEL_REASON, "AbortError");
-}
 
 /** PATH 구분자로 빈 항목 없이 결합한다. */
 export function joinSearchPath(paths: readonly string[], separator: string): string {

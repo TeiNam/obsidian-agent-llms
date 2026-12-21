@@ -97,10 +97,8 @@ export async function executeAndRenderTool(
         signal
       );
     } else {
-      result = await plugin.toolExecutor.execute(
-        toolBlock.name,
-        toolBlock.input
-      );
+      // 읽기 도구(read_notes·PDF)는 중지 신호를 받아 다음 노트·쪽부터 읽지 않는다.
+      result = await plugin.toolExecutor.execute(toolBlock.name, toolBlock.input, signal);
     }
 
     const failed = isToolError(result);

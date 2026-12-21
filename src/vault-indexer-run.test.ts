@@ -1,7 +1,6 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
 import { VaultIndexer } from "./vault-indexer";
 import { TFile } from "obsidian";
-import { CHARS_PER_TOKEN } from "./token-trimmer";
 
 const notices = vi.hoisted(() => [] as string[]);
 vi.mock("obsidian", async (importOriginal) => ({
@@ -149,7 +148,9 @@ describe("볼트 색인 작업량 어림", () => {
     const estimate = await indexer.estimateIndexWork(files);
 
     // 기본 조각 2000자·겹침 200자: 5000자는 [0,2000)·[1800,3800)·[3600,5000) 세 조각이다. 빈 노트는 보내지 않는다.
-    expect(estimate).toEqual({ notes: 4, requests: 4, tokens: Math.ceil((2000 + 2000 + 1400 + 5) / CHARS_PER_TOKEN) });
+    // 한글은 글자마다 한 토큰이다. 예전에는 2.5자에 한 토큰으로 잡아 한글 볼트의 비용을 2.5배 적게 보였다.
+    // "짧은 노트" 는 한글 4자와 빈칸 하나라 ceil(4 + 1/2.5) = 5 토큰이다.
+    expect(estimate).toEqual({ notes: 4, requests: 4, tokens: 2000 + 2000 + 1400 + 5 });
     vi.mocked(console.error).mockRestore();
   });
 });

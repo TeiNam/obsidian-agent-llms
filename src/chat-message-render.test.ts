@@ -28,6 +28,24 @@ describe("renderLoopLimit", () => {
     ]);
   });
 
+  it("출력 한도로 잘린 답에는 잘렸다는 오류 안내를 붙인다", () => {
+    const createDiv = vi.fn();
+    const contentEl = { createDiv } as unknown as HTMLElement;
+    const t = VIEW_I18N.en;
+
+    expect(renderLoopLimit(contentEl, "truncated", t)).toBe(true);
+    expect(createDiv).toHaveBeenCalledWith({ cls: "ba-error", text: t.answerTruncated });
+  });
+
+  it("도구가 거듭 실패해 모은 근거로 답을 쓴 경우도 오류가 아니라 안내로 붙인다", () => {
+    const createDiv = vi.fn();
+    const contentEl = { createDiv } as unknown as HTMLElement;
+    const t = VIEW_I18N.en;
+
+    expect(renderLoopLimit(contentEl, "tool-failures-answered", t)).toBe(true);
+    expect(createDiv).toHaveBeenCalledWith({ cls: "ba-citation-warning", text: t.toolFailuresAnswered });
+  });
+
   it("한도에 닿아 답을 쓴 경우는 오류가 아니라 안내로 붙인다", () => {
     const createDiv = vi.fn();
     const contentEl = { createDiv } as unknown as HTMLElement;
@@ -38,5 +56,26 @@ describe("renderLoopLimit", () => {
       cls: "ba-citation-warning",
       text: t.toolRoundLimitAnswered(MAX_TOOL_ROUNDS),
     });
+  });
+});
+
+describe("renderLoopLimit 문맥 한도와 오류", () => {
+  it("도구 결과가 한 답에 넘치면, 모은 결과로 답했을 때는 안내를, 못 답했을 때는 오류를 붙인다", () => {
+    const createDiv = vi.fn();
+    const contentEl = { createDiv } as unknown as HTMLElement;
+    const t = VIEW_I18N.en;
+
+    expect(renderLoopLimit(contentEl, "context-limit-answered", t)).toBe(true);
+    expect(renderLoopLimit(contentEl, "context-limit", t)).toBe(true);
+    // 오류는 채팅 뷰가 오류 문구로 따로 보인다.
+    expect(renderLoopLimit(contentEl, "error", t)).toBe(false);
+    expect(createDiv.mock.calls).toEqual([
+      [{ cls: "ba-citation-warning", text: t.contextLimitAnswered }],
+      [{ cls: "ba-error", text: t.contextLimit }],
+    ]);
+  });
+
+  it("잘린 답 안내는 없앤 최대 토큰 설정을 가리키지 않는다", () => {
+    for (const t of Object.values(VIEW_I18N)) expect(t.answerTruncated).not.toMatch(/Max tokens|최대 토큰|最大トークン/);
   });
 });

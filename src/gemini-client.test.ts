@@ -165,3 +165,28 @@ describe("GeminiClient.listModels: 채팅 모델 목록", () => {
     ]);
   });
 });
+
+// 최대 토큰 설정을 없앴다. 채팅은 모델이 낼 수 있는 만큼 답한다(Gemini 는 값을 빼면 모델 최대값을 쓴다).
+describe("GeminiClient: 출력 상한", () => {
+  it("채팅 요청에는 maxOutputTokens 를 싣지 않는다", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(streamResponse("답"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await new GeminiClient(makeSettings()).converse(QUESTION, []);
+
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.generationConfig?.maxOutputTokens).toBeUndefined();
+  });
+
+  it("경량 호출은 기본 1024, null 을 주면 maxOutputTokens 를 싣지 않는다", async () => {
+    requestUrlMock.mockResolvedValue({ status: 200, json: { candidates: [{ content: { parts: [{ text: "{}" }] } }] } });
+    const client = new GeminiClient(makeSettings());
+
+    await client.converseLight("질문");
+    await client.converseLight("질문", "s", null);
+
+    const bodies = requestUrlMock.mock.calls.map(([request]) => JSON.parse(request.body));
+    expect(bodies[0].generationConfig.maxOutputTokens).toBe(1024);
+    expect(bodies[1].generationConfig?.maxOutputTokens).toBeUndefined();
+  });
+});

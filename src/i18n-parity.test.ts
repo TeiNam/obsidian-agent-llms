@@ -18,7 +18,7 @@ import { CANONICALIZE_I18N } from "./second-brain/canonicalize";
 import { INBOX_TRIAGE_FLOW_I18N } from "./second-brain/review-flows/inbox-triage-flow";
 import { WIKI_STRUCTURE_I18N } from "./second-brain/wiki-structure";
 import { ENTRY_FILTER_I18N } from "./graph-rag/entry-filter";
-import { SEARCH_RESULT_I18N } from "./obsidian-tools";
+import { SEARCH_RESULT_I18N } from "./search-result-i18n";
 import { VAULT_PATH_GUARD_I18N } from "./second-brain/vault-path-guard";
 import { HARVEST_I18N } from "./conversation-harvest";
 import { AI_CHANGE_LEDGER_I18N } from "./ai-change-ledger";

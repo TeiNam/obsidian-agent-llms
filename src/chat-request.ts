@@ -7,17 +7,29 @@ import { Notice } from "obsidian";
 import type GeminiAssistantPlugin from "./main";
 import type { ChatMessage, ConverseMessage, GeminiAssistantSettings, ToolDefinition } from "./types";
 import type { ViewLang } from "./chat-view-i18n";
-import { contextWindowFor, trimConversationHistory } from "./token-trimmer";
-import { TEXT_ATTACHMENT_MAX_CHARS } from "./file-extension-utils";
+import { contextWindowFor, estimateTextTokens, maxOutputTokensFor, messageTokenBudget, trimConversationHistory } from "./token-trimmer";
+import { buildSystemPrompt } from "./system-prompt";
+import { attachmentShownLengths, readLimitsFor, type ReadLimits } from "./note-reader";
 import { activeChatModelId, supportsAttachmentFormat } from "./provider-utils";
 import { messageTextForModel } from "./chat-memory";
+import { knownOllamaContext, ollamaAnswerTokens } from "./ollama-context";
 
 export interface ContextPrefixInput {
   webSearchEnabled: boolean;
   attachedFiles: ReadonlyMap<string, string>;
   /** 자동으로 붙은 열린 노트의 경로. 없으면 null */
   autoAttachedPath: string | null;
+  /** 첨부마다, 그리고 모두 합쳐 보낼 글자 수 상한(chatReadLimits) */
+  limits: ReadLimits;
   t: ViewLang;
+}
+
+/** 보낸 순간의 대화와 첨부. 답을 준비하는 사이(Ollama 문맥 감지) 다른 노트를 열어도 요청이 바뀌지 않게 잡아 둔다. */
+export interface SentRequest {
+  messages: readonly ChatMessage[];
+  attachedFiles: ReadonlyMap<string, string>;
+  autoAttachedPath: string | null;
+  attachedBinaryFiles: ReadonlyMap<string, ArrayBuffer>;
 }
 
 export interface ConverseMessagesInput {
@@ -31,11 +43,40 @@ export interface ConverseMessagesInput {
 
 /** 지금 고른 채팅 모델의 컨텍스트 한도(토큰). 대화 자르기와 사용량 링이 같은 값을 쓴다. */
 export function getModelContextWindow(settings: GeminiAssistantSettings): number {
-  return contextWindowFor(activeChatModelId(settings));
+  // Ollama 는 서버가 모델을 띄운 문맥 길이가 한도다. 답하기 전에 읽어 둔 값이 있으면 그것을 쓴다.
+  const detected = settings.aiBackend === "ollama" ? knownOllamaContext(settings.ollamaChatModel) : null;
+  return detected ?? contextWindowFor(activeChatModelId(settings));
+}
+
+/** 지금 고른 채팅 모델의 최대 출력(토큰). 입력 예산에서 답의 몫으로 뺀다(Ollama 는 요청에도 싣는다). */
+function modelMaxOutputTokens(settings: GeminiAssistantSettings): number {
+  if (settings.aiBackend === "ollama") return ollamaAnswerTokens(settings.ollamaChatModel);
+  return maxOutputTokensFor(activeChatModelId(settings));
 }
 
 /**
- * 컨텍스트 윈도우 초과를 방지하기 위해 오래된 메시지를 제거합니다.
+ * Ollama 가 띄운 문맥이 지시문과 도구 설명도 다 담지 못하면(4K·8K 같은 길이. Ollama 기본값은 GPU 메모리 24GB 미만에서 4K) 그 길이, 아니면 null.
+ * 그대로 보내면 서버가 앞쪽을 잘라 모델은 그 일부만 본다. 채팅 창이 고칠 길을 알린다.
+ */
+export function smallOllamaContext(settings: GeminiAssistantSettings, budgetTokens: number): number | null {
+  if (settings.aiBackend !== "ollama" || budgetTokens > 0) return null;
+  return knownOllamaContext(settings.ollamaChatModel);
+}
+
+/** 대화 메시지에 쓸 수 있는 토큰. 대화 자르기와 노트 읽기 한도가 같은 값에서 나온다. 시스템 프롬프트는 실제 크기만큼 뺀다. */
+export function chatTokenBudget(settings: GeminiAssistantSettings, tools: readonly ToolDefinition[]): number {
+  const systemTokens = estimateTextTokens(buildSystemPrompt(settings));
+  return messageTokenBudget(tools, getModelContextWindow(settings), modelMaxOutputTokens(settings), systemTokens);
+}
+
+/** 고른 모델의 문맥에 맞춘 노트·첨부 읽기 한도. 도구 정의 몫은 빼지 않는다(어림값이라 차이가 작다). */
+export function chatReadLimits(settings: GeminiAssistantSettings): ReadLimits {
+  return readLimitsFor(chatTokenBudget(settings, []));
+}
+
+/**
+ * 오래된 메시지를 덜어내, 이번 답의 도구 결과가 들어갈 자리(read_notes 한 번 몫)를 남긴다.
+ * 예전에는 지난 대화가 대화 예산을 다 채울 수 있어, 긴 세션에서 노트를 읽자마자 문맥 한도에 닿았다.
  * 핵심 로직은 token-trimmer.ts에 분리되어 있습니다.
  */
 export function trimMessages(
@@ -43,11 +84,14 @@ export function trimMessages(
   tools: ToolDefinition[],
   settings: GeminiAssistantSettings,
 ): void {
-  trimConversationHistory(messages, tools, getModelContextWindow(settings));
+  const budget = chatTokenBudget(settings, tools);
+  // 읽기 몫은 많아야 예산의 절반이다. 작은 문맥(Ollama 16K, MCP 도구가 많은 32K)에서는 그 몫이 예산을 넘어 지난 대화가 다 빠졌다.
+  const readRoom = Math.min(chatReadLimits(settings).bundleChars, Math.floor(Math.max(0, budget) / 2));
+  trimConversationHistory(messages, budget - readRoom);
 }
 
 // 메시지에 첨부 파일 컨텍스트 주입
-export function buildContextPrefix({ webSearchEnabled, attachedFiles, autoAttachedPath, t }: ContextPrefixInput): string {
+export function buildContextPrefix({ webSearchEnabled, attachedFiles, autoAttachedPath, limits, t }: ContextPrefixInput): string {
   const parts: string[] = [];
 
   // 웹 서치 활성화 시 지시 추가
@@ -56,16 +100,16 @@ export function buildContextPrefix({ webSearchEnabled, attachedFiles, autoAttach
   }
 
   // 첨부 파일 컨텍스트
+  const shownLengths = attachmentShownLengths(attachedFiles, limits);
   for (const [path, content] of attachedFiles) {
     // 자동 마운트된 현재 노트는 "열린 노트" 라벨로 구분
     const label = path === autoAttachedPath
       ? t.activeNoteLabel(path)
       : t.attachedFileLabel(path);
     // 한도를 넘으면 앞부분만 보낸다. 잘린 사실을 적지 않으면 모델은 전체를 본 것처럼 답한다.
-    const truncatedNote = content.length > TEXT_ATTACHMENT_MAX_CHARS
-      ? `\n${t.attachmentTruncated(TEXT_ATTACHMENT_MAX_CHARS, content.length)}`
-      : "";
-    parts.push(`${label}\n${content.slice(0, TEXT_ATTACHMENT_MAX_CHARS)}${truncatedNote}`);
+    const shown = shownLengths.get(path) ?? content.length;
+    const truncatedNote = shown < content.length ? `\n${t.attachmentTruncated(shown, content.length)}` : "";
+    parts.push(`${label}\n${content.slice(0, shown)}${truncatedNote}`);
   }
 
   if (parts.length === 0) return "";

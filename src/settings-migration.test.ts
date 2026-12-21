@@ -26,6 +26,10 @@ describe("dropRemovedSettings: 없앤 기능의 설정 키", () => {
     expect(dropRemovedSettings(loaded)).toEqual({ language: "ko" });
   });
 
+  it("1.0.5 에 없앤 최대 토큰 설정도 버린다", () => {
+    expect(dropRemovedSettings({ language: "ko", maxTokens: 32000 })).toEqual({ language: "ko" });
+  });
+
   it("입력 객체는 바꾸지 않는다", () => {
     const loaded = { todoFolder: "ToDo" };
     dropRemovedSettings(loaded);
@@ -82,6 +86,10 @@ describe("isUpdateNoticeDue: 업데이트 안내 창을 띄울 사용자", () =>
 
   it("1.0.1 안내를 본 설정에는 1.0.2 안내를 한 번 더 띄운다", () => {
     expect(isUpdateNoticeDue({ settingsVersion: SETTINGS_VERSION, lastUpdateNotice: "1.0.1" })).toBe(true);
+  });
+
+  it("1.0.2 안내를 본 설정에는 1.0.5 안내를 한 번 더 띄운다", () => {
+    expect(isUpdateNoticeDue({ settingsVersion: SETTINGS_VERSION, lastUpdateNotice: "1.0.2" })).toBe(true);
   });
 
   it("이미 이번 안내를 본 설정에는 띄우지 않는다", () => {

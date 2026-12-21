@@ -1,3 +1,5 @@
+import type { AgentLoopEnd } from "./agent-loop";
+
 // 사용자 정의(커스텀) 스킬. 설정(data.json)에 저장되며 토글로 활성화한다.
 export interface CustomSkill {
   /** 고유 ID (소문자/숫자/하이픈) */
@@ -141,7 +143,6 @@ export interface GeminiAssistantSettings {  language: Locale;
   geminiApiKeySecret: string;
   chatModel: string;
   embeddingModel: string;
-  maxTokens: number;
   /**
    * 추론 강도. 모든 공급자에서 temperature를 대체한다.
    * effort를 지원하지 않는 모델에는 요청 시 생략되며, 그 경우 공급자 기본
@@ -243,12 +244,17 @@ export interface IAiClient {
   ): Promise<ConverseResult>;
   /** 텍스트 임베딩 생성 */
   getEmbedding(text: string): Promise<number[]>;
-  /** 경량 converse 호출 (분류, 요약 등 간단한 작업용) */
+  /** 경량 converse 호출 (분류, 요약 등 간단한 작업용). maxTokens 가 null 이면 모델의 최대 출력까지 받는다 */
   converseLight(
     prompt: string,
     systemPrompt: string,
-    maxTokens?: number
+    maxTokens?: number | null
   ): Promise<{ text: string }>;
+  /**
+   * 답하기 전에 모델의 실제 문맥 길이를 서버에 묻는다(선택). 서버가 길이를 정하는 Ollama 만 쓴다.
+   * 실패해도 던지지 않는다 — 한도는 모델 이름으로 어림한다.
+   */
+  refreshContextWindow?(signal?: AbortSignal): Promise<void>;
 }
 
 /**
@@ -299,7 +305,7 @@ export function filterStaleCredentials(
 export const SETTINGS_VERSION = 1;
 
 /** 업데이트 안내 창의 버전. 안내 내용을 바꿔 다시 보여 주려면 올린다(settings-migration.ts isUpdateNoticeDue). */
-export const UPDATE_NOTICE_VERSION = "1.0.2";
+export const UPDATE_NOTICE_VERSION = "1.0.5";
 
 export const DEFAULT_SETTINGS: GeminiAssistantSettings = {
   language: "en",
@@ -307,7 +313,6 @@ export const DEFAULT_SETTINGS: GeminiAssistantSettings = {
   geminiApiKeySecret: "",
   chatModel: "gemini-4-neon",
   embeddingModel: "gemini-embedding-2",
-  maxTokens: 32000,
   // effort 기본값: 품질과 지연시간의 균형점
   effort: "medium",
   systemPrompt: "",
@@ -360,6 +365,10 @@ export interface ToolCallRecord {
   input: string;
   /** 실패한 호출이면 true. 성공이면 생략한다 */
   failed?: boolean;
+  /** 결과가 문맥 한도로 잘려 모델이 앞부분만 받았으면 true */
+  cut?: boolean;
+  /** 문맥 한도로 실행하지 않은 호출이면 true. 쓴 도구로 세지 않는다 */
+  skipped?: boolean;
   /** 결과 앞부분 */
   result: string;
 }
@@ -373,6 +382,10 @@ export interface ChatMessage {
   toolCalls?: ToolCallRecord[];
   /** 사용자 질문에 붙인 파일 경로. 내용은 남기지 않는다 */
   attachments?: string[];
+  /** 답이 끝난 이유. 정상(done)이면 생략한다. 다시 열 때 한도 안내를 그린다 */
+  end?: AgentLoopEnd;
+  /** 답을 받다 실패한 오류 메시지. 다시 열 때 오류 안내를 그린다 */
+  error?: string;
 }
 
 // 채팅 세션 타입 (다중 대화 관리)

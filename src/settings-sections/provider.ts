@@ -3,8 +3,7 @@ import { Platform } from "obsidian";
 import type { GeminiSettingTab } from "../settings-tab";
 import type { BedrockAuthMode, EffortLevel } from "../types";
 import { resolveBedrockAuthMode } from "../bedrock-auth";
-// clampMaxTokens: maxTokens 입력 범위 보정
-import { activeChatModelId, clampEffort, clampMaxTokens, effortLevels } from "../provider-utils";
+import { activeChatModelId, clampEffort, effortLevels } from "../provider-utils";
 import { SystemPromptModal } from "../modals/system-prompt-modal";
 import type { SectionContext } from "./types";
 
@@ -227,28 +226,6 @@ export function addGenerationSettings(tab: GeminiSettingTab, ctx: SectionContext
   const { t, addHeading, addSetting } = ctx;
   // 생성 설정
   addHeading(t.genSettings);
-
-  addSetting(t.maxTokens, t.maxTokensDesc, (setting) => {
-    setting
-      .addText((text) =>
-        text
-          .setPlaceholder("4096")
-          .setValue(String(tab.plugin.settings.maxTokens))
-          .onChange(async (value) => {
-            const num = parseInt(value, 10);
-            if (Number.isNaN(num)) return;
-            // 허용 범위([1, 200000])로 보정한다. 비정상적으로 큰 값이 API에
-            // 그대로 전달돼 비용/오류가 발생하는 것을 방지한다.
-            const clamped = clampMaxTokens(num);
-            tab.plugin.settings.maxTokens = clamped;
-            await tab.plugin.saveSettings();
-            // 입력값이 보정됐으면 표시값도 보정 결과로 동기화한다.
-            if (clamped !== num) {
-              text.setValue(String(clamped));
-            }
-          })
-      );
-  });
 
   // 추론 강도(effort). temperature를 대체하는 파라미터로, 현재 백엔드·모델이
   // 허용하는 값만 노출한다. 지원 모델이 없으면(예: Ollama) 항목 자체를 숨긴다.

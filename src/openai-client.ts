@@ -267,7 +267,7 @@ export class OpenAIClient implements IAiClient {
         { role: "system", content: buildSystemPrompt(this.settings) },
         ...toOpenAIMessages(messages),
       ],
-      ...this.maxTokensParam(this.settings.maxTokens),
+      // 출력 상한은 싣지 않는다. 빼면 모델의 최대 출력까지 답한다.
       stream: true,
     };
     // 추론 강도 파라미터를 병합한다(미지원 모델에서는 빈 객체이므로 생략된다).
@@ -508,13 +508,13 @@ export class OpenAIClient implements IAiClient {
 
   /**
    * 경량 converse 호출. 도구 없는 비스트리밍 {base}/chat/completions 단일 호출로
-   * 텍스트만 추출한다(Req 8.1). maxTokens 인자를 적용하며 기본값은 1024이다(Req 8.2, 8.3).
+   * 텍스트만 추출한다(Req 8.1). maxTokens 인자를 적용하며 기본값은 1024, null 이면 싣지 않는다(Req 8.2, 8.3).
    * 응답 텍스트가 없거나 공백만 있으면 오류를 throw한다(Req 8.5).
    */
   async converseLight(
     prompt: string,
     systemPrompt = "You are a helpful assistant. Respond only in JSON.",
-    maxTokens = 1024
+    maxTokens: number | null = 1024
   ): Promise<{ text: string }> {
     // 빈 키면 요청 없이 자격증명 누락 오류(Req 10.1).
     const key = this.requireKey();
@@ -530,7 +530,7 @@ export class OpenAIClient implements IAiClient {
             { role: "system", content: systemPrompt },
             { role: "user", content: prompt },
           ],
-          ...this.maxTokensParam(maxTokens),
+          ...(maxTokens === null ? {} : this.maxTokensParam(maxTokens)),
           // 분류·요약은 짧고 결정적인 출력이 바람직하므로 최저 강도를 쓴다.
           ...this.effortParams("minimal"),
           stream: false,

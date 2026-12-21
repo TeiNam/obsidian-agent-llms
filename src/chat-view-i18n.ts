@@ -69,7 +69,7 @@ export const VIEW_I18N = {
     binaryDropped: (names: string) =>
       `Not sent: ${names}. The current backend cannot forward image or document attachments.`,
     attachmentTruncated: (shown: number, total: number) =>
-      `[Truncated: only the first ${formatCount(shown)} of ${formatCount(total)} characters of this file were attached. If the answer may depend on the rest, say so.]`,
+      `[Truncated: only the first ${formatCount(shown)} of ${formatCount(total)} characters of this file were attached. If it is a note in the vault, read the rest with read_note and offset ${shown}. If the answer may depend on the rest, say so.]`,
     attachmentTruncatedChip: (shown: number, total: number) =>
       `Only the first ${formatCount(shown)} of ${formatCount(total)} characters are sent`,
     citationsUnresolved: (targets: string) =>
@@ -170,12 +170,20 @@ export const VIEW_I18N = {
     toolsUsedSummary: (count: number, names: string) => `Used ${count} ${count === 1 ? "tool" : "tools"}: ${names}`,
     memoryToolsHeader: "[Tool calls made for this answer, recorded by the app. Results are shortened.]",
     memoryToolFailed: "failed",
+    memoryToolCut: "cut short",
     memoryAttachments: (paths: string) => `[Files the user attached to this message: ${paths}]`,
     toolConsecutiveFailures: "Tool execution failed 3 times (in a row or on the same tool). Stopping the tool loop to prevent further errors.",
     toolRoundLimit: (max: number) =>
       `Reached the tool round limit (${max}) before finishing. Send another message to continue.`,
     toolRoundLimitAnswered: (max: number) =>
       `Reached the tool round limit (${max}), so this answer is based only on what was found so far.`,
+    toolFailuresAnswered: "Tool calls kept failing, so no more tools were run and this answer is based only on what was found so far.",
+    answerTruncated: "The answer was cut off at the model's output length limit. Send another message to continue.",
+    contextLimitAnswered: "The tool results grew too large for one answer, so this answer uses only what was read so far.",
+    ollamaContextTooSmall: (tokens: number) =>
+      `Ollama runs this model with a ${tokens.toLocaleString("en-US")}-token context, too small for the app's instructions and tool descriptions, so the model sees only part of them. ` +
+      "Set the context length to 64K or more in Ollama's settings (or OLLAMA_CONTEXT_LENGTH) and restart Ollama.",
+    contextLimit: "The tool results grew too large for one answer, and it could not be finished. Ask again about a narrower range.",
     attachedFileLabel: (path: string) => `[Attached file: ${path}]`,
     activeNoteLabel: (path: string) => `[Currently open note (user is viewing this page): ${path}]`,
     removeAllFiles: "Remove all files",
@@ -261,7 +269,7 @@ ${content}`,
     binaryDropped: (names: string) =>
       `전송하지 않았습니다: ${names}. 현재 백엔드는 이미지·문서 첨부를 전달할 수 없습니다.`,
     attachmentTruncated: (shown: number, total: number) =>
-      `[잘림: 이 파일은 전체 ${formatCount(total)}자 중 앞 ${formatCount(shown)}자만 첨부했습니다. 뒷부분에 따라 답이 달라질 수 있으면 그 점을 밝히세요.]`,
+      `[잘림: 이 파일은 전체 ${formatCount(total)}자 중 앞 ${formatCount(shown)}자만 첨부했습니다. 볼트의 노트라면 나머지는 read_note 에 offset ${shown} 을 넘겨 읽으세요. 뒷부분에 따라 답이 달라질 수 있으면 그 점을 밝히세요.]`,
     attachmentTruncatedChip: (shown: number, total: number) =>
       `전체 ${formatCount(total)}자 중 앞 ${formatCount(shown)}자만 보냅니다`,
     citationsUnresolved: (targets: string) =>
@@ -362,12 +370,20 @@ ${content}`,
     toolsUsedSummary: (count: number, names: string) => `도구 ${count}회 사용: ${names}`,
     memoryToolsHeader: "[이 답을 쓰며 호출한 도구. 앱이 남긴 기록이며 결과는 줄였습니다.]",
     memoryToolFailed: "실패",
+    memoryToolCut: "중간에 잘림",
     memoryAttachments: (paths: string) => `[사용자가 이 메시지에 첨부한 파일: ${paths}]`,
     toolConsecutiveFailures: "도구 실행이 3회 실패하여(연속 또는 같은 도구) 루프를 중단합니다. 추가 오류를 방지하기 위해 중단되었습니다.",
     toolRoundLimit: (max: number) =>
       `도구 호출 한도(${max}라운드)에 도달해 작업을 마치지 못하고 중단했습니다. 이어서 진행하려면 다시 요청하세요.`,
     toolRoundLimitAnswered: (max: number) =>
       `도구 호출 한도(${max}라운드)에 닿아, 지금까지 찾은 내용으로 답했습니다.`,
+    toolFailuresAnswered: "도구 실행이 거듭 실패해 더 실행하지 않고, 지금까지 찾은 내용으로 답했습니다.",
+    answerTruncated: "답이 모델의 출력 길이 한도에 닿아 잘렸습니다. 이어서 받으려면 다시 요청하세요.",
+    contextLimitAnswered: "도구 결과가 한 답에 담기에 너무 커져, 지금까지 읽은 내용으로만 답했습니다.",
+    ollamaContextTooSmall: (tokens: number) =>
+      `Ollama 가 이 모델을 문맥 ${tokens.toLocaleString("en-US")}토큰으로 띄웠습니다. 앱의 지시문과 도구 설명이 다 들어가지 않아 모델은 그 일부만 봅니다. ` +
+      "Ollama 설정(또는 OLLAMA_CONTEXT_LENGTH)에서 문맥 길이를 64K 이상으로 올리고 Ollama 를 다시 시작하세요.",
+    contextLimit: "도구 결과가 한 답에 담기에 너무 커져 답을 마치지 못했습니다. 범위를 좁혀 다시 물어 주세요.",
     attachedFileLabel: (path: string) => `[첨부 파일: ${path}]`,
     activeNoteLabel: (path: string) => `[현재 열린 노트 (사용자가 보고 있는 페이지): ${path}]`,
     removeAllFiles: "전체 문서 해제",
@@ -453,7 +469,7 @@ ${content}`,
     binaryDropped: (names: string) =>
       `送信しませんでした: ${names}。現在のバックエンドは画像・文書の添付を転送できません。`,
     attachmentTruncated: (shown: number, total: number) =>
-      `[切り詰め: このファイルは全${formatCount(total)}文字のうち先頭${formatCount(shown)}文字のみ添付しました。残りの部分で回答が変わり得る場合は、その旨を明記してください。]`,
+      `[切り詰め: このファイルは全${formatCount(total)}文字のうち先頭${formatCount(shown)}文字のみ添付しました。ボルト内のノートなら、残りは read_note に offset ${shown} を渡して読んでください。残りの部分で回答が変わり得る場合は、その旨を明記してください。]`,
     attachmentTruncatedChip: (shown: number, total: number) =>
       `全${formatCount(total)}文字のうち先頭${formatCount(shown)}文字のみ送信します`,
     citationsUnresolved: (targets: string) =>
@@ -554,12 +570,20 @@ ${content}`,
     toolsUsedSummary: (count: number, names: string) => `ツールを${count}回使用: ${names}`,
     memoryToolsHeader: "[この回答で呼び出したツール。アプリが記録したもので、結果は短縮しています。]",
     memoryToolFailed: "失敗",
+    memoryToolCut: "途中で切れた",
     memoryAttachments: (paths: string) => `[ユーザーがこのメッセージに添付したファイル: ${paths}]`,
     toolConsecutiveFailures: "ツール実行が3回失敗したため(連続または同じツール)、ループを停止します。",
     toolRoundLimit: (max: number) =>
       `ツール呼び出しの上限(${max}ラウンド)に達したため、完了前に停止しました。続けるにはもう一度依頼してください。`,
     toolRoundLimitAnswered: (max: number) =>
       `ツール呼び出しの上限(${max}ラウンド)に達したため、ここまでに見つかった内容で回答しました。`,
+    toolFailuresAnswered: "ツールの実行が続けて失敗したため、それ以上は実行せず、ここまでに見つかった内容で回答しました。",
+    answerTruncated: "回答がモデルの出力の長さの上限に達して途中で切れました。続きはもう一度依頼してください。",
+    contextLimitAnswered: "ツールの結果が一つの回答に収まらないほど大きくなったため、ここまで読んだ内容だけで回答しました。",
+    ollamaContextTooSmall: (tokens: number) =>
+      `Ollama はこのモデルをコンテキスト ${tokens.toLocaleString("en-US")} トークンで読み込んでいます。アプリの指示とツールの説明が収まらず、モデルはその一部しか読めません。` +
+      "Ollama の設定(または OLLAMA_CONTEXT_LENGTH)でコンテキスト長を 64K 以上にし、Ollama を再起動してください。",
+    contextLimit: "ツールの結果が一つの回答に収まらないほど大きくなり、回答を終えられませんでした。範囲を絞ってもう一度質問してください。",
     attachedFileLabel: (path: string) => `[添付ファイル: ${path}]`,
     activeNoteLabel: (path: string) => `[現在開いているノート (ユーザーが閲覧中のページ): ${path}]`,
     removeAllFiles: "すべてのファイルを解除",

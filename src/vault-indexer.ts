@@ -15,7 +15,7 @@ import { buildEntry, fileExtension, htmlToText, indexBody, type EntryBuildContex
 import { hasEmbeddings, searchIndex } from "./index-search";
 import { parseSerializedIndex, serializeIndex } from "./index-serialization";
 import { sleep } from "./async-utils";
-import { CHARS_PER_TOKEN } from "./token-trimmer";
+import { estimateTextTokens } from "./token-trimmer";
 import { isDashboardItemPath } from "./dashboard-artifacts";
 import { isGeneratedListFile } from "./second-brain/wiki-structure";
 
@@ -412,7 +412,7 @@ export class VaultIndexer {
    */
   async estimateIndexWork(files: readonly TFile[]): Promise<IndexEstimate> {
     let requests = 0;
-    let chars = 0;
+    let tokens = 0;
     for (const file of files) {
       let content: string;
       try {
@@ -425,10 +425,11 @@ export class VaultIndexer {
       if (!content.trim()) continue;
       for (const { text } of splitIntoChunkSlices(indexBody(file, content, this.metadataSource), this.chunkConfig)) {
         requests++;
-        chars += text.length;
+        // 한글·한자·가나는 글자마다 한 토큰이다. 글자 수를 2.5로 나누면 한글 볼트의 비용을 2.5배 적게 보인다.
+        tokens += estimateTextTokens(text);
       }
     }
-    return { notes: files.length, requests, tokens: Math.ceil(chars / CHARS_PER_TOKEN) };
+    return { notes: files.length, requests, tokens };
   }
 
   /** 파일 형식별로 영구 인덱스에 넣을 텍스트를 읽고 정규화한다. */

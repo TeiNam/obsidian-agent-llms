@@ -6,12 +6,20 @@ export const ALLOWED_TEXT_EXTENSIONS: string[] = [
   'md', 'txt', 'json', 'yaml', 'yml', 'csv', 'xml', 'html', 'css', 'js', 'ts',
 ];
 
-/** 텍스트 첨부를 프롬프트에 넣을 때 파일마다 보내는 최대 글자 수 */
-export const TEXT_ATTACHMENT_MAX_CHARS = 8000;
-
 /** 볼트에 영구 저장해 RAG 검색 대상으로 삼는 텍스트 확장자 */
 export const INDEXABLE_TEXT_EXTENSIONS: string[] = [
   'md', 'txt', 'csv', 'json', 'html',
+];
+
+/**
+ * 글로 읽으면 깨진 글자만 나오는 오디오·영상·이미지·압축·오피스 확장자.
+ * 바이너리 첨부 형식(이미지·문서, provider-utils)에 없는 것들이다. read_note 는 이 파일을 열지 않는다.
+ */
+export const NON_TEXT_EXTENSIONS: readonly string[] = [
+  'mp3', 'wav', 'm4a', 'ogg', 'flac', '3gp', 'aac', 'opus',
+  'mp4', 'webm', 'ogv', 'mov', 'mkv', 'avi',
+  'avif', 'bmp', 'heic', 'heif', 'tif', 'tiff', 'ico',
+  'zip', '7z', 'rar', 'gz', 'tar', 'ppt', 'pptx', 'hwp', 'epub',
 ];
 
 /**

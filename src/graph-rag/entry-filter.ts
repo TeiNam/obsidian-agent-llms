@@ -10,6 +10,7 @@ import type { Locale, VaultIndexEntry } from "../types";
 
 const j = (value: unknown): string => JSON.stringify(value);
 const OPERATORS = "=, !=, >, >=, <, <=, ~";
+const RANGE_OPERATORS = ">, >=, <, <=";
 
 /** 필터 검증 오류와 조건 요약 문구. 도구 결과로 채팅에 그대로 보이므로 사용자 언어를 따른다. */
 export const ENTRY_FILTER_I18N = {
@@ -24,6 +25,8 @@ export const ENTRY_FILTER_I18N = {
     propertyItemNotString: (v: unknown) => `properties items must be strings: ${j(v)}`,
     propertyFormat: (v: string) =>
       `A property condition must look like "key=value": ${v} (supported: ${OPERATORS})`,
+    rangeValue: (v: string) =>
+      `A range condition (${RANGE_OPERATORS}) needs a number or a YYYY-MM-DD date: ${v}`,
     dateFormat: (key: string, v: unknown) => `${key} must be "YYYY-MM-DD" (got: ${j(v)}).`,
     rangeInverted: (after: string, before: string) =>
       `modifiedAfter (${after}) is later than modifiedBefore (${before}).`,
@@ -47,6 +50,8 @@ export const ENTRY_FILTER_I18N = {
     propertyItemNotString: (v: unknown) => `properties의 원소는 문자열이어야 합니다: ${j(v)}`,
     propertyFormat: (v: string) =>
       `속성 조건은 "키=값" 형식이어야 합니다: ${v} (지원: ${OPERATORS})`,
+    rangeValue: (v: string) =>
+      `범위 조건(${RANGE_OPERATORS})의 값은 숫자나 YYYY-MM-DD 날짜여야 합니다: ${v}`,
     dateFormat: (key: string, v: unknown) =>
       `${key}는 "YYYY-MM-DD" 형식이어야 합니다 (받은 값: ${j(v)}).`,
     rangeInverted: (after: string, before: string) =>
@@ -71,6 +76,8 @@ export const ENTRY_FILTER_I18N = {
     propertyItemNotString: (v: unknown) => `properties の要素は文字列である必要があります: ${j(v)}`,
     propertyFormat: (v: string) =>
       `プロパティ条件は "キー=値" の形式である必要があります: ${v} (対応: ${OPERATORS})`,
+    rangeValue: (v: string) =>
+      `範囲条件 (${RANGE_OPERATORS}) の値は数値か YYYY-MM-DD 形式の日付である必要があります: ${v}`,
     dateFormat: (key: string, v: unknown) =>
       `${key} は "YYYY-MM-DD" 形式である必要があります (受け取った値: ${j(v)})。`,
     rangeInverted: (after: string, before: string) =>
@@ -105,7 +112,7 @@ export type PropertyOperator = "=" | "!=" | ">" | ">=" | "<" | "<=" | "~";
 export interface PropertyFilter {
   /** 프론트매터 키. 점 표기법으로 중첩 키를 찾을 수 있다. */
   key: string;
-  /** =, !=, 숫자 비교, 부분 포함(~). */
+  /** =, !=, 숫자·YYYY-MM-DD 날짜 범위 비교, 부분 포함(~). */
   operator: PropertyOperator;
   /** 비교할 스칼라 값. */
   value: string | number | boolean | null;
@@ -113,6 +120,8 @@ export interface PropertyFilter {
 
 /** "YYYY-MM-DD" 형식 검사. 월/일 범위까지 본다. */
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+/** 프론트매터 날짜 값의 앞부분. "2026-12-05", "2026-12-05T10:00", "2026-12-05 10:00" 을 받는다. */
+const ISO_DATE_PREFIX = /^(\d{4}-\d{2}-\d{2})(?:$|[T ])/;
 const PROPERTY_PATTERN = /^(.+?)\s*(>=|<=|!=|=|>|<|~)\s*(.+)$/;
 
 /**
@@ -258,6 +267,7 @@ export function normalizeSearchFilter(
     if (values === null) {
       problems.push(t.propertiesWrongType(raw.properties));
     } else {
+      const reported = problems.length;
       const parsed: PropertyFilter[] = [];
       for (const value of values) {
         if (typeof value !== "string") {
@@ -270,9 +280,18 @@ export function normalizeSearchFilter(
           problems.push(t.propertyFormat(value));
           continue;
         }
+        // 범위 비교는 숫자끼리·날짜끼리만 한다. 다른 값은 어떤 노트와도 맞지 않아 조용한 0건이 된다.
+        if (isRangeOperator(condition.operator) && !isRangeValue(condition.value)) {
+          problems.push(t.rangeValue(value));
+          continue;
+        }
         parsed.push(condition);
       }
       if (parsed.length > 0) filter.properties = parsed;
+      // 빈 문자열뿐인 배열은 조건이 사라져 볼트 전체를 검색한다. tags 처럼 문제로 알린다.
+      else if (Array.isArray(raw.properties) && values.length > 0 && problems.length === reported) {
+        problems.push(t.propertyFormat(j(raw.properties)));
+      }
     }
   }
 
@@ -386,6 +405,40 @@ function numericValue(value: unknown): number | null {
   return null;
 }
 
+/** 날짜·날짜시각 문자열의 날짜 부분(YYYY-MM-DD). 범위 조건에서 날짜끼리 비교할 때 쓴다. */
+function isoDateValue(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  return ISO_DATE_PREFIX.exec(value.trim())?.[1] ?? null;
+}
+
+function isRangeOperator(operator: PropertyOperator): boolean {
+  return operator === ">" || operator === ">=" || operator === "<" || operator === "<=";
+}
+
+/** 범위 조건의 기준값이 될 수 있는지. rangeOrder 가 비교하는 두 종류와 같고, 날짜는 달력에 있는 날이어야 한다. */
+function isRangeValue(value: PropertyFilter["value"]): boolean {
+  if (numericValue(value) !== null) return true;
+  const date = isoDateValue(value);
+  return date !== null && parseLocalDayStart(date) !== null;
+}
+
+/** 범위 조건에서 실제 값이 기준보다 작은지·같은지·큰지(음수·0·양수). 숫자끼리, 날짜끼리만 비교한다. */
+function rangeOrder(actual: unknown, expected: PropertyFilter["value"]): number | null {
+  const expectedNumber = numericValue(expected);
+  if (expectedNumber !== null) {
+    const actualNumber = numericValue(actual);
+    if (actualNumber === null) return null;
+    if (actualNumber === expectedNumber) return 0;
+    return actualNumber < expectedNumber ? -1 : 1;
+  }
+  // YYYY-MM-DD 는 사전순이 곧 날짜순이다. 시각이 붙은 값은 날짜만 본다.
+  const expectedDate = isoDateValue(expected);
+  const actualDate = isoDateValue(actual);
+  if (expectedDate === null || actualDate === null) return null;
+  if (actualDate === expectedDate) return 0;
+  return actualDate < expectedDate ? -1 : 1;
+}
+
 function matchesPropertyValue(actual: unknown, filter: PropertyFilter): boolean {
   const values = Array.isArray(actual) ? actual : [actual];
   if (filter.operator === "=") {
@@ -399,16 +452,49 @@ function matchesPropertyValue(actual: unknown, filter: PropertyFilter): boolean 
     return values.some((value) => String(value).toLowerCase().includes(expected));
   }
 
-  const expected = numericValue(filter.value);
-  if (expected === null) return false;
-  return values.some((value) => {
-    const actualNumber = numericValue(value);
-    if (actualNumber === null) return false;
-    if (filter.operator === ">") return actualNumber > expected;
-    if (filter.operator === ">=") return actualNumber >= expected;
-    if (filter.operator === "<") return actualNumber < expected;
-    return actualNumber <= expected;
-  });
+  return values.some((value) => inRange(value, filter));
+}
+
+/** 값 하나가 범위 조건(>, >=, <, <=)을 만족하는지 */
+function inRange(value: unknown, filter: PropertyFilter): boolean {
+  const order = rangeOrder(value, filter.value);
+  if (order === null) return false;
+  if (filter.operator === ">") return order > 0;
+  if (filter.operator === ">=") return order >= 0;
+  if (filter.operator === "<") return order < 0;
+  return order <= 0;
+}
+
+/** 키 비교용 정규화. getPropertyValue 처럼 대소문자와 점 표기 조각의 공백을 무시한다. */
+function normalizedKey(key: string): string {
+  return key.split(".").map((part) => part.trim().toLowerCase()).join(".");
+}
+
+/**
+ * 속성 조건을 모두 만족하는지. 같은 키의 범위 조건은 배열의 한 값이 모두 만족해야 한다.
+ * 예전에는 조건마다 따로 봐, date: [2026-11-30, 2027-01-01] 노트가 12월 범위(>=12-01, <=12-31)에 걸렸다.
+ */
+function matchesProperties(
+  frontmatter: Record<string, unknown> | undefined,
+  properties: readonly PropertyFilter[]
+): boolean {
+  const ranges = new Map<string, PropertyFilter[]>();
+  for (const property of properties) {
+    if (isRangeOperator(property.operator)) {
+      const key = normalizedKey(property.key);
+      ranges.set(key, [...(ranges.get(key) ?? []), property]);
+      continue;
+    }
+    const actual = getPropertyValue(frontmatter, property.key);
+    if (actual === MISSING || !matchesPropertyValue(actual, property)) return false;
+  }
+  for (const group of ranges.values()) {
+    const actual = getPropertyValue(frontmatter, group[0].key);
+    if (actual === MISSING) return false;
+    const values = Array.isArray(actual) ? actual : [actual];
+    if (!values.some((value) => group.every((condition) => inRange(value, condition)))) return false;
+  }
+  return true;
 }
 
 /** 엔트리가 필터를 통과하는지 판정한다. 모든 조건은 AND, tags 내부만 OR이다. */
@@ -432,12 +518,7 @@ export function matchesFilter(entry: VaultIndexEntry, filter: SearchFilter): boo
     if (before !== null && entry.lastModified > before) return false;
   }
 
-  for (const property of filter.properties ?? []) {
-    const actual = getPropertyValue(entry.frontmatter, property.key);
-    if (actual === MISSING || !matchesPropertyValue(actual, property)) return false;
-  }
-
-  return true;
+  return matchesProperties(entry.frontmatter, filter.properties ?? []);
 }
 
 /**

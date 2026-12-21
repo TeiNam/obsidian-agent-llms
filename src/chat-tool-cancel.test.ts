@@ -97,6 +97,22 @@ describe("중지하면 도구를 취소한다", () => {
     expectCancelled(root);
   });
 
+  it("내장 도구(read_notes)에도 중지 신호를 넘기고, 읽다 중지되면 취소로 표시한다", async () => {
+    const { plugin, controller, context, root } = setup({});
+    const readBlock: ContentBlockToolUse = { type: "tool_use", toolUseId: "3", name: "read_notes", input: { paths: ["a.md"] } };
+    plugin.toolExecutor.execute.mockImplementation(
+      (_name: string, _input: unknown, signal?: AbortSignal) =>
+        new Promise<string>((_, reject) => signal?.addEventListener("abort", () => reject(signal.reason)))
+    );
+
+    const running = executeAndRenderTool(readBlock, root as unknown as HTMLElement, context);
+    expect(plugin.toolExecutor.execute).toHaveBeenCalledWith("read_notes", { paths: ["a.md"] }, controller.signal);
+    controller.abort();
+
+    await expect(running).resolves.toBe(t.toolCancelled);
+    expectCancelled(root);
+  });
+
   it("이미 중지됐으면 내장 도구를 시작하지 않는다", async () => {
     const { plugin, controller, context, root } = setup();
     controller.abort();

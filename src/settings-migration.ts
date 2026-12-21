@@ -6,6 +6,7 @@ import { SETTINGS_VERSION, UPDATE_NOTICE_VERSION } from "./types";
 /**
  * 기능과 함께 없앤 설정 키.
  * 1.0.0: To-Do·아카이브·플래너 기능을 뺐고, 읽는 곳이 없던 webClipModel 을 지웠다.
+ * 1.0.5: 최대 토큰 설정을 없앴다. 채팅은 모델의 최대 출력까지 답한다.
  */
 const REMOVED_SETTING_KEYS: readonly string[] = [
   "todoFolder",
@@ -17,6 +18,7 @@ const REMOVED_SETTING_KEYS: readonly string[] = [
   "archiveCleanDays",
   "archiveCleanFolder",
   "webClipModel",
+  "maxTokens",
 ];
 
 /**

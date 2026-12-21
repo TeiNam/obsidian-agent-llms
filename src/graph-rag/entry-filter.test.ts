@@ -149,6 +149,43 @@ describe("normalizeSearchFilter", () => {
     expect(out.filter.properties).toBeUndefined();
     expect(out.problems[0]).toContain("key=value");
   });
+
+  it("범위 조건 값이 숫자도 YYYY-MM-DD 날짜도 아니면 아무것도 안 맞는 대신 문제로 보고한다", () => {
+    const out = normalizeSearchFilter({ properties: ["date>=지난달", "date<2026-12", "rating>true"] });
+
+    expect(out.filter.properties).toBeUndefined();
+    expect(out.problems).toHaveLength(3);
+    expect(out.problems[0]).toContain("YYYY-MM-DD");
+    expect(out.problems[0]).toContain("date>=지난달");
+    expect(normalizeSearchFilter({ properties: ["date>=지난달"] }, "ko").problems[0]).toContain("숫자나");
+  });
+
+  it("달력에 없는 날짜(2026-13-01, 2026-02-30)는 범위 조건으로 받지 않고 문제로 보고한다", () => {
+    // 예전에는 날짜 모양만 보고 받아, 2026년 노트만 있는 볼트에서 조용히 0건이 됐다.
+    const out = normalizeSearchFilter({ properties: ["date>=2026-13-01", "date<2026-02-30"] });
+
+    expect(out.filter.properties).toBeUndefined();
+    expect(out.problems).toHaveLength(2);
+    expect(out.problems[0]).toContain("date>=2026-13-01");
+  });
+
+  it("속성 조건 배열에 빈 문자열만 있으면 조건 없는 검색 대신 문제로 보고한다", () => {
+    // 예전에는 조건이 조용히 사라져 볼트 전체를 검색했다.
+    const out = normalizeSearchFilter({ properties: [" "] });
+
+    expect(out.filter.properties).toBeUndefined();
+    expect(out.problems).toHaveLength(1);
+    expect(out.problems[0]).toContain("key=value");
+  });
+
+  it("범위 조건은 숫자, YYYY-MM-DD, 시각이 붙은 날짜, 따옴표로 감싼 날짜를 받는다", () => {
+    const out = normalizeSearchFilter({
+      properties: ["count>3", "date>=2026-12-01", "date<=2026-12-31T23:00", "date<'2027-01-01'"],
+    });
+
+    expect(out.problems).toEqual([]);
+    expect(out.filter.properties).toHaveLength(4);
+  });
 });
 
 describe("parsePropertyFilter", () => {
@@ -217,6 +254,28 @@ describe("matchesFilter", () => {
     expect(matchesFilter(entry({ path: "Work/a.md", tags: ["urgent"] }), f)).toBe(true);
     expect(matchesFilter(entry({ path: "Work/a.md", tags: ["later"] }), f)).toBe(false);
     expect(matchesFilter(entry({ path: "Home/a.md", tags: ["urgent"] }), f)).toBe(false);
+  });
+
+  it("범위 조건은 YYYY-MM-DD 날짜끼리도 비교하고, 시각이 붙은 값은 날짜만 본다", () => {
+    // 일일 보고서의 기간 질문은 수정 시각이 아니라 프론트매터 날짜로 찾는다.
+    const withDate = (date: unknown) => entry({ frontmatter: { date } });
+    const condition = (raw: string) => ({ properties: [parsePropertyFilter(raw)!] });
+
+    expect(matchesFilter(withDate("2026-12-05"), condition("date>=2026-12-01"))).toBe(true);
+    expect(matchesFilter(withDate("2026-11-30"), condition("date>=2026-12-01"))).toBe(false);
+    expect(matchesFilter(withDate("2026-12-31T10:00"), condition("date<=2026-12-31"))).toBe(true);
+    expect(matchesFilter(withDate("2026-12-01"), condition("date<2026-12-01"))).toBe(false);
+    expect(matchesFilter(withDate(["2026-11-02", "2026-12-03"]), condition("date>2026-12-01"))).toBe(true);
+    // 날짜가 아닌 값은 범위 조건에 맞지 않는다.
+    expect(matchesFilter(withDate("지난주"), condition("date>=2026-12-01"))).toBe(false);
+  });
+
+  it("같은 키의 범위 조건은 배열의 한 값이 모두 만족해야 통과한다", () => {
+    // 예전에는 서로 다른 값이 조건을 하나씩 만족해, 12월 날짜가 없는 노트도 12월 검색에 걸렸다.
+    const december = { properties: [parsePropertyFilter("date>=2026-12-01")!, parsePropertyFilter("Date<=2026-12-31")!] };
+
+    expect(matchesFilter(entry({ frontmatter: { date: ["2026-11-30", "2027-01-01"] } }), december)).toBe(false);
+    expect(matchesFilter(entry({ frontmatter: { date: ["2026-11-30", "2026-12-15"] } }), december)).toBe(true);
   });
 
   it("프론트매터 문자열·숫자·배열·중첩 속성을 필터링한다", () => {

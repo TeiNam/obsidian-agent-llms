@@ -24,9 +24,6 @@ import {
 	compareModelVersion,
 	inferProviderName,
 	type AiProvider,
-	clampMaxTokens,
-	MIN_MAX_TOKENS,
-	MAX_MAX_TOKENS,
 	embeddingSignature,
 } from "./provider-utils";
 import { DEFAULT_SETTINGS } from "./types";
@@ -538,45 +535,6 @@ describe("provider-utils curateChatModels / compareModelVersion / inferProviderN
 	});
 });
 
-// ============================================
-// maxTokens 입력 클램프
-// ============================================
-
-describe("provider-utils clampMaxTokens", () => {
-	it("허용 범위 내 값은 그대로 반환한다", () => {
-		expect(clampMaxTokens(4096)).toBe(4096);
-		expect(clampMaxTokens(MIN_MAX_TOKENS)).toBe(MIN_MAX_TOKENS);
-		expect(clampMaxTokens(MAX_MAX_TOKENS)).toBe(MAX_MAX_TOKENS);
-	});
-
-	it("하한 미만은 하한으로, 상한 초과는 상한으로 보정한다", () => {
-		expect(clampMaxTokens(0)).toBe(MIN_MAX_TOKENS);
-		expect(clampMaxTokens(-100)).toBe(MIN_MAX_TOKENS);
-		expect(clampMaxTokens(MAX_MAX_TOKENS + 1)).toBe(MAX_MAX_TOKENS);
-		expect(clampMaxTokens(9999999)).toBe(MAX_MAX_TOKENS);
-	});
-
-	it("소수는 정수로 절단한다", () => {
-		expect(clampMaxTokens(4096.9)).toBe(4096);
-	});
-
-	it("비유한 입력은 하한으로 수렴한다", () => {
-		expect(clampMaxTokens(NaN)).toBe(MIN_MAX_TOKENS);
-		expect(clampMaxTokens(Infinity)).toBe(MIN_MAX_TOKENS);
-		expect(clampMaxTokens(-Infinity)).toBe(MIN_MAX_TOKENS);
-	});
-
-	it("Property: 결과는 항상 [MIN, MAX] 범위 내 정수다", () => {
-		fc.assert(
-			fc.property(fc.double({ noNaN: false }), (n) => {
-				const r = clampMaxTokens(n);
-				expect(Number.isInteger(r)).toBe(true);
-				expect(r).toBeGreaterThanOrEqual(MIN_MAX_TOKENS);
-				expect(r).toBeLessThanOrEqual(MAX_MAX_TOKENS);
-			})
-		);
-	});
-});
 
 // ============================================
 // 임베딩 구성 시그니처

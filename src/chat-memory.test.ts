@@ -32,6 +32,13 @@ describe("toToolCallRecord", () => {
     expect(search.input.length).toBeLessThan(250);
   });
 
+  it("read_notes 는 읽은 경로를 모두 남긴다", () => {
+    const paths = Array.from({ length: 20 }, (_, i) => `daily/2026-12-${String(i + 1).padStart(2, "0")}.md`);
+    const record = toToolCallRecord(call("read_notes", { paths }), "본문");
+
+    expect(record.input).toBe(paths.join(", "));
+  });
+
   it("인자가 null 로 와도 멈추지 않는다", () => {
     const block = { type: "tool_use", toolUseId: "x", name: "list_files", input: null } as unknown as ContentBlockToolUse;
     expect(toToolCallRecord(block, "목록")).toEqual({ name: "list_files", input: "null", result: "목록" });
@@ -53,6 +60,21 @@ describe("assistantRecord", () => {
     expect(assistantRecord("", [record("edit_note")], 2)).toEqual({
       role: "assistant", content: "", timestamp: 2, toolCalls: [record("edit_note")],
     });
+  });
+
+  it("한 답에서 노트 20개를 읽어도 다음 턴이 모두 읽었다는 걸 알고, 앞 10개 뒤로는 결과를 짧게 남긴다", () => {
+    const reads = Array.from({ length: 20 }, (_, i) => ({
+      name: "read_note",
+      input: `daily/2026-12-${String(i + 1).padStart(2, "0")}.md`,
+      result: "가".repeat(TOOL_RESULT_EXCERPT_CHARS),
+    }));
+    const answer = assistantRecord("요약", reads, 1);
+    const kept = answer?.toolCalls ?? [];
+
+    expect(kept.map((c) => c.input)).toEqual(reads.map((c) => c.input));
+    expect(kept[9].result).toBe(reads[9].result);
+    expect(kept[10].result.length).toBeLessThanOrEqual(101);
+    expect(messageTextForModel(answer as ChatMessage, t)).toContain("daily/2026-12-20.md");
   });
 
   it("글도 도구도 없으면 남기지 않고, 도구가 없으면 예전 모양 그대로다", () => {
@@ -104,6 +126,38 @@ describe("messageTextForModel", () => {
     // 손으로 고치거나 동기화로 깨진 세션 파일
     const broken = { role: "assistant", content: "답", timestamp: 1, toolCalls: "x", attachments: 3 } as unknown as ChatMessage;
     expect(messageTextForModel(broken, t)).toBe("답");
+  });
+});
+
+describe("assistantRecord 의 끝난 이유와 오류", () => {
+  it("한도·오류로 끝난 답은 끝난 이유와 오류 메시지를 남긴다", () => {
+    expect(assistantRecord("쓰다 만 답", [], 1, { end: "truncated" })).toEqual({
+      role: "assistant", content: "쓰다 만 답", timestamp: 1, end: "truncated",
+    });
+    expect(assistantRecord("읽은 만큼", [record("read_note")], 1, { end: "error", error: new Error("API error 500") }))
+      .toMatchObject({ end: "error", error: "API error 500" });
+  });
+
+  it("정상으로 끝난 답은 예전 모양 그대로 저장한다", () => {
+    expect(assistantRecord("답", [], 1, { end: "done" })).toEqual({ role: "assistant", content: "답", timestamp: 1 });
+  });
+});
+
+describe("문맥 한도로 잘리거나 실행하지 않은 호출", () => {
+  it("잘린 결과는 모델에게 잘렸다고 알린다", () => {
+    const answer: ChatMessage = {
+      role: "assistant", content: "", timestamp: 1, toolCalls: [{ ...record("read_note", "# 앞부분"), cut: true }],
+    };
+
+    expect(messageTextForModel(answer, t)).toBe(`${t.memoryToolsHeader}\n- read_note(a.md) [${t.memoryToolCut}]: # 앞부분`);
+  });
+
+  it("실행하지 않은 호출은 쓴 도구로 세지 않는다", () => {
+    const skipped = (name: string): ToolCallRecord => ({ ...record(name), skipped: true });
+
+    expect(toolSummaryLine([record("read_note"), skipped("read_note"), skipped("edit_note")], t))
+      .toBe(t.toolsUsedSummary(1, "read_note"));
+    expect(toolSummaryLine([skipped("read_note")], t)).toBe("");
   });
 });
 

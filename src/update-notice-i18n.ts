@@ -1,21 +1,66 @@
-// 업데이트 안내 창 문구 — 이번 버전(latest)·이전 버전(previous)의 변경과 CHANGELOG 1.0.0 의 전체 변경을 사용자 말로 간추린다.
+// 업데이트 안내 창 문구 — 이번 버전(latest, 1.0.5)·1.0.2(v102)·1.0.1(previous)의 변경과 CHANGELOG 1.0.0 의 전체 변경을 사용자 말로 간추린다.
 import type { Locale } from "./types";
 
 export const UPDATE_NOTICE_I18N = {
   en: {
-    title: "Agent LLMs 1.0.2 update",
-    intro: "1.0.2 improves how chat searches your vault to answer questions (RAG). Below that are what is new in 1.0.1 and everything that changed in the 1.0.0 major update, which focused Agent LLMs on AI chat and the LLM wiki (knowledge base).",
+    title: "Agent LLMs 1.0.5 update",
+    intro: "1.0.5 lets chat read many notes and PDFs at once and uses each model's full limits, including the context length Ollama actually loaded. 1.0.3 and 1.0.4 were not released separately; their changes are included here. Below that are the changes in 1.0.2 and 1.0.1, and everything that changed in the 1.0.0 major update, which focused Agent LLMs on AI chat and the LLM wiki (knowledge base).",
     latest: {
+      heading: "Changed in 1.0.5",
+      sections: {
+        reading: {
+          heading: "Reading many notes and PDFs",
+          items: {
+            readNotes: "A new read_notes tool reads up to 50 notes in one call. Summarizing a month of daily reports no longer runs into the 10-round tool limit. Each note is numbered with its path, and notes that could not be read are listed first.",
+            summary: "To summarize, compare, or review a folder, a project, or a period, chat finds every note in the set and reads them all with read_notes, over several calls if they do not fit in one.",
+            period: "Questions about a period find notes by the date they record, in the file name or a frontmatter date, instead of by when the file was last modified. Editing old reports later no longer moves them all into that day.",
+            pdf: "read_note and read_notes read PDFs in your vault as text on all four backends, with a [p. N] mark on each page. read_note can read only some pages, such as 3-10. PDFs whose Korean, Chinese, or Japanese text could not be read before are now read. Pages without text, such as scanned pages, are skipped and do not use up the reading limit, and a PDF with no text at all is reported as unreadable. Images, recordings, videos, and archives are not read as garbled text.",
+            limits: "How much is read follows the selected model's context window: on a 1M-token model, about 200,000 characters per note and about 400,000 per call, and about 23,000 and 46,000 on a 128K-token model. Attached text files used to send only their first 8,000 characters.",
+            longNote: "A note longer than that is cut, and the result says where it stopped, so read_note can continue from there (offset) or read one heading. A long section or PDF page continues the same way.",
+            memory: "Even when one answer uses more than 10 tools, the next turn can see which notes were requested and what came back. Up to 50 tool calls per answer are kept in the conversation, with an excerpt of each result. Results cut for lack of room are marked as cut, and calls skipped for lack of room are not counted as used.",
+          },
+        },
+        models: {
+          heading: "Model limits",
+          items: {
+            maxTokens: "The Max tokens setting is gone. Answers can be as long as the model allows (128K tokens on the Claude 5 and GPT-6 families). A custom OpenAI-compatible server (Base URL) applies its own default length.",
+            ollama: "Before each answer, chat asks Ollama which context length it loaded the model with (by default 4K, 32K, or 256K depending on GPU memory) and fits the conversation, note reading, and answer length to it. If that context cannot hold even the instructions and tool descriptions, a note above the answer explains how to raise it to 64K or more.",
+            window: "The Claude 5 family (Opus, Sonnet, Haiku 5.5, Fable 5.2) is treated as having a 1M-token context and the GPT-6 family 1.05M, so long conversations are no longer trimmed early at 200K or 128K.",
+            tokens: "Tokens are counted by script: one token per Korean, Chinese, or Japanese character and one per 2.5 characters of English. Conversations in those languages used to be counted at about half their real size or less, so a request could overflow the context.",
+            history: "In a long conversation, older messages are trimmed to leave room for one read_notes call, so reading notes late in a long chat does not hit the context limit right away.",
+          },
+        },
+        fixed: {
+          heading: "Fixed",
+          items: {
+            contextOverflow: "When reading many notes made one answer's tool results larger than the context, the whole request was rejected and what had been read was lost. Now the result that does not fit is cut, the remaining calls are skipped, and chat answers from what it read, with a note below the answer.",
+            errorAfterTools: "When a request failed after tools had run, for example with a server error, the answer was not saved, so the next turn did not know which notes had been read. Now the error is shown, and the text and tool calls received so far are kept, including the text of an answer cut off mid-way. If the last answer after a limit fails, its error is shown with the limit notice.",
+            attachments: "Attaching a PDF or an image no longer wipes the earlier conversation. Attachment bytes were counted as characters, so one 200 KB PDF counted as 830,000 tokens.",
+            toolFailures: "When reading several notes in one response hit three failed calls in a row (for example, missing paths), the remaining calls were dropped and chat stopped without an answer. Now it runs the calls already requested and answers once more from what it found, with a note below the answer.",
+            truncated: "An answer cut off at the model's output limit, or stopped by Bedrock at the context limit, now says so. After the tool round limit, a cut-off final answer no longer claims it answered from what was found.",
+            dateRange: "Frontmatter range filters (>, >=, <, <=) now compare YYYY-MM-DD dates, so date >= 2026-12-01 works. A value that is neither a number nor a date is reported instead of silently matching nothing.",
+            codeComment: "When a heading had the same name as a # comment line inside a code block, search results quoted the comment line as that heading's text. Fixed.",
+            listFiles: "list_files returns vault paths instead of bare names, so the model no longer guesses the path to pass to read_note.",
+            newChat: "Starting a new chat or opening a past chat while an answer was being written put that answer into the other chat. Now the answer stops and stays out of the other chat.",
+            stop: "Pressing Stop while read_notes or a PDF was being read kept reading to the end. It now stops before the next note or page.",
+            notices: "Reopening a chat showed no limit or error notices, so a cut-off or failed answer looked complete. Answers saved from 1.0.5 on show them again.",
+            dateList: "A list of dates in frontmatter matched a range when one date met the start and another met the end. Now one date must fall within the whole range, and impossible dates such as 2026-02-30 are reported.",
+            estimates: "The estimate shown before indexing the vault counted Korean, Chinese, and Japanese notes at about 40% of their tokens, and the context ring counted attached PDFs about five times higher than what is sent. Both now count the same way chat does.",
+          },
+        },
+      },
+    },
+    v102: {
       heading: "Changed in 1.0.2",
       sections: {
         rag: {
           heading: "Improved vault search in chat (RAG)",
           items: {
             routing: "General questions, such as explaining a concept, writing code, or everyday questions, are answered directly without searching the vault. If your notes might add something, the reply ends with a one-line offer to look in the vault.",
-            vaultQuestions: "The vault is searched when you ask about your own records, decisions, people, or projects, or mention your notes or vault. To make sure it searches, say \"in my notes\" or \"in my vault\". When an answer mixes your notes and general knowledge, it says which part came from where.",
-            excerpt: "Search results show up to 2,000 characters of the matched text instead of 500. When the section that fully contains the match is 2,000 characters or shorter, the whole section is shown, so more questions are answered without opening the note.",
+            vaultQuestions: "The vault is searched when you ask about your own records, decisions, people, or projects, or mention your notes or vault. If you want it to search, say \"in my notes\" or \"in my vault\". When an answer mixes your notes and general knowledge, it says which part came from where.",
+            excerpt: "Search results show up to 2,000 characters of the matched text instead of 500. When the section that contains the match fits within that length, the whole section is shown, so more questions are answered without opening the note.",
             budget: "With more than 10 results, each result is shortened so that one search does not grow too large (to no less than 500 characters).",
-            section: "Notes are read only when the search results are not enough, and then only the section under the heading shown with the result. This keeps long notes from using up the tool round limit.",
+            section: "The AI is told to read a note only when the search results are not enough. When it passes the heading shown with a result, only that section is read. This keeps long notes from using up the tool round limit.",
           },
         },
         fixed: {
@@ -111,19 +156,64 @@ export const UPDATE_NOTICE_I18N = {
     sponsor: "If Agent LLMs helps you, please consider supporting its development.",
   },
   ko: {
-    title: "Agent LLMs 1.0.2 업데이트 안내",
-    intro: "1.0.2는 채팅이 볼트를 찾아 답하는 방식(RAG)을 다듬은 업데이트입니다. 그 아래에 1.0.1에서 더한 것과, AI 채팅과 LLM 위키(지식 베이스)에 집중하도록 크게 바꾼 1.0.0의 변경을 모두 정리했습니다.",
+    title: "Agent LLMs 1.0.5 업데이트 안내",
+    intro: "1.0.5는 채팅이 노트 여러 개와 PDF를 한 번에 읽고, 모델마다 쓸 수 있는 한도(Ollama는 실제로 띄운 문맥 길이)를 다 쓰도록 바꾼 업데이트입니다. 1.0.3과 1.0.4는 따로 내지 않고 이 버전에 합쳤습니다. 그 아래에 1.0.2와 1.0.1의 변경, 그리고 AI 채팅과 LLM 위키(지식 베이스)에 집중하도록 크게 바꾼 1.0.0의 변경을 모두 정리했습니다.",
     latest: {
+      heading: "1.0.5에서 바뀐 것",
+      sections: {
+        reading: {
+          heading: "노트 여러 개와 PDF 읽기",
+          items: {
+            readNotes: "새 read_notes 도구가 노트를 한 번에 50개까지 읽습니다. 한 달 치 일일 보고를 요약해도 도구 호출 한도(10라운드)에 닿지 않습니다. 노트마다 번호와 경로가 붙고, 읽지 못한 노트는 맨 앞에 적습니다.",
+            summary: "폴더·프로젝트·기간 단위로 요약·비교·검토를 부탁하면 대상 노트를 모두 찾아 read_notes로 읽습니다. 한 번에 다 들어가지 않으면 나눠 읽습니다.",
+            period: "기간을 묻는 질문은 파일 수정 시각이 아니라 노트에 적힌 날짜(파일 이름, 프론트매터 날짜)로 찾습니다. 지난 보고서를 나중에 몰아서 고쳐도 모두 그날 노트로 잡히지 않습니다.",
+            pdf: "read_note와 read_notes가 볼트의 PDF를 글로 읽습니다. 네 백엔드 모두에서 되고, 쪽마다 [p. N] 표시가 붙습니다. read_note는 3-10처럼 일부 쪽만 읽을 수도 있습니다. 예전에 한글·한자·가나를 읽지 못하던 PDF도 읽습니다. 스캔한 쪽처럼 글이 없는 쪽은 건너뛰어 읽기 한도를 쓰지 않고, 글이 하나도 없는 PDF는 읽을 수 없다고 알립니다. 이미지·녹음·영상·압축 파일도 깨진 글로 읽지 않습니다.",
+            limits: "한 번에 읽는 양은 고른 모델의 문맥 크기를 따릅니다. 1M 토큰 모델이면 노트 하나에 약 20만 자, 한 번에 약 40만 자까지 읽고, 128K 토큰 모델이면 약 2만 3천 자와 4만 6천 자입니다. 텍스트 첨부는 예전에는 파일마다 앞 8,000자만 보냈습니다.",
+            longNote: "이보다 긴 노트는 앞부분만 보내고, 어디서 끊겼는지 알려 줍니다. read_note가 그 자리부터(offset) 이어 읽거나 헤딩 하나만 읽습니다. 긴 절과 PDF 쪽도 같은 방법으로 이어 읽습니다.",
+            memory: "한 답에서 도구를 10번 넘게 써도 다음 턴의 모델이 어떤 노트를 요청했고 무엇을 받았는지 봅니다. 대화 기록에 답마다 도구 호출을 50개까지 결과 발췌와 함께 남깁니다. 자리가 없어 잘린 결과는 잘렸다고 표시하고, 자리가 없어 실행하지 않은 호출은 쓴 도구로 세지 않습니다.",
+          },
+        },
+        models: {
+          heading: "모델 한도",
+          items: {
+            maxTokens: "설정의 최대 토큰 항목을 없앴습니다. 답은 모델이 낼 수 있는 길이까지 이어집니다(Claude 5·GPT-6 계열은 128K 토큰). OpenAI 호환 서버(Base URL)는 서버의 기본 길이를 따릅니다.",
+            ollama: "Ollama는 답하기 전마다 모델을 어떤 문맥 길이로 띄웠는지 묻고(기본값은 GPU 메모리에 따라 4K·32K·256K), 대화·노트 읽기·답의 길이를 그에 맞춥니다. 그 문맥이 지시문과 도구 설명조차 담지 못하면, 64K 이상으로 올리는 방법을 답 위에 알려 줍니다.",
+            window: "Claude 5 계열(Opus·Sonnet·Haiku 5.5, Fable 5.2)은 문맥을 1M 토큰, GPT-6 계열은 1.05M 토큰으로 봅니다. 예전처럼 200K·128K에서 긴 대화를 일찍 자르지 않습니다.",
+            tokens: "토큰을 글자 종류에 따라 셉니다. 한글·한자·가나는 글자마다 한 토큰, 영문은 2.5자에 한 토큰입니다. 예전에는 한글 대화를 실제의 절반도 안 되게 세어, 요청이 문맥을 넘칠 수 있었습니다.",
+            history: "긴 대화에서는 지난 메시지를 덜어 read_notes 한 번에 읽을 자리를 남깁니다. 긴 대화 끝에서 노트를 읽어도 곧바로 문맥 한도에 닿지 않습니다.",
+          },
+        },
+        fixed: {
+          heading: "고친 점",
+          items: {
+            contextOverflow: "노트를 여러 개 읽어 한 답의 도구 결과가 문맥보다 커지면 요청이 통째로 거절돼, 읽은 내용까지 잃던 문제를 고쳤습니다. 이제 넘치는 결과는 자르고 남은 호출은 건너뛴 뒤, 읽은 내용으로 답하고 답 아래에 안내를 붙입니다.",
+            errorAfterTools: "도구를 쓴 뒤의 호출이 서버 오류 등으로 실패하면 그 답이 저장되지 않아, 다음 턴의 모델이 어떤 노트를 읽었는지 몰랐습니다. 이제 오류를 보여 주되 그때까지 받은 글과 도구 기록은 남기고, 쓰다 끊긴 답의 글도 남깁니다. 한도 뒤 마지막 답이 실패하면 한도 안내와 함께 그 오류도 보여 줍니다.",
+            attachments: "PDF나 이미지를 첨부하면 앞 대화가 모두 지워지던 문제를 고쳤습니다. 첨부 바이트를 글자 수로 세어, 200KB PDF 하나를 83만 토큰으로 잡았습니다.",
+            toolFailures: "한 응답에서 노트 여러 개를 읽다 도구가 연달아 3번 실패하면(없는 경로 등) 남은 호출을 버리고 답 없이 멈추던 문제를 고쳤습니다. 이제 그 응답에서 부른 도구까지는 실행하고, 찾은 내용으로 한 번 더 답하며 답 아래에 안내를 붙입니다.",
+            truncated: "답이 모델의 출력 한도에 닿거나 Bedrock이 문맥 한도에서 멈춰 끊기면 잘렸다고 알립니다. 도구 한도 뒤 마지막 답이 잘렸을 때도 \"찾은 내용으로 답했다\"고 하지 않습니다.",
+            dateRange: "프론트매터 범위 조건(>, >=, <, <=)이 YYYY-MM-DD 날짜끼리도 비교해서, date >= 2026-12-01 같은 조건이 됩니다. 값이 숫자도 날짜도 아니면 조용히 0건을 돌려주지 않고 문제로 알립니다.",
+            codeComment: "코드 블록 안의 # 주석 줄과 이름이 같은 헤딩이 있으면, 검색 결과가 주석 줄을 그 헤딩의 본문으로 인용하던 문제를 고쳤습니다.",
+            listFiles: "list_files가 이름 대신 볼트 경로를 돌려줘서, 모델이 read_note에 넘길 경로를 짐작하지 않습니다.",
+            newChat: "답을 받는 중에 새 대화를 열거나 지난 대화를 불러오면, 그 답이 다른 대화의 기록에 들어가던 문제를 고쳤습니다. 이제 답을 멈추고 다른 대화에 섞지 않습니다.",
+            stop: "read_notes나 PDF를 읽는 중에 중지를 눌러도 끝까지 읽던 문제를 고쳤습니다. 이제 다음 노트나 쪽을 읽기 전에 멈춥니다.",
+            notices: "대화를 다시 열면 한도·오류 안내가 사라져, 잘리거나 실패한 답이 다 쓴 답처럼 보였습니다. 1.0.5부터 저장한 답은 안내를 다시 보여 줍니다.",
+            dateList: "프론트매터의 날짜 목록에서 한 날짜가 시작을, 다른 날짜가 끝을 맞추면 범위에 맞는 것으로 쳤습니다. 이제 날짜 하나가 범위 전체에 들어야 하고, 2026-02-30처럼 없는 날짜는 문제로 알립니다.",
+            estimates: "볼트 인덱싱 전에 보여 주는 어림이 한글·한자·가나 노트의 토큰을 40%쯤으로 적게 셌고, 사용량 고리는 첨부한 PDF를 실제로 보내는 양보다 다섯 배쯤 크게 셌습니다. 이제 둘 다 채팅과 같은 잣대로 셉니다.",
+          },
+        },
+      },
+    },
+    v102: {
       heading: "1.0.2에서 바뀐 것",
       sections: {
         rag: {
           heading: "채팅 볼트 검색(RAG) 강화",
           items: {
             routing: "개념 설명, 코드 작성, 일상 질문 같은 일반 질문에는 볼트를 찾지 않고 바로 답합니다. 노트가 도움이 될 것 같으면 답 끝에 볼트에서 찾아볼지 한 줄로 묻습니다.",
-            vaultQuestions: "내 기록·결정·사람·프로젝트를 묻거나 노트나 볼트를 언급하면 볼트를 찾습니다. 꼭 찾게 하려면 질문에 \"내 노트에서\", \"볼트에서\"를 넣으세요. 볼트 내용과 일반 지식을 섞어 답할 때는 어느 부분이 어디서 왔는지 밝힙니다.",
-            excerpt: "검색 결과가 맞은 부분을 500자가 아니라 최대 2,000자까지 보여 줍니다. 맞은 부분을 통째로 담은 절이 2,000자 이하면 그 절 전체를 보여 줘서, 노트를 다시 열지 않고 답하는 경우가 늘었습니다.",
+            vaultQuestions: "내 기록·결정·사람·프로젝트를 묻거나 노트나 볼트를 언급하면 볼트를 찾습니다. 찾게 하려면 질문에 \"내 노트에서\", \"볼트에서\"를 넣으세요. 볼트 내용과 일반 지식을 섞어 답할 때는 어느 부분이 어디서 왔는지 밝힙니다.",
+            excerpt: "검색 결과가 맞은 부분을 500자가 아니라 최대 2,000자까지 보여 줍니다. 맞은 부분을 담은 절이 이 길이 안에 들어가면 그 절 전체를 보여 줘서, 노트를 다시 열지 않고 답하는 경우가 늘었습니다.",
             budget: "결과가 10개를 넘으면 한 번의 검색 결과가 너무 커지지 않게 결과마다 보여 주는 길이를 줄입니다(최소 500자).",
-            section: "검색 결과로 부족할 때만 노트를 읽고, 이때도 결과에 표시된 헤딩의 절만 읽습니다. 긴 노트를 통째로 읽느라 도구 호출 한도를 다 쓰는 일이 줄었습니다.",
+            section: "검색 결과로 부족할 때만 노트를 읽도록 AI에 지시합니다. 결과에 표시된 헤딩을 넘기면 그 절만 읽습니다. 긴 노트를 통째로 읽느라 도구 호출 한도를 다 쓰는 일이 줄었습니다.",
           },
         },
         fixed: {
@@ -219,19 +309,64 @@ export const UPDATE_NOTICE_I18N = {
     sponsor: "Agent LLMs가 도움이 되었다면 개발을 후원해 주세요.",
   },
   ja: {
-    title: "Agent LLMs 1.0.2 アップデートのお知らせ",
-    intro: "1.0.2は、チャットがボルトを検索して回答する仕組み(RAG)を改善したアップデートです。その下に、1.0.1で追加したものと、AIチャットとLLM Wiki(ナレッジベース)に集中するための大型アップデート1.0.0の変更点をすべてまとめました。",
+    title: "Agent LLMs 1.0.5 アップデートのお知らせ",
+    intro: "1.0.5は、チャットが複数のノートやPDFを一度に読み、モデルごとの上限(Ollamaは実際に読み込んだコンテキスト長)をすべて使えるようにしたアップデートです。1.0.3と1.0.4は単独では公開せず、このバージョンにまとめました。その下に、1.0.2と1.0.1の変更点と、AIチャットとLLM Wiki(ナレッジベース)に集中するための大型アップデート1.0.0の変更点をすべてまとめました。",
     latest: {
+      heading: "1.0.5の変更点",
+      sections: {
+        reading: {
+          heading: "複数のノートとPDFの読み込み",
+          items: {
+            readNotes: "新しいread_notesツールが、ノートを1回で50件まで読みます。1か月分の日報を要約しても、ツール呼び出しの上限(10ラウンド)に達しません。ノートごとに番号とパスが付き、読めなかったノートは最初に記します。",
+            summary: "フォルダ・プロジェクト・期間ごとの要約・比較・振り返りを頼むと、対象のノートをすべて探し、read_notesで読みます。1回に収まらなければ分けて読みます。",
+            period: "期間についての質問は、ファイルの更新日時ではなく、ノートに記された日付(ファイル名やフロントマターの日付)で探します。過去の日報を後でまとめて編集しても、すべてがその日のノートとして扱われることはありません。",
+            pdf: "read_noteとread_notesが、ボルト内のPDFをテキストとして読みます。4バックエンドすべてで使え、ページごとに[p. N]の印が付きます。read_noteは3-10のように一部のページだけを読むこともできます。以前は韓国語・漢字・かなを読めなかったPDFも読みます。スキャンしたページのように文字のないページは飛ばして読み込みの上限を使わず、文字がまったくないPDFは読めないと知らせます。画像・録音・動画・圧縮ファイルも文字化けしたテキストとして読みません。",
+            limits: "1回に読む量は、選んだモデルのコンテキストの大きさに合わせます。1Mトークンのモデルならノート1つで約20万文字、1回で約40万文字まで読み、128Kトークンのモデルなら約2万3千文字と約4万6千文字です。テキストの添付は、以前はファイルごとに先頭8,000文字しか送っていませんでした。",
+            longNote: "これより長いノートは先頭部分だけを送り、どこで切れたかを知らせます。read_noteがその位置から(offset)続きを読むか、見出し1つだけを読みます。長いセクションやPDFのページも同じ方法で続きを読みます。",
+            memory: "1回の回答でツールを10回以上使っても、次のターンのモデルはどのノートを求め、何を受け取ったかを確認できます。会話の記録に、回答ごとにツール呼び出しを50件まで結果の抜粋と一緒に残します。余地がなくて切り詰めた結果は切り詰めたと記し、余地がなくて実行しなかった呼び出しは使ったツールに数えません。",
+          },
+        },
+        models: {
+          heading: "モデルの上限",
+          items: {
+            maxTokens: "設定の最大トークン項目をなくしました。回答はモデルが出せる長さまで続きます(Claude 5系・GPT-6系は128Kトークン)。OpenAI互換サーバー(Base URL)はサーバーの既定の長さに従います。",
+            ollama: "Ollamaでは、回答のたびにモデルをどのコンテキスト長で読み込んだかを尋ね(既定はGPUメモリに応じて4K・32K・256K)、会話・ノートの読み込み・回答の長さをそれに合わせます。そのコンテキストに指示とツールの説明さえ収まらない場合は、64K以上に上げる方法を回答の上に表示します。",
+            window: "Claude 5系(Opus・Sonnet・Haiku 5.5、Fable 5.2)のコンテキストを1Mトークン、GPT-6系を1.05Mトークンとして扱います。以前のように200K・128Kで長い会話を早めに切り詰めることはありません。",
+            tokens: "トークンを文字の種類に応じて数えます。韓国語・漢字・かなは1文字1トークン、英語は2.5文字で1トークンです。以前は日本語や韓国語の会話を実際の半分ほどかそれ以下に見積もっていたため、リクエストがコンテキストを超えることがありました。",
+            history: "長い会話では古いメッセージを減らし、read_notes 1回分を読む余地を残します。長い会話の終わりでノートを読んでも、すぐにコンテキストの上限に達しません。",
+          },
+        },
+        fixed: {
+          heading: "修正点",
+          items: {
+            contextOverflow: "複数のノートを読んで1回の回答のツール結果がコンテキストより大きくなると、リクエスト全体が拒否され、読んだ内容まで失われる問題を修正しました。今後は、はみ出す結果を切り詰めて残りの呼び出しを飛ばし、読んだ内容で回答して、回答の下に案内を表示します。",
+            errorAfterTools: "ツールを使った後の呼び出しがサーバーエラーなどで失敗すると、その回答が保存されず、次のターンのモデルはどのノートを読んだかを知りませんでした。今後はエラーを表示しつつ、そこまでに受け取った文章とツールの記録を残し、途中で切れた回答の文章も残します。上限の後の最後の回答が失敗すると、上限の案内と一緒にそのエラーも表示します。",
+            attachments: "PDFや画像を添付すると、それまでの会話がすべて消える問題を修正しました。添付のバイト数を文字数として数えていたため、200KBのPDF1つを83万トークンと見なしていました。",
+            toolFailures: "1回の応答で複数のノートを読む途中でツールが3回続けて失敗すると(存在しないパスなど)、残りの呼び出しを捨てて回答せずに止まる問題を修正しました。今後は、その応答で呼び出したツールまでは実行し、見つかった内容でもう一度回答して、回答の下に案内を表示します。",
+            truncated: "回答がモデルの出力上限に達するか、Bedrockがコンテキストの上限で止めて途中で切れると、そう知らせます。ツールの上限の後の最後の回答が切れたときも、「見つかった内容で回答した」とは表示しません。",
+            dateRange: "フロントマターの範囲条件(>、>=、<、<=)がYYYY-MM-DDの日付どうしも比較するため、date >= 2026-12-01のような条件が使えます。値が数値でも日付でもなければ、黙って0件を返さず、問題として知らせます。",
+            codeComment: "コードブロック内の#コメント行と同じ名前の見出しがあると、検索結果がコメント行をその見出しの本文として引用する問題を修正しました。",
+            listFiles: "list_filesが名前ではなくボルトのパスを返すため、モデルがread_noteに渡すパスを推測しなくなりました。",
+            newChat: "回答を受け取っている途中で新しい会話を始めたり過去の会話を開いたりすると、その回答が別の会話の記録に入る問題を修正しました。今後は回答を止め、別の会話には混ぜません。",
+            stop: "read_notesやPDFを読んでいる途中で停止を押しても、最後まで読む問題を修正しました。今後は次のノートやページを読む前に止まります。",
+            notices: "会話を開き直すと上限やエラーの案内が消え、途中で切れた回答や失敗した回答が完成した回答のように見えていました。1.0.5以降に保存した回答は、案内を再び表示します。",
+            dateList: "フロントマターの日付リストで、ある日付が開始を、別の日付が終了を満たすと範囲に合うと見なしていました。今後は1つの日付が範囲全体に入る必要があり、2026-02-30のような存在しない日付は問題として知らせます。",
+            estimates: "ボルトのインデックス作成前に表示する見積もりが韓国語・漢字・かなのノートのトークンを4割ほどに少なく数え、使用量リングは添付したPDFを実際に送る量の5倍ほど多く数えていました。今後はどちらもチャットと同じ基準で数えます。",
+          },
+        },
+      },
+    },
+    v102: {
       heading: "1.0.2の変更点",
       sections: {
         rag: {
           heading: "チャットのボルト検索(RAG)の強化",
           items: {
             routing: "概念の説明、コードの作成、日常的な質問などの一般的な質問には、ボルトを検索せずにそのまま回答します。ノートが役立ちそうなときは、回答の最後にボルトを探すかどうかを一行で尋ねます。",
-            vaultQuestions: "自分の記録・決定・人・プロジェクトについて尋ねたり、ノートやボルトに触れたりすると、ボルトを検索します。必ず検索させたいときは、質問に「ノートから」「ボルトから」を入れてください。ボルトの内容と一般知識を混ぜて回答するときは、どの部分がどこから来たかを明示します。",
-            excerpt: "検索結果で一致した部分を、500文字ではなく最大2,000文字まで示します。一致した部分を丸ごと含む節が2,000文字以下なら節全体を示すため、ノートを開き直さずに回答できる場面が増えました。",
+            vaultQuestions: "自分の記録・決定・人・プロジェクトについて尋ねたり、ノートやボルトに触れたりすると、ボルトを検索します。検索させたいときは、質問に「ノートから」「ボルトから」を入れてください。ボルトの内容と一般知識を混ぜて回答するときは、どの部分がどこから来たかを明示します。",
+            excerpt: "検索結果で一致した部分を、500文字ではなく最大2,000文字まで示します。一致した部分を含む節がこの長さに収まれば節全体を示すため、ノートを開き直さずに回答できる場面が増えました。",
             budget: "結果が10件を超えると、1回の検索結果が大きくなりすぎないよう、結果ごとに示す長さを短くします(最短500文字)。",
-            section: "ノートは検索結果だけでは足りないときにだけ読み、そのときも結果に表示された見出しの節だけを読みます。長いノートを丸ごと読んでツール呼び出しの上限を使い切ることが減りました。",
+            section: "検索結果だけでは足りないときにだけノートを読むよう、AIに指示しています。結果に表示された見出しを渡したときは、その節だけを読みます。長いノートを丸ごと読んでツール呼び出しの上限を使い切ることが減りました。",
           },
         },
         fixed: {

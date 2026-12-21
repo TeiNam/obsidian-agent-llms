@@ -1,123 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { build } from "esbuild";
-import { createRequire } from "node:module";
-// @ts-expect-error 빌드 스크립트(.mjs)는 타입 선언이 없다
-import { AWS_NODE_PACKAGES, NODE_BUILTINS, nodeSubbundle } from "../esbuild-node-subbundle.mjs";
-import { runInNewContext } from "node:vm";
-import * as obsidian from "./__mocks__/obsidian";
-
-// 실제 배포 진입점을 실행한다. 모바일에서는 Node 전역과 네이티브 require를 제공하지 않는다.
-const bundle = (await build({
-  entryPoints: ["src/main.ts"], bundle: true, format: "cjs", target: "chrome106",
-  external: ["obsidian", "electron", ...NODE_BUILTINS], minify: true, write: false,
-  plugins: [nodeSubbundle(AWS_NODE_PACKAGES)],
-})).outputFiles[0].text;
-const nodeRequire = createRequire(import.meta.url);
-
-function element(): any {
-  const el: any = { parentElement: null, textContent: "" };
-  for (const method of ["createDiv", "createSpan", "createEl"]) el[method] = () => element();
-  for (const method of ["setText", "setAttr", "setAttribute", "appendChild", "addClass", "removeClass", "empty", "remove", "addEventListener"]) el[method] = vi.fn();
-  el.classList = { add: vi.fn(), remove: vi.fn() };
-  // 옵시디언의 모든 노드는 자기가 속한 창의 문서를 `doc`으로 돌려준다.
-  el.doc = { createElementNS: () => element() };
-  el.querySelector = () => null;
-  el.querySelectorAll = () => [];
-  return el;
-}
-
-/**
- * @param native PC에서 require가 돌려줄 모듈 대역 (electron, fs 등). 없는 모듈은 실제 Node 모듈을 쓴다.
- */
-function runtime(mobile = true, initial: Record<string, unknown> = {}, native: Record<string, unknown> = {}) {
-  // 확인 모달 없이 도구 루프를 돌리려고 확인을 끈 채, 1회 마이그레이션을 마친 설정으로 시작한다.
-  let data = { aiBackend: "gemini", confirmToolExecution: false, settingsVersion: 1, ...initial };
-  const nativeLoads: string[] = [];
-  // Obsidian SecretStorage: 볼트별 키체인. 값이 바뀌면 "changed"를 알린다.
-  const secrets = new Map<string, string>();
-  const secretListeners: Array<() => void> = [];
-  const secretStorage = {
-    getSecret: vi.fn((id: string) => secrets.get(id) ?? null),
-    setSecret: vi.fn((id: string, value: string) => {
-      secrets.set(id, value);
-      for (const listener of secretListeners) listener();
-    }),
-    on: (_name: string, listener: () => void) => { secretListeners.push(listener); return {}; },
-  };
-  // 앱을 떠나면 visibilityState 가 hidden 이 된다(모바일 백그라운드, 데스크톱 최소화).
-  const doc = { visibilityState: "visible" };
-  // 볼트·기기별 로컬 저장소 (app.loadLocalStorage / saveLocalStorage)
-  const localStorage = new Map<string, unknown>();
-  const file = Object.assign(new obsidian.TFile(), { path: "note.md", basename: "note", extension: "md" });
-  let note = "# 제목\n\n원문";
-  const app = {
-    secretStorage,
-    loadLocalStorage: (key: string) => localStorage.get(key) ?? null,
-    saveLocalStorage: (key: string, value: unknown) => { localStorage.set(key, value); },
-    vault: {
-      configDir: ".obsidian",
-      adapter: { exists: vi.fn(async () => false), read: vi.fn(), write: vi.fn() },
-      on: vi.fn(), offref: vi.fn(), getMarkdownFiles: () => [file],
-      getAbstractFileByPath: (path: string) => path === file.path ? file : null,
-      read: async () => note, cachedRead: async () => note,
-      readBinary: async () => new TextEncoder().encode(note).buffer,
-      modify: vi.fn(async (_file: unknown, value: string) => { note = value; }),
-      process: vi.fn(async (_file: unknown, update: (value: string) => string) => { note = update(note); return note; }),
-    },
-    metadataCache: { on: vi.fn(), getFileCache: () => null, resolvedLinks: {} },
-    workspace: {
-      on: vi.fn(), onLayoutReady: vi.fn(), getLeavesOfType: vi.fn(() => []),
-      getLeaf: vi.fn(() => ({ setViewState: vi.fn() })),
-      getRightLeaf: vi.fn(() => ({ setViewState: vi.fn() })),
-      revealLeaf: vi.fn(),
-    },
-  };
-  class Plugin {
-    app = app;
-    loadData = async () => data;
-    saveData = async (next: typeof data) => { data = next; };
-    registerView = vi.fn();
-    addCommand = vi.fn();
-    addSettingTab = vi.fn();
-    addRibbonIcon = () => element();
-    addStatusBarItem = () => element();
-    registerEvent = vi.fn();
-    registerDomEvent = vi.fn();
-    registerInterval = vi.fn();
-  }
-  class ItemView { app = app; }
-  // 번들은 require("obsidian") 를 한 번만 부른다. instanceof 검사가 통하도록 같은 클래스를 돌려준다.
-  class MarkdownView {}
-  const MarkdownRenderer = { render: vi.fn() };
-  const module = { exports: {} as any };
-  const require = (id: string) => {
-    if (id === "obsidian") return {
-      ...obsidian, Plugin, ItemView, Component: class {}, MarkdownView,
-      WorkspaceLeaf: class {}, MarkdownRenderer,
-      Platform: { isMobileApp: mobile, isDesktopApp: !mobile },
-      addIcon: vi.fn(), getAllTags: () => [],
-    };
-    nativeLoads.push(id);
-    if (mobile) throw new Error(`Unavailable on mobile: ${id}`);
-    return id in native ? native[id] : nodeRequire(id);
-  };
-  runInNewContext(bundle, {
-    module, exports: module.exports, require, console,
-    TextEncoder, TextDecoder, AbortController, URL, URLSearchParams, Uint8Array, setTimeout, clearTimeout, queueMicrotask,
-    TransformStream, ReadableStream, WritableStream, Blob, Request, Response, Headers,
-    // Buffer는 PC(Electron)에만 있는 전역이다.
-    ...(mobile ? {} : { Buffer }),
-    window: {
-      crypto: globalThis.crypto, setTimeout, clearTimeout, setInterval: vi.fn(() => 1),
-      requestAnimationFrame: vi.fn(() => 1), cancelAnimationFrame: vi.fn(),
-    },
-    activeDocument: doc,
-  });
-  const plugin = new module.exports.default();
-  // 동기화가 data.json 을 바꾼 상황을 흉내 낸다.
-  const setData = (next: Record<string, unknown>) => { data = next as typeof data; };
-  return { plugin, app, nativeLoads, secretStorage, MarkdownView, MarkdownRenderer, doc, data: () => data, setData };
-}
+import { MAX_TOOL_ROUNDS } from "./agent-loop";
+import { element, runtime } from "./__mocks__/bundle-runtime";
 
 describe("모바일 배포 번들", () => {
   it.each([
@@ -400,6 +283,147 @@ describe("모바일 배포 번들", () => {
     expect(view.abortController).toBeNull();
   });
 
+  it("도구를 쓴 뒤 다음 호출이 실패하면 오류를 보이고, 그때까지의 도구 기록을 대화 기록에 남긴다", async () => {
+    // 예전에는 오류가 나면 응답을 기록하지 않아, 다음 턴의 모델이 이미 읽은 노트를 몰랐다.
+    const { plugin } = runtime();
+    await plugin.onload();
+    const view = plugin.registerView.mock.calls[0][1]({});
+    plugin.aiClient.converse = vi.fn()
+      .mockResolvedValueOnce({
+        stopReason: "tool_use",
+        contentBlocks: [{ type: "tool_use", toolUseId: "t1", name: "read_note", input: { path: "note.md" } }],
+      })
+      .mockRejectedValueOnce(new Error("API error 500"));
+    const shown: Array<{ cls?: string; text?: string }> = [];
+    const recording = (): any =>
+      Object.assign(element(), {
+        createDiv: (options?: { cls?: string; text?: string }) => {
+          shown.push(options ?? {});
+          return recording();
+        },
+      });
+    const persistHistory = vi.fn();
+    Object.assign(view, {
+      messages: [{ role: "user", content: "질문" }], messagesEl: recording(),
+      setGenerating: vi.fn(), addAssistantLabel: vi.fn(), scrollToBottom: vi.fn(),
+      appendCitationWarning: vi.fn(), persistHistory,
+    });
+
+    await view.generateResponse();
+
+    expect(shown.some((o) => o.cls === "ba-error" && String(o.text).includes("API error 500"))).toBe(true);
+    expect(view.messages.at(-1)).toMatchObject({ role: "assistant", toolCalls: [expect.objectContaining({ name: "read_note" })] });
+    expect(persistHistory).toHaveBeenCalledTimes(1);
+  });
+
+  it("도구 한도 뒤 마지막 답 호출이 실패하면 한도 안내와 함께 오류도 보인다", async () => {
+    // 예전에는 오류를 삼키고 한도 안내만 띄워, 무엇이 실패했는지 알 수 없었다.
+    const { plugin } = runtime();
+    await plugin.onload();
+    const view = plugin.registerView.mock.calls[0][1]({});
+    let calls = 0;
+    plugin.aiClient.converse = vi.fn(async () => {
+      calls += 1;
+      if (calls > MAX_TOOL_ROUNDS) throw new Error("API error 400: input is too long");
+      return { stopReason: "tool_use", contentBlocks: [{ type: "tool_use", toolUseId: `t${calls}`, name: "read_note", input: { path: "note.md" } }] };
+    });
+    const shown: Array<{ cls?: string; text?: string }> = [];
+    const recording = (): any =>
+      Object.assign(element(), {
+        createDiv: (options?: { cls?: string; text?: string }) => {
+          shown.push(options ?? {});
+          return recording();
+        },
+      });
+    Object.assign(view, {
+      messages: [{ role: "user", content: "질문" }], messagesEl: recording(),
+      setGenerating: vi.fn(), addAssistantLabel: vi.fn(), scrollToBottom: vi.fn(),
+      appendCitationWarning: vi.fn(), persistHistory: vi.fn(),
+    });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await view.generateResponse();
+
+    expect(shown.some((o) => o.cls === "ba-error" && String(o.text).includes("input is too long"))).toBe(true);
+    expect(view.messages.at(-1)?.toolCalls).toHaveLength(MAX_TOOL_ROUNDS);
+    vi.restoreAllMocks();
+  });
+
+  it("한도·오류 안내는 대화 기록에 남아, 대화를 다시 열어도 같은 안내를 그린다", async () => {
+    // 예전에는 다시 연 대화에서 안내가 사라져, 한도에 닿거나 실패한 답이 다 쓴 답처럼 보였다.
+    const { plugin } = runtime();
+    await plugin.onload();
+    const view = plugin.registerView.mock.calls[0][1]({});
+    let calls = 0;
+    plugin.aiClient.converse = vi.fn(async () => {
+      calls += 1;
+      if (calls > MAX_TOOL_ROUNDS) throw new Error("API error 400: input is too long");
+      return { stopReason: "tool_use", contentBlocks: [{ type: "tool_use", toolUseId: `t${calls}`, name: "read_note", input: { path: "note.md" } }] };
+    });
+    const recorder = () => {
+      const shown: Array<{ cls?: string; text?: string }> = [];
+      const el = (): any => Object.assign(element(), {
+        createDiv: (options?: { cls?: string; text?: string }) => {
+          shown.push(options ?? {});
+          return el();
+        },
+      });
+      return { shown, el: el() };
+    };
+    const notices = (shown: Array<{ cls?: string; text?: string }>) =>
+      shown.filter((o) => o.cls === "ba-error" || o.cls === "ba-citation-warning").map((o) => o.text);
+    const live = recorder();
+    Object.assign(view, {
+      messages: [{ role: "user", content: "질문" }], messagesEl: live.el,
+      setGenerating: vi.fn(), addAssistantLabel: vi.fn(), scrollToBottom: vi.fn(),
+      appendCitationWarning: vi.fn(), persistHistory: vi.fn(),
+    });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await view.generateResponse();
+    const restored = recorder();
+    view.messagesEl = restored.el;
+    await view.renderStoredAssistantMessage(view.messages.at(-1), true);
+
+    // 한도 안내와 오류, 두 개다.
+    expect(notices(live.shown)).toHaveLength(2);
+    expect(notices(restored.shown)).toEqual(notices(live.shown));
+    vi.restoreAllMocks();
+  });
+
+  it("답을 받는 중에 새 대화를 열면 응답을 멈추고, 그 답을 새 대화에 넣지 않는다", async () => {
+    // 예전에는 응답이 끝까지 돌아, 지난 대화의 답이 새 대화의 기록에 들어갔다.
+    const { plugin } = runtime();
+    await plugin.onload();
+    const view = plugin.registerView.mock.calls[0][1]({});
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let seenSignal: AbortSignal | undefined;
+    plugin.aiClient.converse = vi.fn(async (_m: unknown, _t: unknown, onTextDelta: (d: string) => void, signal: AbortSignal) => {
+      seenSignal = signal;
+      onTextDelta("지난 대화의 답");
+      await gate;
+      if (signal.aborted) throw Object.assign(new Error("The operation was aborted."), { name: "AbortError" });
+      return { stopReason: "end_turn", contentBlocks: [{ type: "text", text: "지난 대화의 답" }] };
+    });
+    vi.spyOn(plugin, "saveCurrentAsSession").mockResolvedValue(undefined);
+    Object.assign(view, {
+      messages: [{ role: "user", content: "질문" }], messagesEl: element(),
+      setGenerating: vi.fn(), addAssistantLabel: vi.fn(), scrollToBottom: vi.fn(), renderWelcome: vi.fn(),
+      appendCitationWarning: vi.fn(), updateContextRing: vi.fn(),
+    });
+
+    const generating = view.generateResponse();
+    await vi.waitFor(() => expect(seenSignal).toBeDefined());
+    await view.startNewChat();
+    release();
+    await generating;
+
+    expect(seenSignal?.aborted).toBe(true);
+    expect(view.messages).toEqual([]);
+    vi.restoreAllMocks();
+  });
+
   it("응답이 실패해도 보낸 질문은 대화 기록에 남는다", async () => {
     // 예전에는 응답이 끝나야(completeResponse) 기록을 저장해, 오류가 나면 질문까지 사라졌다.
     const { plugin } = runtime();
@@ -434,7 +458,7 @@ describe("모바일 배포 번들", () => {
     });
 
     await view.generateResponse();
-    await view.renderStoredAssistantMessage(answer, false);
+    await view.renderStoredAssistantMessage({ role: "assistant", content: answer, timestamp: 1 }, false);
 
     const rendered = MarkdownRenderer.render.mock.calls.map((call: unknown[]) => call[1]);
     expect(rendered).toHaveLength(2);

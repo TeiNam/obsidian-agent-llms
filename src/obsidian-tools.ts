@@ -4,6 +4,7 @@ import { normalizeSearchFilter, describeFilter } from "./graph-rag/entry-filter"
 import type { SecondBrainSettings, IAiClient, Locale } from "./types";
 import { noticeI18n, type NoticeLabels } from "./notice-i18n";
 import { toolI18n, type ToolLabels } from "./tool-result-i18n";
+import { SEARCH_RESULT_I18N } from "./search-result-i18n";
 import { invalidStringArgs } from "./tool-definitions";
 import { formatAnchorLink, pathWithoutExtension } from "./second-brain/wiki-link";
 import { WIKI_CATEGORIES } from "./second-brain/wiki-structure";
@@ -14,77 +15,33 @@ import { SecondBrainToolHandlers } from "./second-brain/tool-handlers";
 import { ensureWithinFolder, escapesVault } from "./second-brain/vault-path-guard";
 import { planNoteEdit, type NoteEditPlan } from "./note-edit";
 import { hasHeading, headingSections, type SectionHeading } from "./note-section";
-import { MATCHED_TEXT_MAX_CHARS } from "./index-search";
+import {
+  bundleNotes,
+  capNoteText,
+  DEFAULT_READ_LIMITS,
+  notePaths,
+  READ_NOTES_MAX_PATHS,
+  readOffset,
+  type NoteRead,
+  type ReadLimits,
+} from "./note-reader";
+import { getErrorMessage } from "./error-utils";
+import { isAbortError } from "./abort-utils";
+import { readPdfFile } from "./pdf-reader";
+import { BINARY_ATTACHMENT_EXTENSIONS } from "./provider-utils";
+import { NON_TEXT_EXTENSIONS } from "./file-extension-utils";
+import { comesFromSections, excerptLimit } from "./search-excerpt";
 import { withoutWindowMarks } from "./graph-rag/lexical-search";
 import { formatToolError, isToolError } from "./tool-failure-tracker";
 import type { AiChangeLedger } from "./ai-change-ledger";
 
-/** 한 번의 검색 결과에 싣는 발췌의 대략적 총량. 결과가 많으면 결과마다 발췌를 줄인다. */
-const SEARCH_EXCERPT_BUDGET_CHARS = 20_000;
-/** 결과가 아무리 많아도 결과마다 보이는 발췌 길이(1.0.1까지의 상한). */
-const MIN_EXCERPT_CHARS = 500;
+/** 바이너리인지 NUL 을 찾아볼 앞부분 길이(git 과 같은 8,000) */
+const BINARY_SNIFF_CHARS = 8_000;
 
-/**
- * 결과 수에 맞춘 결과당 발췌 상한. 10개까지는 2,000자이고, 더 많으면 줄인다(최소 500자).
- * 도구 결과는 루프 안에서 줄지 않고 라운드마다 다시 보내므로, 한 번의 검색이 대화를 채우면
- * 이어지는 라운드가 문맥 한도를 넘는다.
- */
-function excerptLimit(resultCount: number): number {
-  const share = Math.floor(SEARCH_EXCERPT_BUDGET_CHARS / Math.max(1, resultCount));
-  return Math.max(MIN_EXCERPT_CHARS, Math.min(MATCHED_TEXT_MAX_CHARS, share));
+/** 확장자로 본 PDF 여부 */
+function isPdf(file: TFile): boolean {
+  return file.extension.toLowerCase() === "pdf";
 }
-
-/** 검색 결과·템플릿 오류 문구. 도구 결과는 채팅에 그대로 보이므로 사용자 언어를 따른다. */
-export const SEARCH_RESULT_I18N = {
-  en: {
-    staleWarning:
-      "\n\n⚠️ The embedding model changed, so the existing index can't be used for vector search. Please re-index the vault.",
-    filteredOut: (desc: string, count: number) =>
-      `No search results. The filter (${desc}) excluded ${count} notes. Broaden the conditions and try again.`,
-    scope: (desc: string) => ` — filter: ${desc}`,
-    modeKeyword: "keyword search — no embedding index, fell back to keyword search",
-    modeHybrid: "Graph RAG + keyword fusion",
-    header: (mode: string, scope: string) => `Search results (${mode})${scope}:`,
-    unknownSeed: "(unknown seed)",
-    citation: (link: string, heading: string) => `\n   Cite: ${link} (matched section: "${heading}")`,
-    score: (percent: string, anchor: string) => `   Combined score: ${percent}%${anchor}\n`,
-    excerpt: (text: string) => `   Excerpt: ${text}`,
-    templateNotFound: (name: string) =>
-      `Template not found: ${name}\nUse list_templates to see the available templates.`,
-  },
-  ko: {
-    staleWarning:
-      "\n\n⚠️ 임베딩 모델이 변경되어 기존 인덱스를 벡터 검색에 사용할 수 없습니다. 볼트를 다시 인덱싱해 주세요.",
-    filteredOut: (desc: string, count: number) =>
-      `검색 결과가 없습니다. 필터(${desc})가 노트 ${count}개를 제외했습니다. 조건을 넓혀 다시 시도하세요.`,
-    scope: (desc: string) => ` — 필터: ${desc}`,
-    modeKeyword: "키워드 검색 — 임베딩 인덱스가 없어 키워드 검색으로 대체됨",
-    modeHybrid: "Graph RAG + 키워드 융합",
-    header: (mode: string, scope: string) => `검색 결과 (${mode})${scope}:`,
-    unknownSeed: "(알 수 없는 시드)",
-    citation: (link: string, heading: string) => `\n   인용: ${link} (맞은 구간: "${heading}")`,
-    score: (percent: string, anchor: string) => `   통합 점수: ${percent}%${anchor}\n`,
-    excerpt: (text: string) => `   발췌: ${text}`,
-    templateNotFound: (name: string) =>
-      `템플릿을 찾을 수 없습니다: ${name}\n사용 가능한 템플릿을 확인하려면 list_templates를 사용하세요.`,
-  },
-  ja: {
-    staleWarning:
-      "\n\n⚠️ 埋め込みモデルが変更されたため、既存のインデックスはベクトル検索に使えません。ボールトを再インデックスしてください。",
-    filteredOut: (desc: string, count: number) =>
-      `検索結果がありません。フィルター (${desc}) がノート ${count} 件を除外しました。条件を広げて再試行してください。`,
-    scope: (desc: string) => ` — フィルター: ${desc}`,
-    modeKeyword: "キーワード検索 — 埋め込みインデックスがないためキーワード検索で代替",
-    modeHybrid: "Graph RAG + キーワード融合",
-    header: (mode: string, scope: string) => `検索結果 (${mode})${scope}:`,
-    unknownSeed: "(不明なシード)",
-    citation: (link: string, heading: string) => `\n   引用: ${link} (一致した箇所: "${heading}")`,
-    score: (percent: string, anchor: string) => `   統合スコア: ${percent}%${anchor}\n`,
-    excerpt: (text: string) => `   抜粋: ${text}`,
-    templateNotFound: (name: string) =>
-      `テンプレートが見つかりません: ${name}\n利用可能なテンプレートは list_templates で確認してください。`,
-  },
-};
 
 // 도구 실행기
 export class ToolExecutor {
@@ -95,6 +52,8 @@ export class ToolExecutor {
   private getSecondBrain?: () => SecondBrainSettings;
   private getLocale?: () => Locale;
   private changeLedger?: AiChangeLedger;
+  // 노트를 읽을 때의 글자 수 상한. 고른 모델의 문맥 한도에 따라 바뀌므로 읽을 때마다 묻는다.
+  private getReadLimits?: () => ReadLimits;
   // Second Brain 도구 호출은 이 처리기가 실행한다.
   private readonly secondBrainTools: SecondBrainToolHandlers;
 
@@ -107,6 +66,7 @@ export class ToolExecutor {
     getAiClient?: () => IAiClient,
     getLocale?: () => Locale,
     changeLedger?: AiChangeLedger,
+    getReadLimits?: () => ReadLimits,
   ) {
     this.app = app;
     this.indexer = indexer;
@@ -114,6 +74,7 @@ export class ToolExecutor {
     this.getSecondBrain = getSecondBrain;
     this.getLocale = getLocale;
     this.changeLedger = changeLedger;
+    this.getReadLimits = getReadLimits;
     this.secondBrainTools = new SecondBrainToolHandlers(app, indexer, getSecondBrain, getAiClient, getLocale);
   }
 
@@ -132,6 +93,10 @@ export class ToolExecutor {
    * 예외는 `TOOLS`의 `description`이다. 시스템 프롬프트에만 들어가고 화면에 뜨지 않아
    * 번역할 이유가 없다.
    */
+  private get readLimits(): ReadLimits {
+    return this.getReadLimits?.() ?? DEFAULT_READ_LIMITS;
+  }
+
   private get tt(): ToolLabels {
     return toolI18n(this.getLocale?.());
   }
@@ -146,7 +111,8 @@ export class ToolExecutor {
     return formatToolError(message, this.getLocale?.());
   }
 
-  async execute(toolName: string, rawInput: Record<string, unknown>): Promise<string> {
+  /** 도구를 실행해 모델에 돌려줄 결과를 만든다. signal 로 중지하면 읽던 노트·PDF 쪽에서 멈추고 중지 오류를 던진다. */
+  async execute(toolName: string, rawInput: Record<string, unknown>, signal?: AbortSignal): Promise<string> {
     try {
       // null은 생략으로 본다. 그대로 두면 `join(null)`처럼 문자열 연산에서 "null"이 본문에 들어간다.
       const input = Object.fromEntries(
@@ -175,26 +141,42 @@ export class ToolExecutor {
         }
         input[key] = normalizePath(value);
       }
-      const run = () => this.executeResolved(toolName, input);
+      // read_notes 의 paths 도 같은 검사를 거친다. 문자열이 아닌 원소는 readNotes 가 거부한다.
+      if (Array.isArray(input.paths)) {
+        const escaping = input.paths.find((p): p is string => typeof p === "string" && escapesVault(p));
+        if (escaping !== undefined) return this.toolError(this.tt.escapesVault(toolName, escaping));
+        input.paths = input.paths.map((p: unknown) => (typeof p === "string" ? normalizePath(p) : p));
+      }
+      const run = () => this.executeResolved(toolName, input, signal);
       const paths = this.changePathsForTool(toolName, input);
       // 실패 문자열을 돌려준 도구는 쓰기 전에 멈춘 것이다. 원장에 남기지 않는다.
       return this.changeLedger && paths.length > 0
         ? await this.changeLedger.run(toolName, paths, run, isToolError)
         : await run();
     } catch (error) {
+      if (isAbortError(error, signal)) throw error;
       return this.toolError(`${toolName}: ${(error as Error).message}`);
     }
   }
 
   private async executeResolved(
     toolName: string,
-    input: Record<string, unknown>
+    input: Record<string, unknown>,
+    signal?: AbortSignal
   ): Promise<string> {
     switch (toolName) {
       case "search_vault":
         return await this.searchVault(input.query as string, (input.limit as number) || 10, input);
       case "read_note":
-        return await this.readNote(input.path as string, input.heading as string | undefined);
+        return await this.readNote(
+          input.path as string,
+          input.heading as string | undefined,
+          input.pages as string | undefined,
+          input.offset,
+          signal
+        );
+      case "read_notes":
+        return await this.readNotes(input.paths, signal);
       case "create_note":
         return await this.createNote(input.path as string, input.content as string);
       case "edit_note":
@@ -397,14 +379,26 @@ export class ToolExecutor {
     );
   }
 
-  private async readNote(path: string, heading?: string): Promise<string> {
+  private async readNote(
+    path: string,
+    heading?: string,
+    pages?: string,
+    rawOffset?: unknown,
+    signal?: AbortSignal
+  ): Promise<string> {
     const file = this.app.vault.getAbstractFileByPath(path);
     if (!file || !(file instanceof TFile)) {
       return this.toolError(this.tt.notFound(path));
     }
-    const content = await this.app.vault.cachedRead(file);
-    // 파일명을 마크다운 제목으로 붙이면 edit_note의 find에 가짜 원문이 섞인다.
-    if (!heading?.trim()) return this.tt.pathHeader(file.path, content);
+    const offset = readOffset(rawOffset);
+    if (offset === null) return this.toolError(this.tt.offsetInvalid(String(rawOffset)));
+    // PDF 에는 헤딩이 없다. 쪽 범위(pages)로 나눠 읽는다.
+    if (isPdf(file) || !heading?.trim()) {
+      const read = await this.readWhole(file, pages, offset, signal);
+      return "problem" in read ? this.toolError(read.problem) : read.text;
+    }
+    const content = await this.readText(file);
+    if (content === null) return this.toolError(this.tt.notReadable(file.path));
 
     // 헤딩을 받으면 그 절만 준다. 검색 결과의 인용 헤딩으로, 노트를 통째로 열지 않고 근거를 읽게 한다.
     const headings = this.noteHeadings(file);
@@ -413,7 +407,65 @@ export class ToolExecutor {
       const available = headings.map((h) => h.heading).join(", ") || "-";
       return this.toolError(this.tt.headingNotFound(heading, available));
     }
-    return this.tt.pathHeader(file.path, sections.join("\n\n"));
+    const text = sections.join("\n\n");
+    if (offset > 0 && offset >= text.length) return this.toolError(this.tt.offsetPastEnd(offset));
+    // 절들을 이어 붙인 글이라 헤딩 offset 이 맞지 않는다. 이어 읽을 헤딩 대신 같은 heading 과 offset 을 안내한다.
+    const notice = (next: number, total: number) => this.tt.noteCut(next, total, "", heading);
+    return this.tt.pathHeader(file.path, capNoteText(text, this.readLimits.noteChars, () => [], notice, offset));
+  }
+
+  /** 노트 여러 개를 한 번에 통째로 읽는다. 하나라도 읽으면 성공이고, 못 읽은 노트는 맨 앞에 적는다. */
+  private async readNotes(raw: unknown, signal?: AbortSignal): Promise<string> {
+    const paths = notePaths(raw);
+    if (paths === null) return this.toolError(this.tt.readNotesPaths(READ_NOTES_MAX_PATHS));
+    const read = (path: string) => this.readForBundle(path, signal);
+    const bundle = await bundleNotes(paths, read, this.readLimits.bundleChars, this.tt.notesDeferred, signal);
+    return bundle.isError ? this.toolError(bundle.text) : bundle.text;
+  }
+
+  /**
+   * 파일을 offset 부터 상한까지 읽고 경로 줄을 붙인다. 잘렸으면 이어 읽을 offset 과 헤딩(PDF 는 쪽 범위와 offset)을 붙인다.
+   * 파일명을 마크다운 제목으로 붙이면 edit_note의 find에 가짜 원문이 섞여 경로 줄만 붙인다.
+   * PDF 는 쪽마다 글을 뽑고, 그 밖의 바이너리(이미지 등)는 읽지 않는다.
+   */
+  private async readWhole(
+    file: TFile,
+    pages?: string,
+    offset = 0,
+    signal?: AbortSignal
+  ): Promise<{ text: string } | { problem: string }> {
+    const { noteChars } = this.readLimits;
+    if (isPdf(file)) {
+      const read = await readPdfFile(this.app.vault, file, pages, noteChars, this.tt, offset, signal);
+      return "problem" in read ? read : { text: this.tt.pathHeader(file.path, read.text) };
+    }
+    const content = await this.readText(file);
+    if (content === null) return { problem: this.tt.notReadable(file.path) };
+    if (offset > 0 && offset >= content.length) return { problem: this.tt.offsetPastEnd(offset) };
+    const text = capNoteText(content, noteChars, () => this.noteHeadings(file), this.tt.noteCut, offset);
+    return { text: this.tt.pathHeader(file.path, text) };
+  }
+
+  /** 노트·텍스트 파일의 글. 바이너리면 null 이다 — 확장자로 알면 열지 않고, 앞부분에 NUL 이 있으면 보내지 않는다. */
+  private async readText(file: TFile): Promise<string | null> {
+    const extension = file.extension.toLowerCase();
+    if (BINARY_ATTACHMENT_EXTENSIONS.includes(extension) || NON_TEXT_EXTENSIONS.includes(extension)) return null;
+    const content = await this.app.vault.cachedRead(file);
+    // 목록에 없는 바이너리도 앞부분에 NUL 이 있으면 보내지 않는다(git 이 바이너리를 가리는 어림과 같다).
+    return content.slice(0, BINARY_SNIFF_CHARS).includes("\0") ? null : content;
+  }
+
+  private async readForBundle(path: string, signal?: AbortSignal): Promise<NoteRead> {
+    const file = this.app.vault.getAbstractFileByPath(path);
+    if (!(file instanceof TFile)) return { path, problem: this.tt.notFound(path) };
+    try {
+      return { path, ...(await this.readWhole(file, undefined, 0, signal)) };
+    } catch (error) {
+      if (isAbortError(error, signal)) throw error;
+      // 노트 하나를 못 읽었다고 묶음 전체를 실패시키지 않는다.
+      console.error("[obsidian-tools] read_notes 노트 읽기 실패:", path, error);
+      return { path, problem: this.tt.noteReadFailed(path, getErrorMessage(error)) };
+    }
   }
 
   /**
@@ -430,34 +482,34 @@ export class ToolExecutor {
     const fallback = (item.matchedText || item.excerpt).slice(0, excerptMax);
     const file = this.app.vault.getAbstractFileByPath(item.path);
     if (!item.heading || !(file instanceof TFile)) return { item, excerpt: fallback };
+    const unanchored = { item: { ...item, heading: null }, excerpt: fallback };
     const headings = this.noteHeadings(file);
-    if (!hasHeading(headings, item.heading)) return { item: { ...item, heading: null }, excerpt: fallback };
-    const section = await this.matchedSection(file, headings, item, excerptMax);
+    if (!hasHeading(headings, item.heading)) return unanchored;
+    if (!item.matchedText) return { item, excerpt: fallback };
+    const sections = await this.sectionsUnder(file, headings, item.heading);
+    // 노트를 못 읽으면 확인할 길이 없다. 메타데이터에 있는 헤딩이니 그대로 둔다.
+    if (sections === null) return { item, excerpt: fallback };
+    const matched = withoutWindowMarks(item.matchedText);
+    // 펜스 안 `# 주석` 에서 맞은 청크도 같은 이름의 진짜 헤딩이 있으면 위 검사를 통과한다.
+    if (!comesFromSections(sections, matched)) return unanchored;
+    // 청크는 크기로 잘려 절 중간에서 시작하거나 다음 절로 넘어가므로, 절을 보이면 앞뒤 문맥이 산다.
+    const section = sections.find((s) => s.length <= excerptMax && s.includes(matched));
     return { item, excerpt: section ?? fallback };
   }
 
-  /**
-   * 맞은 조각을 통째로 담은 그 헤딩의 절. 상한을 넘거나 찾지 못하면 null.
-   * 청크는 크기로 잘려 절 중간에서 시작하거나 다음 절로 넘어가므로, 절을 보이면 앞뒤 문맥이 산다.
-   */
-  private async matchedSection(
+  /** 그 헤딩의 절들. 노트를 읽지 못하면 null. */
+  private async sectionsUnder(
     file: TFile,
     headings: readonly SectionHeading[],
-    item: GraphRagSearchItem,
-    excerptMax: number
-  ): Promise<string | null> {
-    if (!item.heading || !item.matchedText) return null;
-    let content: string;
+    heading: string
+  ): Promise<string[] | null> {
     try {
-      content = await this.app.vault.cachedRead(file);
+      return headingSections(await this.app.vault.cachedRead(file), headings, heading);
     } catch (error) {
       // 결과 하나를 못 읽었다고 검색 전체를 실패시키지 않는다. 그 결과는 청크 본문으로 보인다.
-      console.error("[obsidian-tools] 검색 결과 절 읽기 실패:", item.path, error);
+      console.error("[obsidian-tools] 검색 결과 절 읽기 실패:", file.path, error);
       return null;
     }
-    const matched = withoutWindowMarks(item.matchedText);
-    const sections = headingSections(content, headings, item.heading);
-    return sections.find((s) => s.length <= excerptMax && s.includes(matched)) ?? null;
   }
 
   /** 메타데이터 캐시의 헤딩 목록. 코드 펜스 안의 `#` 줄은 Obsidian 이 헤딩으로 치지 않는다. */
@@ -539,10 +591,11 @@ export class ToolExecutor {
       return this.toolError(this.tt.folderNotFound(folder));
     }
 
+    // 이름이 아니라 볼트 경로를 돌려준다. 모델이 read_note 에 그대로 넘기도록.
     const items: string[] = [];
     for (const child of root.children) {
       const icon = child instanceof TFolder ? "📁" : "📄";
-      items.push(`${icon} ${child.name}`);
+      items.push(`${icon} ${child.path}`);
     }
     return items.length > 0 ? items.join("\n") : this.tt.emptyFolder;
   }

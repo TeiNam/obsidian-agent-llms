@@ -162,6 +162,15 @@ describe("기본 프롬프트 라우팅", () => {
     expect(BASE_SYSTEM_PROMPT).toContain("to read just that section");
   });
 
+  it("노트 묶음을 요약할 때는 대상을 모두 찾아, read_notes 한 번으로 통째로 읽으라고 한다", () => {
+    // 검색 발췌만으로 한 달 치 보고서를 요약하면 빠진 날과 내용이 생긴다.
+    expect(BASE_SYSTEM_PROMPT).toContain("summarize, compare, or review a set of notes");
+    expect(BASE_SYSTEM_PROMPT).toContain("`list_files`");
+    expect(BASE_SYSTEM_PROMPT).toContain("with `read_notes`, passing all their paths in one call");
+    expect(BASE_SYSTEM_PROMPT).toContain("call it again with those");
+    expect(BASE_SYSTEM_PROMPT).toContain("say which ones");
+  });
+
   it("빠진 플러그인(Code Styler)을 언급하지 않는다", () => {
     expect(BASE_SYSTEM_PROMPT).not.toContain("Code Styler");
   });
@@ -171,9 +180,13 @@ describe("기본 프롬프트 라우팅", () => {
     expect(LEGACY_DEFAULT_SYSTEM_PROMPTS).not.toContain(BASE_SYSTEM_PROMPT);
   });
 
-  it("날짜 블록은 볼트를 기간으로 찾을 때만 날짜 필터를 쓰라고 한다", () => {
+  it("날짜 블록은 기간 질문을 노트에 적힌 날짜로 찾게 하고, 수정일 필터는 마지막 수정 시각이라고 알린다", () => {
+    // 한 달 치 일일 보고서를 나중에 몰아서 고치면 수정 시각이 전부 그날로 바뀐다.
     const prompt = buildSystemPrompt(settingsOf(), new Date(2026, 8, 3));
-    expect(prompt).toContain("When you search the vault for a period");
-    expect(prompt).not.toContain("then pass the computed");
+    expect(prompt).toContain("find them by the date they record");
+    expect(prompt).toContain("`list_files`");
+    expect(prompt).toContain("date>=YYYY-MM-DD");
+    expect(prompt).toContain("modifiedAfter/modifiedBefore filter by when a file was last edited");
+    expect(prompt).not.toContain("rather than searching the whole vault");
   });
 });

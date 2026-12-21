@@ -4,6 +4,7 @@
 // 같은 invalidStringArgs 로 인자를 검사한다.
 
 import type { ToolDefinition } from "./types";
+import { READ_NOTES_MAX_PATHS } from "./note-reader";
 
 // Obsidian 제어 도구 목록
 export const TOOLS: ToolDefinition[] = [
@@ -11,8 +12,8 @@ export const TOOLS: ToolDefinition[] = [
     name: "search_vault",
     description:
       "Run a semantic search over the vault to find the user's notes related to the question. " +
-      "You can narrow candidates by folder, tags, modification date range or frontmatter properties — use them for requests like \"last month's meeting notes\", " +
-      "\"notes in the Projects folder\", \"#urgent tag\" or \"status=active\". " +
+      "You can narrow candidates by folder, tags, frontmatter properties or file modification time — use them for requests like " +
+      "\"notes in the Projects folder\", \"#urgent tag\", \"status=active\" or \"meeting notes dated last month\" (date>=YYYY-MM-DD and date<=YYYY-MM-DD). " +
       "Compute dates yourself from the current date in the system prompt and pass them as YYYY-MM-DD.",
     input_schema: {
       type: "object",
@@ -30,17 +31,20 @@ export const TOOLS: ToolDefinition[] = [
         },
         modifiedAfter: {
           type: "string",
-          description: "Only notes modified on or after this date. \"YYYY-MM-DD\".",
+          description:
+            "Only notes whose file was last modified on or after this date. \"YYYY-MM-DD\". " +
+            "This is the edit time, not the date a note is about; use properties for that.",
         },
         modifiedBefore: {
           type: "string",
-          description: "Only notes modified on or before this date. \"YYYY-MM-DD\".",
+          description: "Only notes whose file was last modified on or before this date. \"YYYY-MM-DD\".",
         },
         properties: {
           type: "array",
           items: { type: "string" },
           description:
-            "Frontmatter property conditions (AND). E.g. [\"status=active\", \"type=meeting\", \"confidence>=0.8\"]. Supported operators: =, !=, >, >=, <, <=, ~.",
+            "Frontmatter property conditions (AND). E.g. [\"status=active\", \"type=meeting\", \"confidence>=0.8\", \"date>=YYYY-MM-DD\"]. " +
+            "Supported operators: =, !=, >, >=, <, <=, ~. >, >=, <, <= compare numbers, or YYYY-MM-DD dates (a time after the date is ignored).",
         },
       },
       required: ["query"],
@@ -50,7 +54,10 @@ export const TOOLS: ToolDefinition[] = [
     name: "read_note",
     description:
       "Read the full content of a note. The path line at the top is metadata; the actual body starts after the blank line." +
-      " Pass heading to read one section instead of the whole note.",
+      " Pass heading to read one section instead of the whole note." +
+      " A very long note or section is cut, and the end of the result gives the offset (and headings) to read the rest with." +
+      " Also reads PDF files in the vault as text with [p. N] page marks: pass pages to read a page range," +
+      " and a long PDF is cut with the pages and offset to read next. A scanned PDF without a text layer cannot be read this way.",
     input_schema: {
       type: "object",
       properties: {
@@ -60,8 +67,36 @@ export const TOOLS: ToolDefinition[] = [
           description:
             "Optional. A heading of the note, such as the one shown with a search result. Returns only that section, including its subsections. If several sections share the heading, all of them are returned.",
         },
+        pages: {
+          type: "string",
+          description: 'Optional, PDF only. A page or a page range to read, e.g. "5" or "3-10".',
+        },
+        offset: {
+          type: "number",
+          description:
+            "Optional. The character to start from, as given at the end of a cut result. Pass it with the heading or pages that result gives; for a PDF it counts within the first of those pages.",
+        },
       },
       required: ["path"],
+    },
+  },
+  {
+    name: "read_notes",
+    description:
+      "Read several notes in full in one call, such as every daily report of a month found with list_files or search_vault." +
+      " Each note starts with a numbered path line. Notes that could not be read are listed first," +
+      " and so are notes left for another call when one call would get too large. A very long note is cut as with read_note." +
+      " PDF files are read as text from their first page.",
+    input_schema: {
+      type: "object",
+      properties: {
+        paths: {
+          type: "array",
+          items: { type: "string" },
+          description: `Note file paths, up to ${READ_NOTES_MAX_PATHS} (e.g. ["Daily/2026-12-01.md", "Daily/2026-12-02.md"])`,
+        },
+      },
+      required: ["paths"],
     },
   },
   {
@@ -104,7 +139,9 @@ export const TOOLS: ToolDefinition[] = [
   },
   {
     name: "list_files",
-    description: "List the files and folders in the vault.",
+    description:
+      "List the files and folders directly inside a folder (not recursive). " +
+      "Returns vault paths you can pass to read_note as they are.",
     input_schema: {
       type: "object",
       properties: {

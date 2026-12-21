@@ -1,9 +1,9 @@
 import { Component, ItemView, WorkspaceLeaf, MarkdownView, TFile, Notice } from "obsidian";
 import type GeminiAssistantPlugin from "./main";
-import type { ChatMessage, ConverseMessage, ContentBlockToolUse, ChatSession, ToolCallRecord } from "./types";
+import type { ChatMessage, ConverseMessage, ContentBlockToolUse, ChatSession } from "./types";
 import { TOOLS } from "./tool-definitions";
 import { BRANDING } from "./branding";
-import { runAgentLoop, type AgentLoopEnd } from "./agent-loop";
+import { runAgentLoop, type AgentLoopEnd, type AgentLoopResult } from "./agent-loop";
 import { createStreamRenderer } from "./chat-stream-renderer";
 import { renderUntrustedMarkdown } from "./untrusted-markdown";
 import { prepareRegeneration } from "./regenerate-helper";
@@ -20,11 +20,16 @@ import {
   backendHasNativeWebSearch,
   buildContextPrefix,
   buildConverseMessages,
+  chatReadLimits,
+  chatTokenBudget,
   getModelContextWindow,
   hasWebSearchMcp,
+  smallOllamaContext,
   trimMessages,
+  type SentRequest,
 } from "./chat-request";
 import { executeAndRenderTool } from "./chat-tool-call";
+import { getErrorMessage } from "./error-utils";
 import {
   addAssistantLabel,
   addRegenerateButton,
@@ -137,7 +142,6 @@ export class ChatView extends ItemView {
         // 모델 목록 백그라운드 프리로드 (라벨에 올바른 모델명 표시)
         void this.modelBar.preloadModels();
       }
-
 
   // ============================================
   // UI 빌드
@@ -282,22 +286,21 @@ export class ChatView extends ItemView {
    * @param showRegenerate 마지막 어시스턴트 메시지에만 true. 중간 메시지에 붙이면
    *   어느 것을 다시 만드는지 모호해진다.
    */
-  private async renderStoredAssistantMessage(
-    content: string,
-    showRegenerate: boolean,
-    toolCalls?: readonly ToolCallRecord[]
-  ): Promise<void> {
+  private async renderStoredAssistantMessage(message: ChatMessage, showRegenerate: boolean): Promise<void> {
     const msgEl = this.messagesEl.createDiv({ cls: "ba-message ba-message-assistant" });
     this.addAssistantLabel(msgEl);
     const contentEl = msgEl.createDiv({ cls: "ba-message-content" });
-    await renderUntrustedMarkdown(this.app, content, contentEl, this);
+    await renderUntrustedMarkdown(this.app, message.content, contentEl, this);
+    // 답할 때 보인 오류·한도 안내도 다시 그린다. 세션 파일은 손으로 고칠 수 있어 오류는 글일 때만 쓴다.
+    if (typeof message.error === "string") this.showError(contentEl, message.error);
+    if (message.end !== undefined) renderLoopLimit(contentEl, message.end, this.t);
     // 도구 진행 상자는 저장하지 않는다. 무엇을 썼는지 한 줄만 남긴다.
-    const tools = toolSummaryLine(toolCalls, this.t);
+    const tools = toolSummaryLine(message.toolCalls, this.t);
     if (tools) msgEl.createDiv({ cls: "ba-tool-summary-line", text: tools });
 
     // 경고는 저장되지 않으므로 복원할 때 다시 검증한다. 그러지 않으면 같은 허위 인용이
     // 아무 표시 없이 근거처럼 보인다.
-    this.appendCitationWarning(msgEl, content);
+    this.appendCitationWarning(msgEl, message.content);
 
     if (!showRegenerate) return;
 
@@ -317,6 +320,7 @@ export class ChatView extends ItemView {
       const controller = new AbortController();
       this.abortController = controller;
       const startTime = Date.now();
+      const conversation = this.messages;
 
       // 어시스턴트 메시지 컨테이너
       const msgEl = this.messagesEl.createDiv({ cls: "ba-message ba-message-assistant" });
@@ -325,21 +329,26 @@ export class ChatView extends ItemView {
       contentEl.createSpan({ cls: "ba-thinking", text: this.t.thinking });
       this.scrollToBottom();
 
-      const converseMessages = this.buildConverseMessages();
-      // 옵시디언 내장 도구 + MCP 도구 합치기
-      const allTools = [...TOOLS, ...(this.plugin.mcpManager?.getAllTools() ?? [])];
-      // ── 대화 히스토리 토큰 트리밍 (REQ-3) ──
-      // 컨텍스트 윈도우 초과 방지를 위해 오래된 메시지부터 제거
-      trimMessages(converseMessages, allTools, this.plugin.settings);
-
       const stream = createStreamRenderer(this.app, this, contentEl, () => this.scrollToBottom());
+      const sent = this.captureRequest();
       try {
-        const { text, end, toolCalls } = await runAgentLoop({
+        // Ollama 는 서버가 이 모델을 띄운 문맥 길이를 먼저 읽는다. 대화 자르기와 읽기 한도가 이 값을 쓴다.
+        await this.plugin.aiClient.refreshContextWindow?.(controller.signal);
+        const converseMessages = this.buildConverseMessages(sent);
+        // 옵시디언 내장 도구 + MCP 도구 합치기
+        const allTools = [...TOOLS, ...(this.plugin.mcpManager?.getAllTools() ?? [])];
+        // 오래된 메시지부터 덜어, 이번 답의 도구 결과가 들어갈 자리를 남긴다(chat-request.ts).
+        trimMessages(converseMessages, allTools, this.plugin.settings);
+        const contextBudgetTokens = chatTokenBudget(this.plugin.settings, allTools);
+        const smallContext = smallOllamaContext(this.plugin.settings, contextBudgetTokens);
+        if (smallContext !== null) contentEl.createDiv({ cls: "ba-citation-warning", text: this.t.ollamaContextTooSmall(smallContext) });
+        const result = await runAgentLoop({
           client: this.plugin.aiClient,
           messages: converseMessages,
           tools: allTools,
           signal: controller.signal,
           webSearch: this.webSearchEnabled,
+          contextBudgetTokens,
           hooks: {
             onText: (delta) => stream.append(delta),
             onRoundEnd: (roundText) => stream.finish(roundText),
@@ -351,14 +360,13 @@ export class ChatView extends ItemView {
             },
           },
         });
-        this.showLoopLimit(contentEl, end);
+        // 호출이 실패했다(한도 뒤 마지막 답 포함). 오류를 보이되, 읽은 것과 받은 글은 기록에 남긴다.
+        if (result.error !== undefined) this.showError(contentEl, result.error);
+        this.showLoopLimit(contentEl, result.end);
         // 중지한 답도 받은 데까지 기록에 남긴다.
-        this.completeResponse(msgEl, text, startTime, toolCalls);
+        this.completeResponse(msgEl, result, startTime, conversation);
       } catch (error) {
-        contentEl.createDiv({
-          cls: "ba-error",
-          text: this.t.error((error as Error).message),
-        });
+        this.showError(contentEl, error);
       } finally {
         if (this.abortController === controller) this.abortController = null;
       }
@@ -370,14 +378,27 @@ export class ChatView extends ItemView {
     }
 
   /** API 호출용 대화 복사본을 만든다(chat-request.ts). 원본 this.messages 는 바꾸지 않는다. */
-  private buildConverseMessages(): ConverseMessage[] {
+  /** 보낸 순간의 대화와 첨부. 자동 첨부는 노트를 열 때마다 바뀌므로 답을 준비하기 전에 복사해 둔다. */
+  private captureRequest(): SentRequest {
+    const { messages, autoAttachedPath } = this;
+    return { messages, autoAttachedPath, attachedFiles: new Map(this.attachedFiles), attachedBinaryFiles: new Map(this.attachedBinaryFiles) };
+  }
+
+  private buildConverseMessages(sent = this.captureRequest()): ConverseMessage[] {
+    // 첨부 한도는 감지한 문맥 길이를 따르므로 보낼 때 정한다.
+    const limits = chatReadLimits(this.plugin.settings);
+    const { attachedFiles, autoAttachedPath, attachedBinaryFiles } = sent;
     return buildConverseMessages({
-      messages: this.messages,
-      contextPrefix: this.buildContextPrefix(),
-      attachedBinaryFiles: this.attachedBinaryFiles,
+      messages: sent.messages,
+      contextPrefix: buildContextPrefix({ webSearchEnabled: this.webSearchEnabled, attachedFiles, autoAttachedPath, limits, t: this.t }),
+      attachedBinaryFiles,
       backend: this.plugin.settings.aiBackend,
       t: this.t,
     });
+  }
+
+  private showError(contentEl: HTMLElement, error: unknown): void {
+    contentEl.createDiv({ cls: "ba-error", text: this.t.error(getErrorMessage(error)) });
   }
 
   /** 도구 한도에 걸려 끝났으면 알린다 (chat-message-render.ts). */
@@ -386,9 +407,9 @@ export class ChatView extends ItemView {
   }
 
   /** 인용 검증·응답 시간·재생성 버튼을 붙이고, 받은 텍스트와 쓴 도구를 대화 기록에 남긴다. */
-  private completeResponse(msgEl: HTMLElement, text: string, startTime: number, toolCalls: ToolCallRecord[]): void {
+  private completeResponse(msgEl: HTMLElement, result: AgentLoopResult, startTime: number, conversation: ChatMessage[]): void {
     // 인용 검증 — 모델이 지어낸 노트 경로를 표시한다.
-    this.appendCitationWarning(msgEl, text);
+    this.appendCitationWarning(msgEl, result.text);
 
     // 응답 시간 표시
     const duration = ((Date.now() - startTime) / 1000).toFixed(1);
@@ -397,19 +418,18 @@ export class ChatView extends ItemView {
 
     // 재생성 버튼 추가 (REQ-8)
     addRegenerateButton(footer, this.t, () => {
-      if (!this.isGenerating) {
-        void this.regenerateLastResponse();
-      }
+      if (!this.isGenerating) void this.regenerateLastResponse();
     });
 
-    // 최종 텍스트와 쓴 도구를 히스토리에 저장. 도구만 쓰고 끝난 답도 남는다(chat-memory.ts).
-    const answer = assistantRecord(text, toolCalls, Date.now());
+    // 답을 받는 사이 새 대화를 열었거나 다른 대화를 불러왔으면, 그 대화에 이 답을 넣지 않는다.
+    if (this.messages !== conversation) return;
+    // 최종 텍스트와 쓴 도구, 한도·오류 안내를 히스토리에 저장. 도구만 쓰고 끝난 답도 남는다(chat-memory.ts).
+    const answer = assistantRecord(result.text, result.toolCalls, Date.now(), result);
     if (answer) this.messages.push(answer);
 
     // 대화 히스토리 영속화
     this.persistHistory();
   }
-
 
   // ============================================
   // 도구 사용 처리
@@ -505,6 +525,7 @@ export class ChatView extends ItemView {
       contextRow: this.contextRow,
       attachedFiles: this.attachedFiles,
       attachedBinaryFiles: this.attachedBinaryFiles,
+      limits: chatReadLimits(this.plugin.settings),
       t: this.t,
       onRemoveAll: () => this.removeAllFileContexts(),
       onRemove: (path) => this.removeFileContext(path),
@@ -518,7 +539,6 @@ export class ChatView extends ItemView {
     if (path !== null) void this.addFileContext(path);
   }
 
-
   // 파일 검색 모달 열기
   private openFileSearchModal(): void {
     const modal = new FileSearchModal(this.app, (file: TFile) => {
@@ -528,15 +548,6 @@ export class ChatView extends ItemView {
   }
 
   // 메시지에 첨부 파일 컨텍스트 주입
-  private buildContextPrefix(): string {
-    return buildContextPrefix({
-      webSearchEnabled: this.webSearchEnabled,
-      attachedFiles: this.attachedFiles,
-      autoAttachedPath: this.autoAttachedPath,
-      t: this.t,
-    });
-  }
-
   // 파일 첨부 (md·txt 같은 텍스트, 이미지, PDF, XLSX 등)
   // 로컬 디바이스에서 파일 첨부 (네이티브 파일 선택)
   private openBinaryFileAttach(): void {
@@ -592,6 +603,7 @@ export class ChatView extends ItemView {
       messages: this.messages,
       attachedFiles: this.attachedFiles,
       attachedBinaryFiles: this.attachedBinaryFiles,
+      limits: chatReadLimits(this.plugin.settings),
       input: this.inputEl.value,
       systemPrompt: this.plugin.settings.systemPrompt,
       t: this.t,
@@ -681,6 +693,7 @@ export class ChatView extends ItemView {
 
   // 설정 탭의 "히스토리 전체 삭제"에서도 호출하므로 공개 메서드다.
   async clearChat(): Promise<void> {
+          this.handleStop();
           this.messages = [];
           this.messagesEl.empty();
           this.renderWelcome();
@@ -712,6 +725,7 @@ export class ChatView extends ItemView {
 
   // 세션 복원
   private async loadSession(session: ChatSession): Promise<void> {
+    this.handleStop();
     // 현재 대화가 있으면 먼저 저장
     if (this.messages.length > 0) {
       await this.plugin.saveCurrentAsSession(this.messages);
@@ -719,27 +733,26 @@ export class ChatView extends ItemView {
     this.messages = [...session.messages];
     this.messagesEl.empty();
     this.attachedBinaryFiles.clear();
-    const lastAssistant = lastAssistantIndex(this.messages);
-    for (let i = 0; i < this.messages.length; i++) {
-      const msg = this.messages[i];
-      if (msg.role === "user") this.renderUserMessage(msg);
-      else await this.renderStoredAssistantMessage(msg.content, i === lastAssistant, msg.toolCalls);
-    }
+    await this.renderHistory(this.messages);
     await this.plugin.saveChatHistory(this.messages);
     this.scrollToBottom();
     this.updateContextRing();
   }
 
+  /** 저장된 대화를 그린다. 재생성 버튼은 마지막 답에만 붙인다. */
+  private async renderHistory(messages: readonly ChatMessage[]): Promise<void> {
+    const lastAssistant = lastAssistantIndex(messages);
+    for (let i = 0; i < messages.length; i++) {
+      const msg = messages[i];
+      if (msg.role === "user") this.renderUserMessage(msg);
+      else await this.renderStoredAssistantMessage(msg, i === lastAssistant);
+    }
+  }
 
   private setGenerating(generating: boolean): void {
     this.isGenerating = generating;
-    if (generating) {
-      this.sendBtn.addClass("ba-disabled");
-      this.stopBtn.addClass("visible");
-    } else {
-      this.sendBtn.removeClass("ba-disabled");
-      this.stopBtn.removeClass("visible");
-    }
+    this.sendBtn.toggleClass("ba-disabled", generating);
+    this.stopBtn.toggleClass("visible", generating);
   }
 
   /** 응답이 인용한 노트 경로 중 볼트에서 찾을 수 없는 것을 경고로 덧붙인다 (chat-message-render.ts). */
@@ -756,12 +769,7 @@ export class ChatView extends ItemView {
       const history = await this.plugin.loadChatHistory();
       if (history.length > 0) {
         this.messages = history;
-        const lastAssistant = lastAssistantIndex(history);
-        for (let i = 0; i < history.length; i++) {
-          const msg = history[i];
-          if (msg.role === "user") this.renderUserMessage(msg);
-          else await this.renderStoredAssistantMessage(msg.content, i === lastAssistant, msg.toolCalls);
-        }
+        await this.renderHistory(history);
         this.scrollToBottom();
       } else {
         this.renderWelcome();

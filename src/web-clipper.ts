@@ -284,7 +284,8 @@ Rules:
       `If the source is not in ${langName}, translate it as well. ${outputLanguageInstruction(lang)}` +
       `\n\nURL: ${url}\nTitle: ${title}\n\nContent:\n${body}`;
 
-    const result = await client.converseLight(userPrompt, systemPrompt, this.plugin.settings.maxTokens);
+    // 긴 글도 다 요약하도록 출력 상한을 두지 않는다(null: 모델의 최대 출력).
+    const result = await client.converseLight(userPrompt, systemPrompt, null);
     return result.text;
   }
 

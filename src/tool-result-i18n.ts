@@ -63,8 +63,29 @@ export const TOOL_I18N = {
     emptyFolder: "The folder is empty.",
     noActiveNote: "No note is currently open.",
     pathHeader: (path: string, content: string) => `Path: ${path}\n\n${content}`,
+    noteCut: (next: number, total: number, headings: string, heading?: string) =>
+      heading !== undefined
+        ? `[This section was cut at character ${next} of ${total}. To read the rest, call read_note with this path, heading "${heading}" and offset ${next}.]`
+        : `[This note was cut at character ${next} of ${total}. To read the rest, call read_note with this path and offset ${next}` +
+          (headings ? `, or with one of these headings: ${headings}` : "") +
+          ".]",
+    readNotesPaths: (max: number) => `paths must list 1 to ${max} note paths. Nothing was read.`,
+    noteReadFailed: (path: string, reason: string) => `Could not read: ${path} (${reason})`,
+    notesDeferred: (paths: string) =>
+      `Not read yet because this call reached its size limit. Read them with another read_notes call: ${paths}`,
     headingNotFound: (heading: string, available: string) =>
       `Heading "${heading}" was not found in this note. Headings: ${available}`,
+    pdfCut: (page: number, rest: string, offset: number) =>
+      `[This PDF was cut in page ${page}. To read the rest, call read_note with pages "${rest}"` +
+      (offset > 0 ? ` and offset ${offset}` : "") +
+      ".]",
+    offsetInvalid: (raw: string) => `offset must be a whole number of characters, 0 or more: ${raw}`,
+    offsetPastEnd: (offset: number) => `offset ${offset} is past the end of the text. Nothing is left to read.`,
+    pdfPages: (raw: string, pageCount: number) =>
+      `pages must be a page or a page range within 1-${pageCount}, like "3" or "3-10": ${raw}`,
+    pdfNoText: (path: string) =>
+      `No text could be read from this PDF (it may be a scanned image): ${path}. Tell the user; if their model reads PDF attachments, they can attach the file in the chat instead.`,
+    notReadable: (path: string) => `read_note reads notes, text files and PDFs only: ${path}`,
 
     // ---- 템플릿 ----
     templateFolderMissing: (folder: string) =>
@@ -181,8 +202,29 @@ export const TOOL_I18N = {
     emptyFolder: "빈 폴더입니다.",
     noActiveNote: "현재 열려있는 노트가 없습니다.",
     pathHeader: (path: string, content: string) => `경로: ${path}\n\n${content}`,
+    noteCut: (next: number, total: number, headings: string, heading?: string) =>
+      heading !== undefined
+        ? `[절이 길어 ${total}자 중 ${next}자까지 보냈습니다. 나머지를 읽으려면 read_note 를 이 경로와 다음 인자로 부르세요: heading "${heading}", offset ${next}]`
+        : `[노트가 길어 ${total}자 중 ${next}자까지 보냈습니다. 나머지를 읽으려면 read_note 를 이 경로와 다음 인자로 부르세요: offset ${next}` +
+          (headings ? `. 헤딩으로 나눠 읽어도 됩니다: ${headings}` : "") +
+          "]",
+    readNotesPaths: (max: number) => `paths 에는 노트 경로를 1~${max}개 넣어야 합니다. 아무것도 읽지 않았습니다.`,
+    noteReadFailed: (path: string, reason: string) => `읽지 못했습니다: ${path} (${reason})`,
+    notesDeferred: (paths: string) =>
+      `한 번에 보낼 수 있는 양을 넘어 아직 읽지 않았습니다. read_notes 를 한 번 더 불러 읽으세요: ${paths}`,
     headingNotFound: (heading: string, available: string) =>
       `이 노트에 "${heading}" 헤딩이 없습니다. 헤딩 목록: ${available}`,
+    pdfCut: (page: number, rest: string, offset: number) =>
+      `[PDF 가 길어 ${page}쪽에서 잘랐습니다. 나머지를 읽으려면 read_note 를 다음 인자로 부르세요: pages "${rest}"` +
+      (offset > 0 ? `, offset ${offset}` : "") +
+      "]",
+    offsetInvalid: (raw: string) => `offset 에는 0 이상의 정수(글자 위치)를 넣어야 합니다: ${raw}`,
+    offsetPastEnd: (offset: number) => `offset ${offset} 은(는) 글의 끝을 넘습니다. 더 읽을 글이 없습니다.`,
+    pdfPages: (raw: string, pageCount: number) =>
+      `pages 에는 1~${pageCount} 안의 쪽이나 쪽 범위를 "3", "3-10" 처럼 넣어야 합니다: ${raw}`,
+    pdfNoText: (path: string) =>
+      `이 PDF 에서 읽을 글이 없습니다(스캔한 이미지일 수 있습니다): ${path}. 사용자에게 알리세요. 쓰는 모델이 PDF 첨부를 읽는다면 채팅에 파일을 첨부하면 됩니다.`,
+    notReadable: (path: string) => `read_note 는 노트·텍스트 파일·PDF 만 읽습니다: ${path}`,
 
     templateFolderMissing: (folder: string) =>
       `템플릿 폴더가 없습니다: ${folder}\n템플릿을 저장하면 자동으로 생성됩니다.`,
@@ -294,8 +336,30 @@ export const TOOL_I18N = {
     emptyFolder: "空のフォルダです。",
     noActiveNote: "現在開いているノートがありません。",
     pathHeader: (path: string, content: string) => `パス: ${path}\n\n${content}`,
+    noteCut: (next: number, total: number, headings: string, heading?: string) =>
+      heading !== undefined
+        ? `[節が長いため、${total}文字のうち${next}文字目までを送りました。続きは read_note をこのパスと次の引数で呼んで読んでください: heading "${heading}", offset ${next}]`
+        : `[ノートが長いため、${total}文字のうち${next}文字目までを送りました。続きは read_note をこのパスと次の引数で呼んで読んでください: offset ${next}` +
+          (headings ? `。見出しで分けて読むこともできます: ${headings}` : "") +
+          "]",
+    readNotesPaths: (max: number) =>
+      `paths にはノートのパスを 1〜${max} 個指定する必要があります。何も読み込んでいません。`,
+    noteReadFailed: (path: string, reason: string) => `読み込めませんでした: ${path} (${reason})`,
+    notesDeferred: (paths: string) =>
+      `一度に送れる量を超えたため、まだ読み込んでいません。read_notes をもう一度呼んで読んでください: ${paths}`,
     headingNotFound: (heading: string, available: string) =>
       `このノートに見出し「${heading}」はありません。見出し一覧: ${available}`,
+    pdfCut: (page: number, rest: string, offset: number) =>
+      `[PDF が長いため ${page} ページで切りました。続きは read_note を次の引数で呼んで読んでください: pages "${rest}"` +
+      (offset > 0 ? `, offset ${offset}` : "") +
+      "]",
+    offsetInvalid: (raw: string) => `offset には 0 以上の整数(文字の位置)を指定してください: ${raw}`,
+    offsetPastEnd: (offset: number) => `offset ${offset} はテキストの終わりを超えています。これ以上読む部分はありません。`,
+    pdfPages: (raw: string, pageCount: number) =>
+      `pages には 1〜${pageCount} のページかページ範囲を "3" や "3-10" のように指定してください: ${raw}`,
+    pdfNoText: (path: string) =>
+      `この PDF からは読める文字がありません(スキャン画像の可能性があります): ${path}。ユーザーに伝えてください。使っているモデルが PDF 添付を読めるなら、チャットにファイルを添付できます。`,
+    notReadable: (path: string) => `read_note が読めるのはノート・テキストファイル・PDF だけです: ${path}`,
 
     templateFolderMissing: (folder: string) =>
       `テンプレートフォルダがありません: ${folder}\nテンプレートを保存すると自動的に作成されます。`,

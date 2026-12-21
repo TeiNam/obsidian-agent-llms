@@ -14,23 +14,6 @@ import type {
 	GeminiAssistantSettings,
 } from "./types";
 
-// === maxTokens 입력 정규화 ===
-
-/** maxTokens 허용 하한(1 미만은 무의미). */
-export const MIN_MAX_TOKENS = 1;
-/** maxTokens 허용 상한(과도한 출력 요청으로 인한 비용/오류 방지). */
-export const MAX_MAX_TOKENS = 200000;
-
-/**
- * maxTokens 입력값을 허용 범위([MIN_MAX_TOKENS, MAX_MAX_TOKENS])로 클램프한다.
- * 정수가 아니거나 유한하지 않은 값은 호출부에서 걸러지는 것을 전제로 하되,
- * 안전을 위해 비유한 입력은 하한으로 수렴시킨다.
- */
-export function clampMaxTokens(value: number): number {
-	if (!Number.isFinite(value)) return MIN_MAX_TOKENS;
-	return Math.max(MIN_MAX_TOKENS, Math.min(MAX_MAX_TOKENS, Math.trunc(value)));
-}
-
 // === 임베딩 구성 시그니처 ===
 
 /**

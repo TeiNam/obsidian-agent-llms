@@ -1,7 +1,8 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import * as fc from "fast-check";
 import { TFile } from "obsidian";
-import { ToolExecutor, SEARCH_RESULT_I18N } from "./obsidian-tools";
+import { ToolExecutor } from "./obsidian-tools";
+import { SEARCH_RESULT_I18N } from "./search-result-i18n";
 import type { VaultIndexer, GraphRagResult, GraphRagSearchItem } from "./vault-indexer";
 import { TOOL_I18N } from "./tool-result-i18n";
 
@@ -266,6 +267,8 @@ describe("검색 결과 절 발췌", () => {
     headings?: Array<{ heading: string; level: number; position: { start: { offset: number } } }>;
     /** 같은 노트를 맞은 결과 수. 결과당 발췌 상한이 결과 수를 따르는지 볼 때 쓴다. */
     count?: number;
+    /** 노트 읽기가 실패하게 한다. */
+    readFails?: boolean;
   }
 
   /** 노트 한 개를 가진 앱과, 그 노트를 맞은 결과(기본 한 개)를 돌려주는 인덱서. */
@@ -280,7 +283,13 @@ describe("검색 결과 절 발췌", () => {
         position: { start: { offset: m.index ?? 0 } },
       }));
     const app = {
-      vault: { getAbstractFileByPath: () => file, cachedRead: async () => content },
+      vault: {
+        getAbstractFileByPath: () => file,
+        cachedRead: async () => {
+          if (options.readFails) throw new Error("읽기 실패");
+          return content;
+        },
+      },
       metadataCache: { getFileCache: () => ({ headings }) },
     } as any;
     const item: GraphRagSearchItem = {
@@ -321,6 +330,67 @@ describe("검색 결과 절 발췌", () => {
 
     expect(rendered).not.toContain("note#설치");
     expect(rendered).toContain("npm i");
+  });
+
+  it("코드 펜스 안 # 주석에서 맞았는데 같은 이름의 진짜 헤딩이 따로 있으면, 그 헤딩을 인용하지 않는다", async () => {
+    // 청커는 펜스 안 `# 진행` 주석을 헤딩으로 센다. 노트에 `## 진행` 이 따로 있으면 예전에는
+    // 맞은 글이 없는 그 절을 인용 앵커로 보였다.
+    const note =
+      "## 진행\n실제 진행 상황을 적은 문단입니다.\n## 코드\n```bash\n# 진행\necho \"배포 스크립트를 실행한다\"\n```\n";
+    // Obsidian 은 펜스 안 줄을 헤딩으로 치지 않는다.
+    const headings = [
+      { heading: "진행", level: 2, position: { start: { offset: 0 } } },
+      { heading: "코드", level: 2, position: { start: { offset: note.indexOf("## 코드") } } },
+    ];
+    const executor = executorWithNote(
+      note,
+      { heading: "진행", matchedText: "# 진행\necho \"배포 스크립트를 실행한다\"" },
+      { headings }
+    );
+
+    const rendered = await executor.execute("search_vault", { query: "x" });
+
+    expect(rendered).not.toContain("note#진행");
+    expect(rendered).toContain("배포 스크립트를 실행한다");
+  });
+
+  it("펜스 안 # 주석 줄이 진짜 헤딩 줄과 겹쳐도, 맞은 글이 그 절에 없으면 인용하지 않는다", async () => {
+    // `# 배포 진행 상황` 은 `## 배포 진행 상황` 줄의 일부라, 예전에는 주석 줄 하나로 그 절에서 온 것처럼 보였다.
+    const note =
+      "## 배포 진행 상황\n실제 배포 진행을 적은 문단입니다.\n## 코드\n```bash\n# 배포 진행 상황\necho \"배포 스크립트를 실행한다\"\n```\n";
+    const headings = [
+      { heading: "배포 진행 상황", level: 2, position: { start: { offset: 0 } } },
+      { heading: "코드", level: 2, position: { start: { offset: note.indexOf("## 코드") } } },
+    ];
+    const executor = executorWithNote(
+      note,
+      { heading: "배포 진행 상황", matchedText: "# 배포 진행 상황\necho \"배포 스크립트를 실행한다\"" },
+      { headings }
+    );
+
+    const rendered = await executor.execute("search_vault", { query: "x" });
+
+    expect(rendered).not.toContain("note#배포 진행 상황");
+    expect(rendered).toContain("배포 스크립트를 실행한다");
+  });
+
+  it("맞은 글이 다음 절로 넘어가도 시작한 절의 헤딩은 인용 앵커로 남긴다", async () => {
+    // 청크는 크기로 잘려 절 경계를 넘는다. 맞은 글 전체가 한 절에 없다고 헤딩을 지우면 안 된다.
+    const executor = executorWithNote(NOTE, { heading: "결론", matchedText: "나".repeat(300) + "\n## 다음\n다음 절" });
+
+    const rendered = await executor.execute("search_vault", { query: "x" });
+
+    expect(rendered).toContain("[[folder/note#결론]]");
+  });
+
+  it("노트를 읽지 못하면 헤딩을 지우지 않고 맞은 청크 본문을 보인다", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const executor = executorWithNote(NOTE, { heading: "결론", matchedText: "맞은 청크 본문입니다" }, { readFails: true });
+    const rendered = await executor.execute("search_vault", { query: "x" });
+    expect(rendered).toContain("[[folder/note#결론]]");
+    expect(rendered).toContain("맞은 청크 본문입니다");
+    expect(errorSpy).toHaveBeenCalled();
+    errorSpy.mockRestore();
   });
 
   it("결과가 많아 결과당 상한이 줄면 그보다 긴 절은 통째로 보이지 않는다", async () => {

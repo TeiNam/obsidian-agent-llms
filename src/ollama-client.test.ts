@@ -36,7 +36,6 @@ function makeSettings(
 		ollamaEmbeddingModel: "nomic-embed-text",
 		systemPrompt: "SYS",
 		enabledSkills: [],
-		maxTokens: 2048,
 		effort: "medium",
 		...overrides,
 	};
@@ -503,5 +502,42 @@ describe("OllamaClient", () => {
 			const opts = requestUrlMock.mock.calls[0][0];
 			expect(opts.url).toBe("http://localhost:11434/api/embeddings");
 		});
+	});
+});
+
+// 최대 토큰 설정을 없앴다. 채팅은 모델이 낼 수 있는 만큼 답한다.
+describe("OllamaClient 출력 상한", () => {
+	it("채팅 요청은 입력 예산에서 남긴 답의 몫(이름으로 모르는 모델은 32,000토큰)까지만 답하게 한다", async () => {
+		// num_predict 를 빼면 Ollama 는 제한 없이(-1) 답해, 같은 말을 되풀이하는 모델이 멈추지 않았다.
+		const fetchMock = vi.fn().mockResolvedValue(makeStreamResponse([ndjsonLine({ done: true, done_reason: "stop" })]));
+		vi.stubGlobal("fetch", fetchMock);
+
+		await new OllamaClient(makeSettings()).converse([], []);
+
+		const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+		expect(body.options.num_predict).toBe(32_000);
+	});
+
+	it("답하기 전에 서버가 띄운 문맥 길이를 읽었으면 답의 몫을 그 1/4 로 줄인다", async () => {
+		// 4K 문맥에 32,000토큰을 남기면 입력 자리가 없다.
+		requestUrlMock.mockResolvedValue({ status: 200, json: { models: [{ name: "small:latest", context_length: 4096 }] } });
+		const fetchMock = vi.fn().mockResolvedValue(makeStreamResponse([ndjsonLine({ done: true, done_reason: "stop" })]));
+		vi.stubGlobal("fetch", fetchMock);
+		const client = new OllamaClient(makeSettings({ ollamaChatModel: "small" }));
+
+		await client.refreshContextWindow();
+		await client.converse([], []);
+
+		expect(requestUrlMock.mock.calls[0][0].url).toBe("http://localhost:11434/api/ps");
+		expect(JSON.parse(fetchMock.mock.calls[0][1].body).options.num_predict).toBe(1024);
+	});
+
+	it("경량 호출에 null 을 주면 num_predict 를 싣지 않는다", async () => {
+		requestUrlMock.mockResolvedValue({ status: 200, json: { message: { content: "x" } } });
+
+		await new OllamaClient(makeSettings()).converseLight("q", "s", null);
+
+		const body = JSON.parse(requestUrlMock.mock.calls[0][0].body);
+		expect(body.options?.num_predict).toBeUndefined();
 	});
 });
