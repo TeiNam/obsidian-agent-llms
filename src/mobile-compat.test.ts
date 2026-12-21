@@ -467,6 +467,39 @@ describe("모바일 배포 번들", () => {
     vi.restoreAllMocks();
   });
 
+  it("답을 받는 중에 새 대화를 열면 응답을 멈추고, 그 답을 새 대화에 넣지 않는다", async () => {
+    // 예전에는 응답이 끝까지 돌아, 지난 대화의 답이 새 대화의 기록에 들어갔다.
+    const { plugin } = runtime();
+    await plugin.onload();
+    const view = plugin.registerView.mock.calls[0][1]({});
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let seenSignal: AbortSignal | undefined;
+    plugin.aiClient.converse = vi.fn(async (_m: unknown, _t: unknown, onTextDelta: (d: string) => void, signal: AbortSignal) => {
+      seenSignal = signal;
+      onTextDelta("지난 대화의 답");
+      await gate;
+      if (signal.aborted) throw Object.assign(new Error("The operation was aborted."), { name: "AbortError" });
+      return { stopReason: "end_turn", contentBlocks: [{ type: "text", text: "지난 대화의 답" }] };
+    });
+    vi.spyOn(plugin, "saveCurrentAsSession").mockResolvedValue(undefined);
+    Object.assign(view, {
+      messages: [{ role: "user", content: "질문" }], messagesEl: element(),
+      setGenerating: vi.fn(), addAssistantLabel: vi.fn(), scrollToBottom: vi.fn(), renderWelcome: vi.fn(),
+      appendCitationWarning: vi.fn(), updateContextRing: vi.fn(),
+    });
+
+    const generating = view.generateResponse();
+    await vi.waitFor(() => expect(seenSignal).toBeDefined());
+    await view.startNewChat();
+    release();
+    await generating;
+
+    expect(seenSignal?.aborted).toBe(true);
+    expect(view.messages).toEqual([]);
+    vi.restoreAllMocks();
+  });
+
   it("응답이 실패해도 보낸 질문은 대화 기록에 남는다", async () => {
     // 예전에는 응답이 끝나야(completeResponse) 기록을 저장해, 오류가 나면 질문까지 사라졌다.
     const { plugin } = runtime();

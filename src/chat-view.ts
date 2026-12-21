@@ -320,6 +320,7 @@ export class ChatView extends ItemView {
       const controller = new AbortController();
       this.abortController = controller;
       const startTime = Date.now();
+      const conversation = this.messages;
 
       // 어시스턴트 메시지 컨테이너
       const msgEl = this.messagesEl.createDiv({ cls: "ba-message ba-message-assistant" });
@@ -359,7 +360,7 @@ export class ChatView extends ItemView {
         if (error !== undefined) this.showError(contentEl, error);
         this.showLoopLimit(contentEl, end);
         // 중지한 답도 받은 데까지 기록에 남긴다.
-        this.completeResponse(msgEl, text, startTime, toolCalls);
+        this.completeResponse(msgEl, text, startTime, toolCalls, conversation);
       } catch (error) {
         this.showError(contentEl, error);
       } finally {
@@ -393,7 +394,7 @@ export class ChatView extends ItemView {
   }
 
   /** 인용 검증·응답 시간·재생성 버튼을 붙이고, 받은 텍스트와 쓴 도구를 대화 기록에 남긴다. */
-  private completeResponse(msgEl: HTMLElement, text: string, startTime: number, toolCalls: ToolCallRecord[]): void {
+  private completeResponse(msgEl: HTMLElement, text: string, startTime: number, toolCalls: ToolCallRecord[], conversation: ChatMessage[]): void {
     // 인용 검증 — 모델이 지어낸 노트 경로를 표시한다.
     this.appendCitationWarning(msgEl, text);
 
@@ -409,6 +410,8 @@ export class ChatView extends ItemView {
       }
     });
 
+    // 답을 받는 사이 새 대화를 열었거나 다른 대화를 불러왔으면, 그 대화에 이 답을 넣지 않는다.
+    if (this.messages !== conversation) return;
     // 최종 텍스트와 쓴 도구를 히스토리에 저장. 도구만 쓰고 끝난 답도 남는다(chat-memory.ts).
     const answer = assistantRecord(text, toolCalls, Date.now());
     if (answer) this.messages.push(answer);
@@ -691,6 +694,7 @@ export class ChatView extends ItemView {
 
   // 설정 탭의 "히스토리 전체 삭제"에서도 호출하므로 공개 메서드다.
   async clearChat(): Promise<void> {
+          this.handleStop();
           this.messages = [];
           this.messagesEl.empty();
           this.renderWelcome();
@@ -722,6 +726,7 @@ export class ChatView extends ItemView {
 
   // 세션 복원
   private async loadSession(session: ChatSession): Promise<void> {
+    this.handleStop();
     // 현재 대화가 있으면 먼저 저장
     if (this.messages.length > 0) {
       await this.plugin.saveCurrentAsSession(this.messages);
@@ -743,13 +748,8 @@ export class ChatView extends ItemView {
 
   private setGenerating(generating: boolean): void {
     this.isGenerating = generating;
-    if (generating) {
-      this.sendBtn.addClass("ba-disabled");
-      this.stopBtn.addClass("visible");
-    } else {
-      this.sendBtn.removeClass("ba-disabled");
-      this.stopBtn.removeClass("visible");
-    }
+    this.sendBtn.toggleClass("ba-disabled", generating);
+    this.stopBtn.toggleClass("visible", generating);
   }
 
   /** 응답이 인용한 노트 경로 중 볼트에서 찾을 수 없는 것을 경고로 덧붙인다 (chat-message-render.ts). */
