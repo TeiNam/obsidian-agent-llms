@@ -51,6 +51,7 @@ import { IndexStore } from "./index-store";
 import { confirmIndexVault } from "./modals/index-confirm-modal";
 import { createMetadataSource } from "./obsidian-metadata-source";
 import { connectMcpServers, readMcpConfigText, writeMcpConfig, type McpConnectResult } from "./mcp-config-store";
+import { chatReadLimits } from "./chat-request";
 
 /** 서로 다른 파일의 증분 인덱싱 동시 실행 수. 같은 파일은 큐가 직렬화한다. */
 const INDEX_CONCURRENCY = 2;
@@ -170,6 +171,7 @@ export default class GeminiAssistantPlugin extends Plugin {
       () => this.aiClient,
       () => this.settings.language,
       this.aiChangeLedger,
+      () => chatReadLimits(this.settings),
     );
 
     // Second Brain 스케줄러 초기화 (수동 명령 + onLayoutReady 자동 트리거)

@@ -7,8 +7,8 @@ import { Notice } from "obsidian";
 import type GeminiAssistantPlugin from "./main";
 import type { ChatMessage, ConverseMessage, GeminiAssistantSettings, ToolDefinition } from "./types";
 import type { ViewLang } from "./chat-view-i18n";
-import { contextWindowFor, trimConversationHistory } from "./token-trimmer";
-import { TEXT_ATTACHMENT_MAX_CHARS } from "./file-extension-utils";
+import { contextWindowFor, messageTokenBudget, trimConversationHistory } from "./token-trimmer";
+import { attachmentShownLengths, readLimitsFor, type ReadLimits } from "./note-reader";
 import { activeChatModelId, supportsAttachmentFormat } from "./provider-utils";
 import { messageTextForModel } from "./chat-memory";
 
@@ -17,6 +17,8 @@ export interface ContextPrefixInput {
   attachedFiles: ReadonlyMap<string, string>;
   /** 자동으로 붙은 열린 노트의 경로. 없으면 null */
   autoAttachedPath: string | null;
+  /** 첨부마다, 그리고 모두 합쳐 보낼 글자 수 상한(chatReadLimits) */
+  limits: ReadLimits;
   t: ViewLang;
 }
 
@@ -34,6 +36,16 @@ export function getModelContextWindow(settings: GeminiAssistantSettings): number
   return contextWindowFor(activeChatModelId(settings));
 }
 
+/** 대화 메시지에 쓸 수 있는 토큰. 대화 자르기와 노트 읽기 한도가 같은 값에서 나온다. */
+export function chatTokenBudget(settings: GeminiAssistantSettings, tools: readonly ToolDefinition[]): number {
+  return messageTokenBudget(tools, getModelContextWindow(settings), settings.maxTokens);
+}
+
+/** 고른 모델의 문맥에 맞춘 노트·첨부 읽기 한도. 도구 정의 몫은 빼지 않는다(어림값이라 차이가 작다). */
+export function chatReadLimits(settings: GeminiAssistantSettings): ReadLimits {
+  return readLimitsFor(chatTokenBudget(settings, []));
+}
+
 /**
  * 컨텍스트 윈도우 초과를 방지하기 위해 오래된 메시지를 제거합니다.
  * 핵심 로직은 token-trimmer.ts에 분리되어 있습니다.
@@ -47,7 +59,7 @@ export function trimMessages(
 }
 
 // 메시지에 첨부 파일 컨텍스트 주입
-export function buildContextPrefix({ webSearchEnabled, attachedFiles, autoAttachedPath, t }: ContextPrefixInput): string {
+export function buildContextPrefix({ webSearchEnabled, attachedFiles, autoAttachedPath, limits, t }: ContextPrefixInput): string {
   const parts: string[] = [];
 
   // 웹 서치 활성화 시 지시 추가
@@ -56,16 +68,16 @@ export function buildContextPrefix({ webSearchEnabled, attachedFiles, autoAttach
   }
 
   // 첨부 파일 컨텍스트
+  const shownLengths = attachmentShownLengths(attachedFiles, limits);
   for (const [path, content] of attachedFiles) {
     // 자동 마운트된 현재 노트는 "열린 노트" 라벨로 구분
     const label = path === autoAttachedPath
       ? t.activeNoteLabel(path)
       : t.attachedFileLabel(path);
     // 한도를 넘으면 앞부분만 보낸다. 잘린 사실을 적지 않으면 모델은 전체를 본 것처럼 답한다.
-    const truncatedNote = content.length > TEXT_ATTACHMENT_MAX_CHARS
-      ? `\n${t.attachmentTruncated(TEXT_ATTACHMENT_MAX_CHARS, content.length)}`
-      : "";
-    parts.push(`${label}\n${content.slice(0, TEXT_ATTACHMENT_MAX_CHARS)}${truncatedNote}`);
+    const shown = shownLengths.get(path) ?? content.length;
+    const truncatedNote = shown < content.length ? `\n${t.attachmentTruncated(shown, content.length)}` : "";
+    parts.push(`${label}\n${content.slice(0, shown)}${truncatedNote}`);
   }
 
   if (parts.length === 0) return "";

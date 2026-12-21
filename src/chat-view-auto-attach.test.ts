@@ -88,6 +88,8 @@ describe("ChatView 메시지 복사", () => {
 import { TFile } from "obsidian";
 import { ChatView } from "./chat-view";
 import { VIEW_I18N } from "./chat-view-i18n";
+import { chatReadLimits } from "./chat-request";
+import { DEFAULT_SETTINGS } from "./types";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -208,12 +210,16 @@ describe("ChatView 로컬 파일 첨부", () => {
 });
 
 describe("ChatView 첨부 텍스트 잘림 안내", () => {
-  const long = "A".repeat(8000) + "Z".repeat(1500);
+  // 한도는 고른 모델의 문맥에서 나온다. 기본 Gemini 모델(1M)의 노트 한도를 넘는 첨부로 잰다.
+  const settings = { ...DEFAULT_SETTINGS, language: "ko" as const };
+  const { noteChars } = chatReadLimits(settings);
+  const long = "A".repeat(noteChars) + "Z".repeat(1500);
+  const total = noteChars + 1500;
 
   function contextView(files: Record<string, string>) {
     const view = Object.create(ChatView.prototype) as any;
     Object.assign(view, {
-      plugin: { settings: { language: "ko" } },
+      plugin: { settings },
       webSearchEnabled: false,
       attachedFiles: new Map(Object.entries(files)),
       attachedBinaryFiles: new Map(),
@@ -228,9 +234,9 @@ describe("ChatView 첨부 텍스트 잘림 안내", () => {
   it("한도를 넘는 첨부는 앞부분만 보내고 잘린 사실을 프롬프트에 적는다", () => {
     const prefix: string = contextView({ "long.md": long }).buildContextPrefix();
 
-    expect(prefix).toContain("A".repeat(8000));
+    expect(prefix).toContain("A".repeat(noteChars));
     expect(prefix).not.toContain("Z");
-    expect(prefix).toContain(VIEW_I18N.ko.attachmentTruncated(8000, 9500));
+    expect(prefix).toContain(VIEW_I18N.ko.attachmentTruncated(noteChars, total));
   });
 
   it("한도 이하 첨부는 잘림 안내 없이 그대로 보낸다", () => {
@@ -245,7 +251,7 @@ describe("ChatView 첨부 텍스트 잘림 안내", () => {
     view.renderFileChips();
 
     expect(ariaLabels(view.fileChipContainer)).toContain(
-      VIEW_I18N.ko.attachmentTruncatedChip(8000, 9500),
+      VIEW_I18N.ko.attachmentTruncatedChip(noteChars, total),
     );
   });
 

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { TFile } from "obsidian";
 import { ToolExecutor } from "./obsidian-tools";
-import { READ_NOTE_MAX_CHARS, READ_NOTES_MAX_PATHS } from "./note-reader";
+import { DEFAULT_READ_LIMITS, READ_NOTES_MAX_PATHS, type ReadLimits } from "./note-reader";
 import { TOOL_I18N } from "./tool-result-i18n";
 import { isToolError } from "./tool-failure-tracker";
 
@@ -31,8 +31,11 @@ function appWithNotes(notes: Record<string, string>): any {
   };
 }
 
-function executorFor(notes: Record<string, string>): ToolExecutor {
-  return new ToolExecutor(appWithNotes(notes), {} as any, () => "templates");
+const READ_NOTE_MAX_CHARS = DEFAULT_READ_LIMITS.noteChars;
+
+function executorFor(notes: Record<string, string>, limits?: ReadLimits): ToolExecutor {
+  const getLimits = limits ? () => limits : undefined;
+  return new ToolExecutor(appWithNotes(notes), {} as any, () => "templates", undefined, undefined, undefined, undefined, getLimits);
 }
 
 describe("read_note 길이 상한", () => {
@@ -53,6 +56,13 @@ describe("read_note 길이 상한", () => {
 
     expect(result.length).toBeLessThan(READ_NOTE_MAX_CHARS + 500);
     expect(result).toContain("characters");
+  });
+
+  it("모델 문맥이 크면 그만큼 더 읽는다", async () => {
+    const limits = { noteChars: READ_NOTE_MAX_CHARS * 2, bundleChars: READ_NOTE_MAX_CHARS * 4 };
+    const result = await executorFor({ "long.md": LONG }, limits).execute("read_note", { path: "long.md" });
+
+    expect(result).toContain("끝 문장");
   });
 
   it("상한 이하 노트는 그대로 보낸다", async () => {
@@ -100,6 +110,16 @@ describe("read_notes", () => {
     expect(result).not.toContain("Path: c.md");
     // 순서를 지켜야 "나머지"가 분명하다. 짧은 d 도 미룬다.
     expect(result).toContain(TOOL_I18N.en.notesDeferred("c.md, d.md"));
+  });
+
+  it("한 번에 보내는 양도 모델 문맥 한도를 따른다", async () => {
+    const notes = { "a.md": "가".repeat(900), "b.md": "나".repeat(900) };
+    const result = await executorFor(notes, { noteChars: 1_000, bundleChars: 1_500 }).execute("read_notes", {
+      paths: ["a.md", "b.md"],
+    });
+
+    expect(result).toContain("[1/1] Path: a.md");
+    expect(result).toContain(TOOL_I18N.en.notesDeferred("b.md"));
   });
 
   it("같은 경로를 두 번 넘겨도 한 번만 읽는다", async () => {

@@ -5,7 +5,7 @@
 import type { ChatMessage } from "./types";
 import type { ViewLang } from "./chat-view-i18n";
 import { CHARS_PER_TOKEN } from "./token-trimmer";
-import { TEXT_ATTACHMENT_MAX_CHARS } from "./file-extension-utils";
+import { attachmentShownLengths, type ReadLimits } from "./note-reader";
 import { messageTextForModel } from "./chat-memory";
 
 export interface ContextRing {
@@ -20,6 +20,8 @@ export interface ContextUsage {
   messages: readonly ChatMessage[];
   attachedFiles: ReadonlyMap<string, string>;
   attachedBinaryFiles: ReadonlyMap<string, ArrayBuffer>;
+  /** 텍스트 첨부를 보낼 때 자르는 한도. 보내는 만큼만 센다 */
+  limits: ReadLimits;
   /** 입력창에 쓰고 있는 글 */
   input: string;
   systemPrompt: string;
@@ -81,8 +83,8 @@ export function estimateContextTokens(usage: ContextUsage): number {
   }
 
   // 텍스트 첨부 파일
-  for (const content of usage.attachedFiles.values()) {
-    totalChars += Math.min(content.length, TEXT_ATTACHMENT_MAX_CHARS);
+  for (const shown of attachmentShownLengths(usage.attachedFiles, usage.limits).values()) {
+    totalChars += shown;
   }
 
   // 바이너리 첨부 파일 (이미지: ~765토큰, 문서: 바이트/3 추정)

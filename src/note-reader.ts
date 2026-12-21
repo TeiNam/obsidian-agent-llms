@@ -2,11 +2,45 @@
 
 import type { SectionHeading } from "./note-section";
 
+import { CHARS_PER_TOKEN } from "./token-trimmer";
+
 /**
- * 노트 하나에서 모델에 보내는 최대 글자 수. 도구 결과는 한 답 안에서 줄지 않고 라운드마다 다시 가므로,
- * 책 한 권을 붙여 넣은 노트 하나가 그 답의 문맥을 다 채우지 않게 한다.
+ * 모델에 보내는 노트 글자 수 상한. noteChars 는 노트(첨부) 하나, bundleChars 는 read_notes 한 번(첨부 전체)이다.
+ * 도구 결과는 한 답 안에서 줄지 않고 라운드마다 다시 가므로, 노트 하나가 그 답의 문맥을 다 채우지 않게 한다.
  */
-export const READ_NOTE_MAX_CHARS = 40_000;
+export interface ReadLimits {
+  noteChars: number;
+  bundleChars: number;
+}
+
+/** 문맥이 작은 모델에도 보장하는 한도. 묶음이 노트 하나보다 커야 첫 노트가 늘 들어간다. */
+export const DEFAULT_READ_LIMITS: ReadLimits = { noteChars: 40_000, bundleChars: 100_000 };
+
+/** 대화 예산(토큰)에 맞춘 한도. 노트 하나는 예산의 1/4, 한 번에 읽는 묶음은 1/2 까지 쓴다. */
+export function readLimitsFor(budgetTokens: number): ReadLimits {
+  if (!Number.isFinite(budgetTokens)) return DEFAULT_READ_LIMITS;
+  const chars = budgetTokens * CHARS_PER_TOKEN;
+  return {
+    noteChars: Math.max(DEFAULT_READ_LIMITS.noteChars, Math.floor(chars / 4)),
+    bundleChars: Math.max(DEFAULT_READ_LIMITS.bundleChars, Math.floor(chars / 2)),
+  };
+}
+
+/** 첨부(경로 → 본문)마다 보낼 앞부분 길이. 파일마다 노트 한도, 모두 합쳐 묶음 한도까지다. */
+export function attachmentShownLengths(
+  files: ReadonlyMap<string, string>,
+  limits: ReadLimits
+): Map<string, number> {
+  let left = limits.bundleChars;
+  return new Map(
+    [...files].map(([path, text]) => {
+      const shown = Math.min(text.length, limits.noteChars, left);
+      left -= shown;
+      return [path, shown] as const;
+    })
+  );
+}
+
 /** 잘린 노트 안내에 적는 헤딩 수 */
 const CUT_HEADINGS_SHOWN = 50;
 
@@ -19,13 +53,14 @@ export type NoteCutNotice = (kept: number, total: number, headings: string) => s
  */
 export function capNoteText(
   text: string,
+  maxChars: number,
   headingsOf: () => readonly SectionHeading[],
   notice: NoteCutNotice
 ): string {
-  if (text.length <= READ_NOTE_MAX_CHARS) return text;
-  const code = text.charCodeAt(READ_NOTE_MAX_CHARS - 1);
+  if (text.length <= maxChars) return text;
+  const code = text.charCodeAt(maxChars - 1);
   // 이모지 같은 글자를 반으로 쪼개지 않는다.
-  const kept = code >= 0xd800 && code <= 0xdbff ? READ_NOTE_MAX_CHARS - 1 : READ_NOTE_MAX_CHARS;
+  const kept = code >= 0xd800 && code <= 0xdbff ? maxChars - 1 : maxChars;
   const headings = headingsOf();
   const next = headings.findIndex((h) => h.offset >= kept);
   // 잘린 자리가 든 절부터. 첫 헤딩 앞에서 잘렸으면 첫 헤딩부터다.
@@ -37,8 +72,6 @@ export function capNoteText(
 
 /** read_notes 한 번에 받는 경로 수 */
 export const READ_NOTES_MAX_PATHS = 50;
-/** read_notes 한 번에 보내는 글자 수. 넘치는 노트는 다음 호출로 미룬다. 노트 하나 상한보다 커야 첫 노트가 늘 들어간다. */
-export const READ_NOTES_MAX_TOTAL_CHARS = 100_000;
 
 /** read_notes 의 paths 인자. 문자열 경로 1~최대 개수가 아니면 null. 겹치는 경로는 한 번만 읽는다. */
 export function notePaths(raw: unknown): string[] | null {
@@ -54,10 +87,11 @@ export type NoteRead = { path: string; text: string } | { path: string; problem:
 /**
  * 읽은 노트들을 한 도구 결과로 묶는다. 하나도 못 읽었으면 isError.
  *
- * 합이 상한을 넘는 지점부터는 뒤 노트를 모두 미룬다. 순서를 지켜야 "나머지를 다시 읽으라"가 분명하다.
+ * 합이 maxChars 를 넘는 지점부터는 뒤 노트를 모두 미룬다. 순서를 지켜야 "나머지를 다시 읽으라"가 분명하다.
  */
 export function bundleNotes(
   reads: readonly NoteRead[],
+  maxChars: number,
   deferredNotice: (paths: string) => string
 ): { text: string; isError: boolean } {
   const blocks: string[] = [];
@@ -67,7 +101,7 @@ export function bundleNotes(
   for (const read of reads) {
     if ("problem" in read) {
       problems.push(read.problem);
-    } else if (deferred.length > 0 || (blocks.length > 0 && used + read.text.length > READ_NOTES_MAX_TOTAL_CHARS)) {
+    } else if (deferred.length > 0 || (blocks.length > 0 && used + read.text.length > maxChars)) {
       deferred.push(read.path);
     } else {
       blocks.push(read.text);

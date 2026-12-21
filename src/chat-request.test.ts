@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildConverseMessages, hasWebSearchMcp, trimMessages } from "./chat-request";
+import { buildConverseMessages, chatReadLimits, hasWebSearchMcp, trimMessages } from "./chat-request";
+import { DEFAULT_READ_LIMITS } from "./note-reader";
 import { VIEW_I18N } from "./chat-view-i18n";
 import { DEFAULT_SETTINGS, type ChatMessage, type ConverseMessage } from "./types";
 
@@ -89,5 +90,18 @@ describe("trimMessages", () => {
     trimMessages(converse, [], { ...DEFAULT_SETTINGS, aiBackend: "openai", openaiChatModel: "gpt-4o-mini" });
 
     expect(converse.length).toBeLessThan(messages.length);
+  });
+});
+
+describe("chatReadLimits", () => {
+  it("고른 모델의 문맥이 클수록 노트·첨부를 더 많이 읽는다", () => {
+    const onBedrock = (bedrockChatModel: string) => chatReadLimits({ ...DEFAULT_SETTINGS, aiBackend: "bedrock", bedrockChatModel });
+
+    const big = onBedrock("global.anthropic.claude-opus-5-5");
+    const legacy = onBedrock("global.anthropic.claude-opus-4-5-20251101-v1:0");
+
+    expect(big.noteChars).toBeGreaterThan(legacy.noteChars);
+    expect(legacy.noteChars).toBeGreaterThan(DEFAULT_READ_LIMITS.noteChars);
+    expect(big.bundleChars).toBeGreaterThan(big.noteChars);
   });
 });

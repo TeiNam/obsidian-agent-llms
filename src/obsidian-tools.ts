@@ -14,7 +14,15 @@ import { SecondBrainToolHandlers } from "./second-brain/tool-handlers";
 import { ensureWithinFolder, escapesVault } from "./second-brain/vault-path-guard";
 import { planNoteEdit, type NoteEditPlan } from "./note-edit";
 import { hasHeading, headingSections, type SectionHeading } from "./note-section";
-import { bundleNotes, capNoteText, notePaths, READ_NOTES_MAX_PATHS, type NoteRead } from "./note-reader";
+import {
+  bundleNotes,
+  capNoteText,
+  DEFAULT_READ_LIMITS,
+  notePaths,
+  READ_NOTES_MAX_PATHS,
+  type NoteRead,
+  type ReadLimits,
+} from "./note-reader";
 import { getErrorMessage } from "./error-utils";
 import { MATCHED_TEXT_MAX_CHARS } from "./index-search";
 import { withoutWindowMarks } from "./graph-rag/lexical-search";
@@ -113,6 +121,8 @@ export class ToolExecutor {
   private getSecondBrain?: () => SecondBrainSettings;
   private getLocale?: () => Locale;
   private changeLedger?: AiChangeLedger;
+  // 노트를 읽을 때의 글자 수 상한. 고른 모델의 문맥 한도에 따라 바뀌므로 읽을 때마다 묻는다.
+  private getReadLimits?: () => ReadLimits;
   // Second Brain 도구 호출은 이 처리기가 실행한다.
   private readonly secondBrainTools: SecondBrainToolHandlers;
 
@@ -125,6 +135,7 @@ export class ToolExecutor {
     getAiClient?: () => IAiClient,
     getLocale?: () => Locale,
     changeLedger?: AiChangeLedger,
+    getReadLimits?: () => ReadLimits,
   ) {
     this.app = app;
     this.indexer = indexer;
@@ -132,6 +143,7 @@ export class ToolExecutor {
     this.getSecondBrain = getSecondBrain;
     this.getLocale = getLocale;
     this.changeLedger = changeLedger;
+    this.getReadLimits = getReadLimits;
     this.secondBrainTools = new SecondBrainToolHandlers(app, indexer, getSecondBrain, getAiClient, getLocale);
   }
 
@@ -150,6 +162,10 @@ export class ToolExecutor {
    * 예외는 `TOOLS`의 `description`이다. 시스템 프롬프트에만 들어가고 화면에 뜨지 않아
    * 번역할 이유가 없다.
    */
+  private get readLimits(): ReadLimits {
+    return this.getReadLimits?.() ?? DEFAULT_READ_LIMITS;
+  }
+
   private get tt(): ToolLabels {
     return toolI18n(this.getLocale?.());
   }
@@ -431,7 +447,7 @@ export class ToolExecutor {
     const content = await this.app.vault.cachedRead(file);
     // 파일명을 마크다운 제목으로 붙이면 edit_note의 find에 가짜 원문이 섞인다.
     if (!heading?.trim()) {
-      return this.tt.pathHeader(file.path, capNoteText(content, () => this.noteHeadings(file), this.tt.noteCut));
+      return this.tt.pathHeader(file.path, this.capWhole(file, content));
     }
 
     // 헤딩을 받으면 그 절만 준다. 검색 결과의 인용 헤딩으로, 노트를 통째로 열지 않고 근거를 읽게 한다.
@@ -442,7 +458,10 @@ export class ToolExecutor {
       return this.toolError(this.tt.headingNotFound(heading, available));
     }
     // 절들을 이어 붙인 글이라 헤딩 offset 이 맞지 않는다. 이어 읽을 헤딩은 안내하지 않는다.
-    return this.tt.pathHeader(file.path, capNoteText(sections.join("\n\n"), () => [], this.tt.noteCut));
+    return this.tt.pathHeader(
+      file.path,
+      capNoteText(sections.join("\n\n"), this.readLimits.noteChars, () => [], this.tt.noteCut)
+    );
   }
 
   /** 노트 여러 개를 한 번에 통째로 읽는다. 하나라도 읽으면 성공이고, 못 읽은 노트는 끝에 적는다. */
@@ -450,8 +469,13 @@ export class ToolExecutor {
     const paths = notePaths(raw);
     if (paths === null) return this.toolError(this.tt.readNotesPaths(READ_NOTES_MAX_PATHS));
     const reads = await Promise.all(paths.map((path) => this.readForBundle(path)));
-    const bundle = bundleNotes(reads, this.tt.notesDeferred);
+    const bundle = bundleNotes(reads, this.readLimits.bundleChars, this.tt.notesDeferred);
     return bundle.isError ? this.toolError(bundle.text) : bundle.text;
+  }
+
+  /** 노트 전체를 상한까지 자르고, 잘렸으면 이어 읽을 헤딩을 붙인다. */
+  private capWhole(file: TFile, content: string): string {
+    return capNoteText(content, this.readLimits.noteChars, () => this.noteHeadings(file), this.tt.noteCut);
   }
 
   private async readForBundle(path: string): Promise<NoteRead> {
@@ -459,7 +483,7 @@ export class ToolExecutor {
     if (!(file instanceof TFile)) return { path, problem: this.tt.notFound(path) };
     try {
       const content = await this.app.vault.cachedRead(file);
-      return { path, text: this.tt.pathHeader(file.path, capNoteText(content, () => this.noteHeadings(file), this.tt.noteCut)) };
+      return { path, text: this.tt.pathHeader(file.path, this.capWhole(file, content)) };
     } catch (error) {
       // 노트 하나를 못 읽었다고 묶음 전체를 실패시키지 않는다.
       console.error("[obsidian-tools] read_notes 노트 읽기 실패:", path, error);

@@ -20,6 +20,7 @@ import {
   backendHasNativeWebSearch,
   buildContextPrefix,
   buildConverseMessages,
+  chatReadLimits,
   getModelContextWindow,
   hasWebSearchMcp,
   trimMessages,
@@ -505,6 +506,7 @@ export class ChatView extends ItemView {
       contextRow: this.contextRow,
       attachedFiles: this.attachedFiles,
       attachedBinaryFiles: this.attachedBinaryFiles,
+      limits: chatReadLimits(this.plugin.settings),
       t: this.t,
       onRemoveAll: () => this.removeAllFileContexts(),
       onRemove: (path) => this.removeFileContext(path),
@@ -533,6 +535,7 @@ export class ChatView extends ItemView {
       webSearchEnabled: this.webSearchEnabled,
       attachedFiles: this.attachedFiles,
       autoAttachedPath: this.autoAttachedPath,
+      limits: chatReadLimits(this.plugin.settings),
       t: this.t,
     });
   }
@@ -592,6 +595,7 @@ export class ChatView extends ItemView {
       messages: this.messages,
       attachedFiles: this.attachedFiles,
       attachedBinaryFiles: this.attachedBinaryFiles,
+      limits: chatReadLimits(this.plugin.settings),
       input: this.inputEl.value,
       systemPrompt: this.plugin.settings.systemPrompt,
       t: this.t,

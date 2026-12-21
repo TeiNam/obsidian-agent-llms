@@ -6,11 +6,8 @@ import { Notice, TFile, setIcon } from "obsidian";
 import type { App, Component } from "obsidian";
 import type { GeminiAssistantSettings } from "./types";
 import type { ViewLang } from "./chat-view-i18n";
-import {
-  ALLOWED_TEXT_EXTENSIONS,
-  isAllowedTextExtension,
-  TEXT_ATTACHMENT_MAX_CHARS,
-} from "./file-extension-utils";
+import { ALLOWED_TEXT_EXTENSIONS, isAllowedTextExtension } from "./file-extension-utils";
+import { attachmentShownLengths, type ReadLimits } from "./note-reader";
 import {
   supportsAttachmentFormat,
   attachmentKindOf,
@@ -30,6 +27,8 @@ export interface FileChipsInput {
   contextRow: HTMLElement;
   attachedFiles: ReadonlyMap<string, string>;
   attachedBinaryFiles: ReadonlyMap<string, ArrayBuffer>;
+  /** 텍스트 첨부를 보낼 때 자르는 한도. 잘리는 첨부의 칩에 표시를 단다 */
+  limits: ReadLimits;
   t: ViewLang;
   onRemoveAll: () => void;
   onRemove: (path: string) => void;
@@ -42,11 +41,13 @@ export function renderFileChips({
   contextRow,
   attachedFiles,
   attachedBinaryFiles,
+  limits,
   t,
   onRemoveAll,
   onRemove,
 }: FileChipsInput): void {
   container.empty();
+  const shownLengths = attachmentShownLengths(attachedFiles, limits);
 
   const allPaths = new Set([
     ...attachedFiles.keys(),
@@ -86,11 +87,12 @@ export function renderFileChips({
 
     // 프롬프트에 앞부분만 들어가는 첨부는 칩에서도 알린다.
     const text = attachedFiles.get(path);
-    if (text !== undefined && text.length > TEXT_ATTACHMENT_MAX_CHARS) {
+    const shown = shownLengths.get(path);
+    if (text !== undefined && shown !== undefined && shown < text.length) {
       const truncatedEl = chip.createDiv({
         cls: "ba-file-chip-icon",
         attr: {
-          "aria-label": t.attachmentTruncatedChip(TEXT_ATTACHMENT_MAX_CHARS, text.length),
+          "aria-label": t.attachmentTruncatedChip(shown, text.length),
         },
       });
       setIcon(truncatedEl, "scissors");
