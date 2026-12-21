@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import { MAX_TOOL_ROUNDS, ROUND_LIMIT_INSTRUCTION, runAgentLoop, type AgentLoopHooks } from "./agent-loop";
+import {
+  MAX_TOOL_ROUNDS,
+  ROUND_LIMIT_INSTRUCTION,
+  TOOL_FAILURE_INSTRUCTION,
+  runAgentLoop,
+  type AgentLoopHooks,
+} from "./agent-loop";
 import { formatToolError } from "./tool-failure-tracker";
-import type { ConverseMessage, ConverseResult, ToolDefinition } from "./types";
+import type { ContentBlockToolUse, ConverseMessage, ConverseResult, ToolDefinition } from "./types";
 
 const textReply = (text: string): ConverseResult => ({
   stopReason: "end_turn",
@@ -243,11 +249,62 @@ describe("runAgentLoop", () => {
     errorSpy.mockRestore();
   });
 
-  it("같은 도구가 거듭 실패하면 tool-failures 로 끝난다", async () => {
-    const client = fakeClient(toolReply("edit_note", "a"), toolReply("edit_note", "b"), toolReply("edit_note", "c"));
+  it("한 응답의 도구 호출이 연달아 실패해도 그 응답의 호출은 끝까지 실행하고, 모은 결과로 한 번 더 답한다", async () => {
+    // 노트 여러 개를 한 번에 읽다 없는 경로가 3개 이어져도, 읽은 노트를 버리지 않고 그것으로 답한다.
+    const paths = ["01.md", "02.md", "03.md", "04.md", "05.md"];
+    const batch: ConverseResult = {
+      stopReason: "tool_use",
+      contentBlocks: paths.map((path, i) => ({ type: "tool_use" as const, toolUseId: `r${i}`, name: "read_note", input: { path } })),
+    };
+    const missing = new Set(["02.md", "03.md", "04.md"]);
+    const client = fakeClient(batch, textReply("읽은 노트로 쓴 요약"));
+    const hooks = makeHooks({
+      executeTool: vi.fn(async (block: ContentBlockToolUse) =>
+        missing.has(String(block.input.path)) ? formatToolError("노트가 없습니다") : "본문"
+      ),
+    });
+
+    await expect(run(client, hooks, new AbortController(), true)).resolves.toMatchObject({
+      text: "읽은 노트로 쓴 요약",
+      end: "tool-failures-answered",
+    });
+    expect(hooks.executeTool).toHaveBeenCalledTimes(paths.length);
+    expect(client.converse).toHaveBeenCalledTimes(2);
+    const finalTurn = client.requests[1].at(-1)!;
+    expect(finalTurn.content.filter((block) => typeof block === "object" && block !== null && "toolResult" in block)).toHaveLength(
+      paths.length
+    );
+    expect(finalTurn.content.at(-1)).toEqual({ text: TOOL_FAILURE_INSTRUCTION });
+    expect(client.converse.mock.calls[1][4]).toBe(false);
+  });
+
+  it("같은 도구가 거듭 실패하면 도구를 더 실행하지 않고, 마지막 답에서도 도구만 부르면 tool-failures 로 끝난다", async () => {
+    const client = fakeClient(
+      toolReply("edit_note", "a"),
+      toolReply("edit_note", "b"),
+      toolReply("edit_note", "c"),
+      toolReply("edit_note", "d")
+    );
     const hooks = makeHooks({ executeTool: vi.fn(async () => formatToolError("찾는 문자열이 없습니다")) });
 
     await expect(run(client, hooks)).resolves.toMatchObject({ text: "", end: "tool-failures" });
-    expect(client.converse).toHaveBeenCalledTimes(3);
+    expect(client.converse).toHaveBeenCalledTimes(4);
+    expect(hooks.executeTool).toHaveBeenCalledTimes(3);
+    expect(client.requests[3].at(-1)!.content.at(-1)).toEqual({ text: TOOL_FAILURE_INSTRUCTION });
+  });
+
+  it("도구 실패 한도 뒤 마지막 답 호출이 실패하면 tool-failures 로 끝나고 도구 기록을 남긴다", async () => {
+    const client = fakeClient(toolReply("edit_note", "a"), toolReply("edit_note", "b"), toolReply("edit_note", "c"), async () => {
+      throw new Error("API error 400");
+    });
+    const hooks = makeHooks({ executeTool: vi.fn(async () => formatToolError("찾는 문자열이 없습니다")) });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const result = await run(client, hooks);
+
+    expect(result).toMatchObject({ text: "", end: "tool-failures" });
+    expect(result.toolCalls).toHaveLength(3);
+    expect(errorSpy).toHaveBeenCalled();
+    errorSpy.mockRestore();
   });
 });

@@ -53,11 +53,15 @@ export function addRegenerateButton(footer: HTMLElement, t: ViewLang, onClick: (
  */
 export function renderLoopLimit(contentEl: HTMLElement, end: AgentLoopEnd, t: ViewLang): boolean {
   // 한도에서 모은 근거로 답을 썼다. 오류가 아니라 "근거가 덜 모였을 수 있다"는 안내다.
-  if (end === "round-limit-answered") {
-    contentEl.createDiv({ cls: "ba-citation-warning", text: t.toolRoundLimitAnswered(MAX_TOOL_ROUNDS) });
+  let notice: string | null = null;
+  if (end === "round-limit-answered") notice = t.toolRoundLimitAnswered(MAX_TOOL_ROUNDS);
+  else if (end === "tool-failures-answered") notice = t.toolFailuresAnswered;
+  if (notice !== null) {
+    contentEl.createDiv({ cls: "ba-citation-warning", text: notice });
     return true;
   }
   let message: string;
+  // 도구 실패 한도 뒤 마지막 호출에서도 답을 마치지 못했다.
   if (end === "tool-failures") message = t.toolConsecutiveFailures;
   // 라운드 한도 뒤 마지막 호출에서도 답을 마치지 못했다(빈 답·도구 호출·호출 실패).
   else if (end === "round-limit") message = t.toolRoundLimit(MAX_TOOL_ROUNDS);

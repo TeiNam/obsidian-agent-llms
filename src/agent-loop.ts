@@ -18,7 +18,7 @@ import type {
 
 /** 무한 루프 방지용 도구 라운드 상한. 닿으면 도구를 실행하지 않는 마지막 호출로 답을 받는다(answerFromGathered). */
 export const MAX_TOOL_ROUNDS = 10;
-/** 연속 또는 같은 도구의 실패 허용 횟수 */
+/** 연속 또는 같은 도구의 실패 허용 횟수. 닿으면 그 응답의 도구 호출까지만 실행하고 마지막 답을 받는다. */
 export const MAX_TOOL_FAILURES = 3;
 
 /** 라운드 한도에 닿았을 때 마지막 도구 결과 뒤에 붙이는 지시. */
@@ -28,14 +28,47 @@ export const ROUND_LIMIT_INSTRUCTION =
   "Do not present anything as coming from the vault unless it appears above, " +
   "and say clearly what you could not find and what could be searched next.";
 
+/** 도구 실패가 한도에 닿았을 때 마지막 도구 결과 뒤에 붙이는 지시. */
+export const TOOL_FAILURE_INSTRUCTION =
+  "Several tool calls have failed. Do not call any more tools. " +
+  "Answer the user's question now with what you have gathered above. " +
+  "Do not present anything as coming from the vault unless it appears above, " +
+  "and say clearly which steps failed and what could be tried next.";
+
 /**
  * - done: 모델이 도구 없이 답을 마쳤다
  * - aborted: 사용자가 중지했다. 그때까지 받은 텍스트는 남긴다
  * - round-limit: 도구 호출이 상한까지 이어졌고, 마지막 호출에서도 답을 마치지 못했다(빈 답·도구 호출·호출 실패)
  * - round-limit-answered: 한도에 닿아 모은 근거로 마지막 답을 썼다
- * - tool-failures: 도구 실패가 한도를 넘었다
+ * - tool-failures: 도구 실패가 한도를 넘었고, 마지막 호출에서도 답을 마치지 못했다
+ * - tool-failures-answered: 도구 실패가 한도를 넘어 모은 근거로 마지막 답을 썼다
  */
-export type AgentLoopEnd = "done" | "aborted" | "round-limit" | "round-limit-answered" | "tool-failures";
+export type AgentLoopEnd =
+  | "done"
+  | "aborted"
+  | "round-limit"
+  | "round-limit-answered"
+  | "tool-failures"
+  | "tool-failures-answered";
+
+/** 도구를 더 실행하지 않고 마지막 답을 받는 경우마다 붙일 지시와, 답했는지에 따른 끝 상태 */
+interface FinalAnswerCase {
+  instruction: string;
+  answered: AgentLoopEnd;
+  unanswered: AgentLoopEnd;
+}
+
+const ROUND_LIMIT_CASE: FinalAnswerCase = {
+  instruction: ROUND_LIMIT_INSTRUCTION,
+  answered: "round-limit-answered",
+  unanswered: "round-limit",
+};
+
+const TOOL_FAILURE_CASE: FinalAnswerCase = {
+  instruction: TOOL_FAILURE_INSTRUCTION,
+  answered: "tool-failures-answered",
+  unanswered: "tool-failures",
+};
 
 export interface AgentLoopHooks {
   /** 텍스트 조각이 왔다. 스트리밍 표시에 쓴다. */
@@ -110,17 +143,17 @@ async function converseRound(
 }
 
 /**
- * 마지막 메시지(도구 결과)에 한도 지시를 붙인 새 대화. 원래 대화는 바꾸지 않는다.
+ * 마지막 메시지(도구 결과)에 지시를 붙인 새 대화. 원래 대화는 바꾸지 않는다.
  * 새 사용자 메시지로 넣지 않는 이유: 사용자·어시스턴트 역할이 번갈아야 하는 API 가 있다(Bedrock 등).
  */
-function withRoundLimitInstruction(conversation: readonly ConverseMessage[]): ConverseMessage[] {
+function withInstruction(conversation: readonly ConverseMessage[], instruction: string): ConverseMessage[] {
   const last = conversation.at(-1);
   if (!last) return [...conversation];
-  return [...conversation.slice(0, -1), { ...last, content: [...last.content, { text: ROUND_LIMIT_INSTRUCTION }] }];
+  return [...conversation.slice(0, -1), { ...last, content: [...last.content, { text: instruction }] }];
 }
 
 /**
- * 라운드 한도에 닿았을 때, 모은 도구 결과만으로 마지막 답을 한 번 받는다.
+ * 라운드 한도나 도구 실패 한도에 닿았을 때, 모은 도구 결과만으로 마지막 답을 한 번 받는다.
  *
  * 예전에는 여기서 바로 끝내, 모델이 마지막 도구 결과를 보지 못한 채 답 없이 멈췄다.
  * - 도구 정의는 그대로 넘긴다. Bedrock Converse 는 대화에 toolUse 가 있으면 toolConfig 를 요구한다.
@@ -129,20 +162,21 @@ function withRoundLimitInstruction(conversation: readonly ConverseMessage[]): Co
  */
 async function answerFromGathered(
   conversation: readonly ConverseMessage[],
-  options: AgentLoopOptions
+  options: AgentLoopOptions,
+  finalCase: FinalAnswerCase
 ): Promise<{ roundText: string; end: AgentLoopEnd }> {
   try {
-    const request = withRoundLimitInstruction(conversation);
+    const request = withInstruction(conversation, finalCase.instruction);
     const { roundText, result } = await converseRound(request, { ...options, webSearch: false });
     if (result === null) return { roundText, end: "aborted" };
     // 글 뒤에 도구를 부른 응답("더 찾아보겠습니다")은 답을 마친 게 아니다. 예전 한도 안내를 띄운다.
     const isAnswered = roundText.trim() !== "" && toolUseBlocks(result).length === 0;
-    return { roundText, end: isAnswered ? "round-limit-answered" : "round-limit" };
+    return { roundText, end: isAnswered ? finalCase.answered : finalCase.unanswered };
   } catch (error) {
-    // 마지막 답은 덤이다. 실패해도(컨텍스트 초과 등) 10라운드 동안의 기록은 예전처럼 남긴다.
+    // 마지막 답은 덤이다. 실패해도(컨텍스트 초과 등) 그때까지의 도구 기록은 예전처럼 남긴다.
     // 던지면 채팅 뷰가 응답을 기록하지 않아, 모델이 다음 턴에 한 일을 모른다.
     console.error("[agent-loop] 도구 한도 뒤 마지막 답 호출 실패:", error);
-    return { roundText: "", end: "round-limit" };
+    return { roundText: "", end: finalCase.unanswered };
   }
 }
 
@@ -154,6 +188,11 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
   const toolCalls: ToolCallRecord[] = [];
   // 끝나는 길이 여럿이라 결과는 여기서만 만든다.
   const finish = (end: AgentLoopEnd): AgentLoopResult => ({ text, end, toolCalls });
+  const answerAndFinish = async (finalCase: FinalAnswerCase): Promise<AgentLoopResult> => {
+    const final = await answerFromGathered(conversation, options, finalCase);
+    text += final.roundText;
+    return finish(final.end);
+  };
 
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
     if (signal.aborted) return finish("aborted");
@@ -167,6 +206,7 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
     if (blocks.length === 0) return finish("done");
 
     const toolResults: unknown[] = [];
+    let hasTooManyFailures = false;
     for (const block of blocks) {
       if (signal.aborted) return finish("aborted");
       const output = await hooks.executeTool(block, signal);
@@ -176,15 +216,16 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
       if (signal.aborted) return finish("aborted");
       const tracked = updateToolFailureState(failures, block.name, output, MAX_TOOL_FAILURES);
       failures = tracked.state;
+      if (tracked.shouldStop) hasTooManyFailures = true;
       toolResults.push({ toolResult: { toolUseId: block.toolUseId, name: block.name, content: [{ text: output }] } });
-      if (tracked.shouldStop) return finish("tool-failures");
     }
 
     conversation.push({ role: "user", content: toolResults });
     hooks.onNextRound();
+    // 실패 한도에 닿아도 이 응답의 호출은 끝까지 실행하고 다음 라운드만 막는다.
+    // 예전에는 노트 20개를 한 번에 읽다 없는 경로 3개가 이어지면, 읽은 노트까지 버리고 답 없이 멈췄다.
+    if (hasTooManyFailures) return answerAndFinish(TOOL_FAILURE_CASE);
   }
 
-  const final = await answerFromGathered(conversation, options);
-  text += final.roundText;
-  return finish(final.end);
+  return answerAndFinish(ROUND_LIMIT_CASE);
 }
