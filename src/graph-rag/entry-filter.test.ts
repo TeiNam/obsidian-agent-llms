@@ -149,6 +149,25 @@ describe("normalizeSearchFilter", () => {
     expect(out.filter.properties).toBeUndefined();
     expect(out.problems[0]).toContain("key=value");
   });
+
+  it("범위 조건 값이 숫자도 YYYY-MM-DD 날짜도 아니면 아무것도 안 맞는 대신 문제로 보고한다", () => {
+    const out = normalizeSearchFilter({ properties: ["date>=지난달", "date<2026-12", "rating>true"] });
+
+    expect(out.filter.properties).toBeUndefined();
+    expect(out.problems).toHaveLength(3);
+    expect(out.problems[0]).toContain("YYYY-MM-DD");
+    expect(out.problems[0]).toContain("date>=지난달");
+    expect(normalizeSearchFilter({ properties: ["date>=지난달"] }, "ko").problems[0]).toContain("숫자나");
+  });
+
+  it("범위 조건은 숫자, YYYY-MM-DD, 시각이 붙은 날짜, 따옴표로 감싼 날짜를 받는다", () => {
+    const out = normalizeSearchFilter({
+      properties: ["count>3", "date>=2026-12-01", "date<=2026-12-31T23:00", "date<'2027-01-01'"],
+    });
+
+    expect(out.problems).toEqual([]);
+    expect(out.filter.properties).toHaveLength(4);
+  });
 });
 
 describe("parsePropertyFilter", () => {

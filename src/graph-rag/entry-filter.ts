@@ -10,6 +10,7 @@ import type { Locale, VaultIndexEntry } from "../types";
 
 const j = (value: unknown): string => JSON.stringify(value);
 const OPERATORS = "=, !=, >, >=, <, <=, ~";
+const RANGE_OPERATORS = ">, >=, <, <=";
 
 /** 필터 검증 오류와 조건 요약 문구. 도구 결과로 채팅에 그대로 보이므로 사용자 언어를 따른다. */
 export const ENTRY_FILTER_I18N = {
@@ -24,6 +25,8 @@ export const ENTRY_FILTER_I18N = {
     propertyItemNotString: (v: unknown) => `properties items must be strings: ${j(v)}`,
     propertyFormat: (v: string) =>
       `A property condition must look like "key=value": ${v} (supported: ${OPERATORS})`,
+    rangeValue: (v: string) =>
+      `A range condition (${RANGE_OPERATORS}) needs a number or a YYYY-MM-DD date: ${v}`,
     dateFormat: (key: string, v: unknown) => `${key} must be "YYYY-MM-DD" (got: ${j(v)}).`,
     rangeInverted: (after: string, before: string) =>
       `modifiedAfter (${after}) is later than modifiedBefore (${before}).`,
@@ -47,6 +50,8 @@ export const ENTRY_FILTER_I18N = {
     propertyItemNotString: (v: unknown) => `properties의 원소는 문자열이어야 합니다: ${j(v)}`,
     propertyFormat: (v: string) =>
       `속성 조건은 "키=값" 형식이어야 합니다: ${v} (지원: ${OPERATORS})`,
+    rangeValue: (v: string) =>
+      `범위 조건(${RANGE_OPERATORS})의 값은 숫자나 YYYY-MM-DD 날짜여야 합니다: ${v}`,
     dateFormat: (key: string, v: unknown) =>
       `${key}는 "YYYY-MM-DD" 형식이어야 합니다 (받은 값: ${j(v)}).`,
     rangeInverted: (after: string, before: string) =>
@@ -71,6 +76,8 @@ export const ENTRY_FILTER_I18N = {
     propertyItemNotString: (v: unknown) => `properties の要素は文字列である必要があります: ${j(v)}`,
     propertyFormat: (v: string) =>
       `プロパティ条件は "キー=値" の形式である必要があります: ${v} (対応: ${OPERATORS})`,
+    rangeValue: (v: string) =>
+      `範囲条件 (${RANGE_OPERATORS}) の値は数値か YYYY-MM-DD 形式の日付である必要があります: ${v}`,
     dateFormat: (key: string, v: unknown) =>
       `${key} は "YYYY-MM-DD" 形式である必要があります (受け取った値: ${j(v)})。`,
     rangeInverted: (after: string, before: string) =>
@@ -272,6 +279,11 @@ export function normalizeSearchFilter(
           problems.push(t.propertyFormat(value));
           continue;
         }
+        // 범위 비교는 숫자끼리·날짜끼리만 한다. 다른 값은 어떤 노트와도 맞지 않아 조용한 0건이 된다.
+        if (isRangeOperator(condition.operator) && !isRangeValue(condition.value)) {
+          problems.push(t.rangeValue(value));
+          continue;
+        }
         parsed.push(condition);
       }
       if (parsed.length > 0) filter.properties = parsed;
@@ -392,6 +404,15 @@ function numericValue(value: unknown): number | null {
 function isoDateValue(value: unknown): string | null {
   if (typeof value !== "string") return null;
   return ISO_DATE_PREFIX.exec(value.trim())?.[1] ?? null;
+}
+
+function isRangeOperator(operator: PropertyOperator): boolean {
+  return operator === ">" || operator === ">=" || operator === "<" || operator === "<=";
+}
+
+/** 범위 조건의 기준값이 될 수 있는지. rangeOrder 가 비교하는 두 종류와 같다. */
+function isRangeValue(value: PropertyFilter["value"]): boolean {
+  return numericValue(value) !== null || isoDateValue(value) !== null;
 }
 
 /** 범위 조건에서 실제 값이 기준보다 작은지·같은지·큰지(음수·0·양수). 숫자끼리, 날짜끼리만 비교한다. */
