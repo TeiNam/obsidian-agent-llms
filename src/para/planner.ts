@@ -8,7 +8,7 @@ import { isAbortError, throwIfAborted } from "../abort-utils";
 import { getErrorMessage } from "../error-utils";
 import type { GeminiAssistantSettings, IAiClient, VaultIndexEntry } from "../types";
 import type { ParaMoveProposal } from "./apply";
-import { type FolderItem, topLevelFolderItems, unplacedNotes } from "./candidates";
+import { type FolderItem, type ParaScope, topLevelFolderItems, unplacedNotes } from "./candidates";
 import {
   askJudge,
   categoryOptions,
@@ -20,9 +20,9 @@ import {
   notePrompt,
   rootOptions,
 } from "./judge";
-import { buildNeighborPool, findSuspects, neighborCandidates, noteVectorFor, type NeighborPool } from "./neighbors";
+import { buildNeighborPool, findSuspects, neighborCandidates, noteVectorFor, type NeighborPool, type Suspect } from "./neighbors";
 import { isPathTaken, isWithinFolder, protectionDisplay, type ProtectionDisplay, type VaultPaths, vaultPathsOf } from "./protection";
-import { scanProtectedPaths } from "./protection-scan";
+import { type ProtectionScan, scanProtectedPaths } from "./protection-scan";
 import {
   detectParaRoots,
   type DuplicateRoot,
@@ -84,8 +84,8 @@ interface JudgeItem {
   kind: "folder" | "note";
   from: string;
   name: string;
-  options: JudgeOption[];
-  buildPrompt(): Promise<string>;
+  /** 묻기 직전에 본문을 읽고 고를 값을 정한다. 판단하는 항목만 비용을 낸다. */
+  prepare(): Promise<{ prompt: string; options: JudgeOption[] }>;
 }
 
 interface RunState {
@@ -122,21 +122,23 @@ function folderItem(folder: FolderItem, roots: ParaRoots): JudgeItem {
     kind: "folder",
     from: folder.path,
     name: folder.name,
-    options: categoryOptions(roots),
-    buildPrompt: async () => folderPrompt(folder, categoryOptions(roots)),
+    prepare: async () => {
+      const options = categoryOptions(roots);
+      return { prompt: folderPrompt(folder, options), options };
+    },
   };
 }
 
-function noteItem(app: App, file: TFile, options: JudgeOption[]): JudgeItem {
+function noteItem(app: App, file: TFile, optionsOf: () => JudgeOption[]): JudgeItem {
   return {
     phase: "notes",
     kind: "note",
     from: file.path,
     name: file.name,
-    options,
-    buildPrompt: async () => {
+    prepare: async () => {
       const excerpt = noteExcerpt(await app.vault.cachedRead(file));
-      return notePrompt({ path: file.path, title: file.basename, excerpt }, options);
+      const options = optionsOf();
+      return { prompt: notePrompt({ path: file.path, title: file.basename, excerpt }, options), options };
     },
   };
 }
@@ -155,6 +157,8 @@ interface Plannable {
   isCandidateGroup(group: string): boolean;
 }
 
+// shortcut: 이웃 계산은 노트 하나에 풀 전체를 훑는다(O(N·d)). 판단하는 항목만 LLM 호출 사이에서 치르므로
+//           화면이 멈추지 않는다. 풀이 아주 커져 한 번이 느려지면 근사 이웃 색인으로 바꾼다.
 function unplacedOptions(file: TFile, ctx: Plannable): JudgeOption[] {
   const own = ownRootOf(file.path, ctx.roots);
   const vector = noteVectorFor(ctx.entries.get(file.path), ctx.pool.dimension);
@@ -166,12 +170,16 @@ function unplacedOptions(file: TFile, ctx: Plannable): JudgeOption[] {
 /** 한 항목을 묻는다. 읽기·호출 실패는 결과로 돌려주고, 중지만 던진다. */
 async function judgeItem(host: ParaHost, item: JudgeItem, signal: AbortSignal): Promise<Outcome> {
   try {
-    const prompt = await item.buildPrompt();
+    const { prompt, options } = await item.prepare();
+    // 노트를 읽는 동안 중지됐으면 본문을 보내지 않는다
+    throwIfAborted(signal);
     // 백엔드를 바꾸면 aiClient 가 다시 할당되므로 호출할 때 읽는다
-    const reply = await askJudge(host.aiClient, prompt, item.options, host.settings.language);
+    const reply = await askJudge(host.aiClient, prompt, options, host.settings.language);
     return { kind: "reply", reply };
   } catch (error) {
-    if (isAbortError(error, signal)) throw error;
+    // 중지와 겹친 다른 오류도 중지로 끝낸다
+    throwIfAborted(signal);
+    if (isAbortError(error)) throw error;
     return { kind: "error", message: getErrorMessage(error) };
   }
 }
@@ -218,6 +226,51 @@ async function judgeAll(host: ParaHost, items: readonly JudgeItem[], paths: Vaul
   return state;
 }
 
+function buildJudgeItems(
+  app: App,
+  scope: ParaScope,
+  suspects: readonly Suspect[],
+  ctx: Plannable
+): JudgeItem[] {
+  const byPath = new Map(app.vault.getMarkdownFiles().map((file) => [file.path, file]));
+  const suspectItems = [...suspects]
+    .sort((a, b) => a.path.localeCompare(b.path))
+    .flatMap((suspect) => {
+      const file = byPath.get(suspect.path);
+      return file ? [noteItem(app, file, () => groupOptions(suspect.candidates))] : [];
+    });
+  return [
+    ...topLevelFolderItems(app, scope).map((folder) => folderItem(folder, ctx.roots)),
+    ...suspectItems,
+    ...unplacedNotes(app, scope).map((file) => noteItem(app, file, () => unplacedOptions(file, ctx))),
+  ];
+}
+
+function toRunPlan(
+  state: RunState,
+  scan: ProtectionScan,
+  pool: NeighborPool,
+  smallGroup: number,
+  roots: ParaRoots
+): ParaRunPlan {
+  return {
+    proposals: [...state.proposals],
+    missingRoots: missingRootNames(roots),
+    protection: protectionDisplay(scan.index),
+    unreadablePlugins: scan.unreadablePlugins,
+    skipped: {
+      noVector: pool.noVector,
+      smallGroup,
+      nameTaken: state.nameTaken,
+      llmFailed: state.llmFailed,
+      overLimit: state.overLimit,
+    },
+    kept: state.kept,
+    backendStop: state.backendStop,
+    errors: [...state.errors],
+  };
+}
+
 export async function planParaReorganize(host: ParaHost, options: ParaRunOptions): Promise<ParaRunResult> {
   const { app } = host;
   const { signal, onProgress } = options;
@@ -227,11 +280,9 @@ export async function planParaReorganize(host: ParaHost, options: ParaRunOptions
 
   const scan = await scanProtectedPaths(app, { ownSettings: host.settings, selfPluginId: host.manifest.id, roots });
   const { index, newNoteFolder } = scan;
-  const scope = { roots, protection: index, newNoteFolder };
-  const files = app.vault.getMarkdownFiles();
   const entries = host.indexer.getEntries();
   const pool = buildNeighborPool({
-    notes: files.map((file) => ({ path: file.path, title: file.basename })),
+    notes: app.vault.getMarkdownFiles().map((file) => ({ path: file.path, title: file.basename })),
     entries,
     roots,
     isLocked: (path) => index.isLocked(path),
@@ -250,37 +301,7 @@ export async function planParaReorganize(host: ParaHost, options: ParaRunOptions
   throwIfAborted(signal);
 
   const ctx: Plannable = { roots, pool, entries: new Map(entries.map((entry) => [entry.path, entry])), isCandidateGroup };
-  const byPath = new Map(files.map((file) => [file.path, file]));
-  const suspectItems = [...found.suspects]
-    .sort((a, b) => a.path.localeCompare(b.path))
-    .flatMap((suspect) => {
-      const file = byPath.get(suspect.path);
-      return file ? [noteItem(app, file, groupOptions(suspect.candidates))] : [];
-    });
-  const items = [
-    ...topLevelFolderItems(app, scope).map((folder) => folderItem(folder, roots)),
-    ...suspectItems,
-    ...unplacedNotes(app, scope).map((file) => noteItem(app, file, unplacedOptions(file, ctx))),
-  ];
+  const items = buildJudgeItems(app, { roots, protection: index, newNoteFolder }, found.suspects, ctx);
   const state = await judgeAll(host, items, vaultPathsOf(app), options);
-
-  return {
-    kind: "plan",
-    plan: {
-      proposals: [...state.proposals],
-      missingRoots: missingRootNames(roots),
-      protection: protectionDisplay(index),
-      unreadablePlugins: scan.unreadablePlugins,
-      skipped: {
-        noVector: pool.noVector,
-        smallGroup: found.smallGroup,
-        nameTaken: state.nameTaken,
-        llmFailed: state.llmFailed,
-        overLimit: state.overLimit,
-      },
-      kept: state.kept,
-      backendStop: state.backendStop,
-      errors: [...state.errors],
-    },
-  };
+  return { kind: "plan", plan: toRunPlan(state, scan, pool, found.smallGroup, roots) };
 }

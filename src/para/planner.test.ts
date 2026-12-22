@@ -166,3 +166,23 @@ it("벡터 없는 노트 수와 작은 폴더 노트 수를 넘겨준다", async
   const plan = await planOf(host);
   expect(plan.skipped).toMatchObject({ noVector: 1, smallGroup: 2 });
 });
+
+it("노트를 읽는 동안 중지하면 LLM 을 부르지 않고 AbortError 로 끝난다", async () => {
+  const controller = new AbortController();
+  const { fake, host, converseLight } = setup({ files: notes(3) }, () => choose("keep"));
+  (fake.app.vault as any).cachedRead = async () => {
+    controller.abort();
+    return "";
+  };
+  await expect(run(host, controller.signal)).rejects.toMatchObject({ name: "AbortError" });
+  expect(converseLight).not.toHaveBeenCalled();
+});
+
+it("중지한 뒤 백엔드 오류가 나도 AbortError 로 끝난다", async () => {
+  const controller = new AbortController();
+  const { host } = setup({ files: notes(3) }, () => {
+    controller.abort();
+    return new Error("503");
+  });
+  await expect(run(host, controller.signal)).rejects.toMatchObject({ name: "AbortError" });
+});
