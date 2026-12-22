@@ -1,4 +1,5 @@
 import type { Locale } from "../types";
+import { MIN_GROUP_NOTES } from "./neighbors";
 import { PARA_MAX_CLASSIFICATIONS } from "./planner";
 
 const MAX_CALLS = PARA_MAX_CLASSIFICATIONS;
@@ -53,9 +54,9 @@ const en = {
   },
   sourceNameMatch: (name: string) => `name matches ${name}`,
   skipNoVector: (n: number) => `Skipped ${n} notes that have no index vector. Update the index to check more.`,
-  skipSmallGroup: (n: number) => `Skipped ${n} folders that are too small to judge.`,
+  skipSmallGroup: (n: number) => `Skipped ${n} notes in folders with fewer than ${MIN_GROUP_NOTES} notes, which is too few to judge.`,
   skipNameTaken: (n: number) => `Skipped ${n} moves because the name is already taken.`,
-  skipLlmFailed: (n: number) => `Skipped ${n} items because the AI call failed.`,
+  skipLlmFailed: (n: number) => `Skipped ${n} items because the AI call failed or its answer could not be used.`,
   skipOverLimit: (limit: number, n: number) => `Skipped ${n} items over the limit of ${limit} AI calls.`,
   kept: (n: number) => `Left in place by the AI: ${n}`,
   unreadablePlugins: (n: number) =>
@@ -118,9 +119,9 @@ const ko: ParaText = {
   },
   sourceNameMatch: (name) => `이름 일치: ${name}`,
   skipNoVector: (n) => `색인 벡터가 없어 노트 ${n}개를 건너뛰었습니다. 색인을 갱신하면 더 볼 수 있습니다.`,
-  skipSmallGroup: (n) => `판단하기에 너무 작은 폴더 ${n}개를 건너뛰었습니다.`,
+  skipSmallGroup: (n) => `노트가 ${MIN_GROUP_NOTES}개 미만이라 판단할 수 없는 폴더에 있는 노트 ${n}개를 건너뛰었습니다.`,
   skipNameTaken: (n) => `같은 이름이 이미 있어 ${n}개 이동을 건너뛰었습니다.`,
-  skipLlmFailed: (n) => `AI 호출이 실패해 ${n}개를 건너뛰었습니다.`,
+  skipLlmFailed: (n) => `AI 호출이 실패했거나 답을 쓸 수 없어 ${n}개를 건너뛰었습니다.`,
   skipOverLimit: (limit, n) => `AI 호출 한도(${limit}번)를 넘어 ${n}개를 건너뛰었습니다.`,
   kept: (n) => `AI가 그대로 두기로 한 것 ${n}개`,
   unreadablePlugins: (n) => `${n}개 플러그인의 설정을 읽지 못해 그 폴더는 보호되지 않을 수 있습니다.`,
@@ -177,9 +178,9 @@ const ja: ParaText = {
   },
   sourceNameMatch: (name) => `名前が一致: ${name}`,
   skipNoVector: (n) => `インデックスのベクトルがないノート${n}件をスキップしました。インデックスを更新するとさらに確認できます。`,
-  skipSmallGroup: (n) => `判断するには小さすぎるフォルダー${n}件をスキップしました。`,
+  skipSmallGroup: (n) => `ノートが${MIN_GROUP_NOTES}件未満で判断できないフォルダーにあるノート${n}件をスキップしました。`,
   skipNameTaken: (n) => `同じ名前がすでにあるため、${n}件の移動をスキップしました。`,
-  skipLlmFailed: (n) => `AI の呼び出しに失敗したため、${n}件をスキップしました。`,
+  skipLlmFailed: (n) => `AI の呼び出しに失敗したか、回答を使えなかったため、${n}件をスキップしました。`,
   skipOverLimit: (limit, n) => `AI の呼び出し上限(${limit}回)を超えたため、${n}件をスキップしました。`,
   kept: (n) => `AIがそのままにしたもの: ${n}件`,
   unreadablePlugins: (n) => `${n}個のプラグインの設定を読めなかったため、そのフォルダーは保護されていない可能性があります。`,

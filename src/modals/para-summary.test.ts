@@ -3,6 +3,7 @@ import { fakeElement, textsOf } from "../__mocks__/fake-element";
 import { EMPTY_PLAN } from "../__mocks__/para-fixtures";
 import { paraText } from "../para/i18n";
 import type { ParaRunPlan } from "../para/planner";
+import { MIN_GROUP_NOTES } from "../para/neighbors";
 import { renderParaSummary } from "./para-summary";
 
 const t = paraText("en");
@@ -51,5 +52,17 @@ describe("renderParaSummary", () => {
       skipped: { noVector: 1, smallGroup: 1, nameTaken: 1, llmFailed: 1, overLimit: 1 },
     });
     expect(texts.join("\n")).not.toMatch(/[\uac00-\ud7a3]/);
+  });
+
+  // 건너뛴 줄은 실제로 세는 것과 맞아야 한다: 작은 폴더의 노트 수, 실패했거나 쓸 수 없는 답
+  it("건너뛴 줄이 세는 대상을 정확히 말한다", () => {
+    const small = { en: /notes/, ko: /노트/, ja: /ノート/ };
+    const failed = { en: /unusable|could not be used/, ko: /답을 쓸 수 없/, ja: /回答を使えなかった/ };
+    for (const locale of ["en", "ko", "ja"] as const) {
+      const text = paraText(locale);
+      expect(text.skipSmallGroup(2)).toMatch(small[locale]);
+      expect(text.skipSmallGroup(2)).toContain(String(MIN_GROUP_NOTES));
+      expect(text.skipLlmFailed(2)).toMatch(failed[locale]);
+    }
   });
 });
