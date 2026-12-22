@@ -1,0 +1,286 @@
+// ============================================
+// P.A.R.A 재배치 계획 — 폴더 → 의심 노트 → 자리 없는 노트
+// ============================================
+// 항목마다 LLM 을 한 번 부른다. 파일은 건드리지 않고, 사용자가 승인할 계획만 만든다.
+
+import type { App, TFile } from "obsidian";
+import { isAbortError, throwIfAborted } from "../abort-utils";
+import { getErrorMessage } from "../error-utils";
+import type { GeminiAssistantSettings, IAiClient, VaultIndexEntry } from "../types";
+import type { ParaMoveProposal } from "./apply";
+import { type FolderItem, topLevelFolderItems, unplacedNotes } from "./candidates";
+import {
+  askJudge,
+  categoryOptions,
+  folderPrompt,
+  groupOptions,
+  type JudgeOption,
+  type JudgeReply,
+  noteExcerpt,
+  notePrompt,
+  rootOptions,
+} from "./judge";
+import { buildNeighborPool, findSuspects, neighborCandidates, noteVectorFor, type NeighborPool } from "./neighbors";
+import { isPathTaken, isWithinFolder, protectionDisplay, type ProtectionDisplay, type VaultPaths, vaultPathsOf } from "./protection";
+import { scanProtectedPaths } from "./protection-scan";
+import {
+  detectParaRoots,
+  type DuplicateRoot,
+  listTopLevelFolders,
+  missingRootNames,
+  PLACEMENT_CATEGORIES,
+  type ParaCategory,
+  type ParaRoots,
+} from "./roots";
+
+/** 실행당 LLM 호출 상한 */
+export const PARA_MAX_CLASSIFICATIONS = 200;
+/** 이만큼 연속으로 예외가 나면 멈춘다 */
+export const MAX_CONSECUTIVE_ERRORS = 10;
+
+export interface ParaHost {
+  app: App;
+  settings: GeminiAssistantSettings;
+  manifest: { id: string };
+  indexer: { getEntries(): VaultIndexEntry[] };
+  aiClient: Pick<IAiClient, "converseLight">;
+}
+
+export type ParaPhase = "neighbors" | "folders" | "notes";
+export interface ParaProgress {
+  phase: ParaPhase;
+  done: number;
+  total: number;
+}
+export interface ParaSkipCounts {
+  noVector: number;
+  smallGroup: number;
+  nameTaken: number;
+  llmFailed: number;
+  overLimit: number;
+}
+export interface ParaRunPlan {
+  proposals: ParaMoveProposal[]; // 폴더 → 의심 노트 → 자리 없는 노트 순서
+  missingRoots: string[];
+  protection: ProtectionDisplay;
+  unreadablePlugins: number;
+  skipped: ParaSkipCounts;
+  kept: number;
+  backendStop: { unchecked: number } | null;
+  errors: string[]; // "<경로>: <오류 문구>"
+}
+export type ParaRunResult =
+  | { kind: "duplicate-roots"; duplicates: DuplicateRoot[] }
+  | { kind: "plan"; plan: ParaRunPlan };
+
+interface ParaRunOptions {
+  signal: AbortSignal;
+  onProgress?: (progress: ParaProgress) => void;
+}
+
+/** 판단할 항목 하나. 본문은 묻기 직전에 읽는다. */
+interface JudgeItem {
+  phase: "folders" | "notes";
+  kind: "folder" | "note";
+  from: string;
+  name: string;
+  options: JudgeOption[];
+  buildPrompt(): Promise<string>;
+}
+
+interface RunState {
+  proposals: readonly ParaMoveProposal[];
+  targets: readonly string[]; // 이번 실행에서 제안한 대상(NFC)
+  errors: readonly string[];
+  nameTaken: number;
+  llmFailed: number;
+  overLimit: number;
+  kept: number;
+  calls: number;
+  consecutiveErrors: number;
+  backendStop: { unchecked: number } | null;
+}
+
+const INITIAL_STATE: RunState = {
+  proposals: [],
+  targets: [],
+  errors: [],
+  nameTaken: 0,
+  llmFailed: 0,
+  overLimit: 0,
+  kept: 0,
+  calls: 0,
+  consecutiveErrors: 0,
+  backendStop: null,
+};
+
+type Outcome = { kind: "reply"; reply: JudgeReply } | { kind: "error"; message: string };
+
+function folderItem(folder: FolderItem, roots: ParaRoots): JudgeItem {
+  return {
+    phase: "folders",
+    kind: "folder",
+    from: folder.path,
+    name: folder.name,
+    options: categoryOptions(roots),
+    buildPrompt: async () => folderPrompt(folder, categoryOptions(roots)),
+  };
+}
+
+function noteItem(app: App, file: TFile, options: JudgeOption[]): JudgeItem {
+  return {
+    phase: "notes",
+    kind: "note",
+    from: file.path,
+    name: file.name,
+    options,
+    buildPrompt: async () => {
+      const excerpt = noteExcerpt(await app.vault.cachedRead(file));
+      return notePrompt({ path: file.path, title: file.basename, excerpt }, options);
+    },
+  };
+}
+
+/** 노트가 P·A·R 루트 바로 안에 있을 때의 그 분류 */
+function ownRootOf(path: string, roots: ParaRoots): ParaCategory | undefined {
+  const slash = path.lastIndexOf("/");
+  const parent = slash < 0 ? "" : path.slice(0, slash);
+  return PLACEMENT_CATEGORIES.find((category) => roots[category] === parent);
+}
+
+interface Plannable {
+  roots: ParaRoots;
+  pool: NeighborPool;
+  entries: ReadonlyMap<string, VaultIndexEntry>;
+  isCandidateGroup(group: string): boolean;
+}
+
+function unplacedOptions(file: TFile, ctx: Plannable): JudgeOption[] {
+  const own = ownRootOf(file.path, ctx.roots);
+  const vector = noteVectorFor(ctx.entries.get(file.path), ctx.pool.dimension);
+  if (vector === null || ctx.pool.notes.length === 0) return categoryOptions(ctx.roots, own);
+  const groups = neighborCandidates(vector, ctx.pool, (group) => ctx.isCandidateGroup(group));
+  return [...groupOptions(groups), ...rootOptions(ctx.roots, own)];
+}
+
+/** 한 항목을 묻는다. 읽기·호출 실패는 결과로 돌려주고, 중지만 던진다. */
+async function judgeItem(host: ParaHost, item: JudgeItem, signal: AbortSignal): Promise<Outcome> {
+  try {
+    const prompt = await item.buildPrompt();
+    // 백엔드를 바꾸면 aiClient 가 다시 할당되므로 호출할 때 읽는다
+    const reply = await askJudge(host.aiClient, prompt, item.options, host.settings.language);
+    return { kind: "reply", reply };
+  } catch (error) {
+    if (isAbortError(error, signal)) throw error;
+    return { kind: "error", message: getErrorMessage(error) };
+  }
+}
+
+/** 판단 결과를 새 상태로 합친다. */
+function mergeOutcome(state: RunState, item: JudgeItem, outcome: Outcome, paths: VaultPaths): RunState {
+  const called = { ...state, calls: state.calls + 1 };
+  if (outcome.kind === "error") {
+    return {
+      ...called,
+      llmFailed: state.llmFailed + 1,
+      consecutiveErrors: state.consecutiveErrors + 1,
+      errors: [...state.errors, `${item.from}: ${outcome.message}`],
+    };
+  }
+  const answered = { ...called, consecutiveErrors: 0 };
+  const { reply } = outcome;
+  if (reply.kind === "keep") return { ...answered, kept: state.kept + 1 };
+  if (reply.kind === "invalid") return { ...answered, llmFailed: state.llmFailed + 1 };
+  const to = `${reply.option.folder}/${item.name}`;
+  const key = to.normalize("NFC");
+  if (isPathTaken(paths, to) || state.targets.includes(key)) return { ...answered, nameTaken: state.nameTaken + 1 };
+  const proposal: ParaMoveProposal = { kind: item.kind, from: item.from, to, reason: reply.reason };
+  return { ...answered, proposals: [...state.proposals, proposal], targets: [...state.targets, key] };
+}
+
+/** 세 목록이 호출 수와 오류 수를 함께 쓴다. */
+async function judgeAll(host: ParaHost, items: readonly JudgeItem[], paths: VaultPaths, options: ParaRunOptions): Promise<RunState> {
+  const { signal, onProgress } = options;
+  const totals = { folders: 0, notes: 0 };
+  for (const item of items) totals[item.phase] += 1;
+  const done = { folders: 0, notes: 0 };
+  let state = INITIAL_STATE;
+  for (const [index, item] of items.entries()) {
+    throwIfAborted(signal);
+    const remaining = items.length - index;
+    if (state.consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) return { ...state, backendStop: { unchecked: remaining } };
+    if (state.calls >= PARA_MAX_CLASSIFICATIONS) return { ...state, overLimit: remaining };
+    onProgress?.({ phase: item.phase, done: done[item.phase], total: totals[item.phase] });
+    state = mergeOutcome(state, item, await judgeItem(host, item, signal), paths);
+    done[item.phase] += 1;
+  }
+  throwIfAborted(signal);
+  return state;
+}
+
+export async function planParaReorganize(host: ParaHost, options: ParaRunOptions): Promise<ParaRunResult> {
+  const { app } = host;
+  const { signal, onProgress } = options;
+  const detection = detectParaRoots(listTopLevelFolders(app).map((folder) => folder.name));
+  if (!detection.ok) return { kind: "duplicate-roots", duplicates: detection.duplicates };
+  const { roots } = detection;
+
+  const scan = await scanProtectedPaths(app, { ownSettings: host.settings, selfPluginId: host.manifest.id, roots });
+  const { index, newNoteFolder } = scan;
+  const scope = { roots, protection: index, newNoteFolder };
+  const files = app.vault.getMarkdownFiles();
+  const entries = host.indexer.getEntries();
+  const pool = buildNeighborPool({
+    notes: files.map((file) => ({ path: file.path, title: file.basename })),
+    entries,
+    roots,
+    isLocked: (path) => index.isLocked(path),
+    newNoteFolder,
+  });
+  const isCandidateGroup = (group: string): boolean =>
+    !index.isLocked(group) && (newNoteFolder === null || !isWithinFolder(group, newNoteFolder));
+
+  const found = await findSuspects(pool, {
+    isCandidateGroup,
+    isLocked: (path) => index.isLocked(path),
+    signal,
+    onProgress: (done, total) => onProgress?.({ phase: "neighbors", done, total }),
+  });
+  // 마지막 진행 알림 중에 중지됐으면 findSuspects 가 정상 반환할 수 있다
+  throwIfAborted(signal);
+
+  const ctx: Plannable = { roots, pool, entries: new Map(entries.map((entry) => [entry.path, entry])), isCandidateGroup };
+  const byPath = new Map(files.map((file) => [file.path, file]));
+  const suspectItems = [...found.suspects]
+    .sort((a, b) => a.path.localeCompare(b.path))
+    .flatMap((suspect) => {
+      const file = byPath.get(suspect.path);
+      return file ? [noteItem(app, file, groupOptions(suspect.candidates))] : [];
+    });
+  const items = [
+    ...topLevelFolderItems(app, scope).map((folder) => folderItem(folder, roots)),
+    ...suspectItems,
+    ...unplacedNotes(app, scope).map((file) => noteItem(app, file, unplacedOptions(file, ctx))),
+  ];
+  const state = await judgeAll(host, items, vaultPathsOf(app), options);
+
+  return {
+    kind: "plan",
+    plan: {
+      proposals: [...state.proposals],
+      missingRoots: missingRootNames(roots),
+      protection: protectionDisplay(index),
+      unreadablePlugins: scan.unreadablePlugins,
+      skipped: {
+        noVector: pool.noVector,
+        smallGroup: found.smallGroup,
+        nameTaken: state.nameTaken,
+        llmFailed: state.llmFailed,
+        overLimit: state.overLimit,
+      },
+      kept: state.kept,
+      backendStop: state.backendStop,
+      errors: [...state.errors],
+    },
+  };
+}
