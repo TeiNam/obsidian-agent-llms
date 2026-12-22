@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import fc from "fast-check";
-import { parseJsonArray, extractJsonArrayCandidates, isCutOffJsonArray, toStringArray, toTrimmedString } from "./llm-json";
+import { parseJsonArray, extractJsonArrayCandidates, extractJsonObjectCandidates, isCutOffJsonArray, toStringArray, toTrimmedString } from "./llm-json";
 
 /** 첫 후보만 보는 테스트용 helper. 균형 잡힌 배열 찾기 규칙을 후보 목록으로 검증한다. */
 function extractJsonArray(text: string): string | null {
@@ -258,5 +258,11 @@ describe("isCutOffJsonArray", () => {
     expect(isCutOffJsonArray('[{"note": "a]b"}]')).toBe(false);
     // 닫힌 배열 뒤 산문의 따옴표는 잘린 것이 아니다.
     expect(isCutOffJsonArray('[1] "인용')).toBe(false);
+  });
+});
+
+describe("extractJsonObjectCandidates", () => {
+  it("균형 맞는 객체를 모두 찾고 문자열 안 괄호는 세지 않는다", () => {
+    expect(extractJsonObjectCandidates('a {"x": "}"} b [1] {"y": {"z": 1}}')).toEqual(['{"x": "}"}', '{"y": {"z": 1}}']);
   });
 });
