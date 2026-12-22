@@ -115,3 +115,20 @@ it("새 노트 폴더를 찾는다. 볼트 루트나 P.A.R.A 루트면 없는 �
   expect(await run({ newFileLocation: "folder", newFileFolderPath: "Missing" })).toBeNull();
   expect(await run({ newFileLocation: "current", newFileFolderPath: "Inbox" })).toBeNull();
 });
+
+it("data.json 을 읽지 못한 플러그인도 이름이 같은 폴더는 보호한다", async () => {
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  const { result, display } = await scan({
+    files: ["Fancy Tool/a.md"],
+    config: {
+      "plugins/fancy/manifest.json": json({ id: "fancy", name: "Fancy Tool" }),
+      "plugins/fancy/data.json": '{"apiKey": "sk-secret-456", ',
+    },
+  });
+  expect(display.folders).toEqual([{ path: "Fancy Tool", sources: [{ kind: "plugin-name", name: "Fancy Tool" }] }]);
+  expect(result.unreadablePlugins).toBe(1);
+  const output = JSON.stringify(logged.mock.calls.map((args) => args.map(String)));
+  expect(output).toContain("fancy");
+  expect(output).not.toContain("sk-secret");
+  logged.mockRestore();
+});
