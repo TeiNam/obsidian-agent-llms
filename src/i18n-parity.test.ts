@@ -23,6 +23,7 @@ import { VAULT_PATH_GUARD_I18N } from "./second-brain/vault-path-guard";
 import { HARVEST_I18N } from "./conversation-harvest";
 import { AI_CHANGE_LEDGER_I18N } from "./ai-change-ledger";
 import { SKILLS, SKILL_LABELS_I18N } from "./skills";
+import { PARA_I18N } from "./para/i18n";
 import type { Locale } from "./types";
 
 /**
@@ -58,6 +59,7 @@ const DICTS = {
   HARVEST_I18N: HARVEST_I18N as unknown as Record<Locale, Record<string, unknown>>,
   SKILL_LABELS_I18N: SKILL_LABELS_I18N as unknown as Record<Locale, Record<string, unknown>>,
   AI_CHANGE_LEDGER_I18N: AI_CHANGE_LEDGER_I18N as unknown as Record<Locale, Record<string, unknown>>,
+  PARA_I18N: PARA_I18N as unknown as Record<Locale, Record<string, unknown>>,
 };
 
 /**
