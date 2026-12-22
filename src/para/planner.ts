@@ -1,5 +1,5 @@
 // ============================================
-// P.A.R.A 재배치 계획 — 폴더 → 의심 노트 → 자리 없는 노트
+// P.A.R.A 재배치 계획 — 폴더 → 자리 없는 노트 → 의심 노트
 // ============================================
 // 항목마다 LLM 을 한 번 부른다. 파일은 건드리지 않고, 사용자가 승인할 계획만 만든다.
 
@@ -60,7 +60,7 @@ export interface ParaSkipCounts {
   overLimit: number;
 }
 export interface ParaRunPlan {
-  proposals: ParaMoveProposal[]; // 폴더 → 의심 노트 → 자리 없는 노트 순서
+  proposals: ParaMoveProposal[]; // 폴더 → 자리 없는 노트 → 의심 노트(표 많은 순) 순서
   missingRoots: string[];
   protection: ProtectionDisplay;
   unreadablePlugins: number;
@@ -233,16 +233,20 @@ function buildJudgeItems(
   ctx: Plannable
 ): JudgeItem[] {
   const byPath = new Map(app.vault.getMarkdownFiles().map((file) => [file.path, file]));
+  // 표가 많은 의심 노트부터, 같으면 코드 단위 경로순(기기마다 같은 순서)
+  const topVotes = (suspect: Suspect): number => suspect.candidates[0]?.votes ?? 0;
   const suspectItems = [...suspects]
-    .sort((a, b) => a.path.localeCompare(b.path))
+    .sort((a, b) => topVotes(b) - topVotes(a) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
     .flatMap((suspect) => {
       const file = byPath.get(suspect.path);
       return file ? [noteItem(app, file, () => groupOptions(suspect.candidates))] : [];
     });
+  // shortcut: 한도(200)를 폴더와 자리 없는 노트가 먼저 쓴다. 이 둘만으로 200을 넘으면 뒤쪽이 매번 같은 곳에서 잘린다.
+  //           판단한 항목을 기억해 다음 실행에서 이어 가는 방식은 그런 볼트가 실제로 나오면 도입한다.
   return [
     ...topLevelFolderItems(app, scope).map((folder) => folderItem(folder, ctx.roots)),
-    ...suspectItems,
     ...unplacedNotes(app, scope).map((file) => noteItem(app, file, () => unplacedOptions(file, ctx))),
+    ...suspectItems,
   ];
 }
 

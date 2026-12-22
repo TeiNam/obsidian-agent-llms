@@ -72,6 +72,7 @@ function dominantDimension(vectors: readonly (Float32Array | null)[]): number {
   return best;
 }
 
+// shortcut: 풀을 만드는 반복을 한 번에 돌려 시간을 쪼개지 않는다. 1만 노트까지는 문제없고 그 이상에서 모바일이 잠깐 멈추면 createSlicePause 로 나눈다.
 export function buildNeighborPool(input: PoolInput): NeighborPool {
   const entries = new Map(input.entries.map((entry) => [entry.path, entry]));
   const grouped = input.notes.flatMap((note) => {
