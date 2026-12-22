@@ -230,12 +230,12 @@ The generated frontmatter has four fields: `source` (the URL), `created` (the da
    - notes that look misplaced, because most of their closest notes in the index sit in one other subfolder (this needs the index; notes without an index vector are skipped)
    - notes that have no place yet: notes at the vault root, in your new-note folder, or directly inside the Projects, Areas or Resources root
 4. While it runs, the dialog shows progress and a **Stop** button. Stopping discards the suggestions
-5. The review screen lists **Folders** and **Notes** separately. Each suggestion shows where it goes and the AI's reason. Every box starts unchecked, so check what you want, or click **Select all**. A summary below lists what was skipped, such as notes without an index vector, names already taken, and AI failures. Links are updated according to your Obsidian settings
+5. The review screen lists **Folders** and **Notes** separately. Each suggestion shows where it goes and the AI's reason. Every box starts unchecked, so check what you want, or click **Select all**. A summary above the list shows what was skipped, such as notes without an index vector, names already taken, and AI failures. Links are updated according to your Obsidian settings
 6. To revert, run the **Undo last AI change** command. It also reverts a whole folder move
 
 Nothing is ever moved into Archives. You choose what to archive yourself.
 
-**Protected from moves:** this plugin's own folders; the folders and files set in Obsidian's templates, daily notes, unique notes and attachment settings; the folders and files named in the settings of every installed plugin; and top-level folders named after a plugin. The review screen lists them. Detection can miss some plugins, so the folder section carries a warning: do not check a folder that a plugin uses.
+**Protected from moves:** this plugin's own folders; the folders and files set in Obsidian's templates, daily notes, unique notes and attachment settings; the folders and files named in the settings of every installed plugin; and top-level folders named after a plugin. The review screen lists them. Detection can miss some plugins, so the review screen shows a warning whenever folder suggestions appear: do not check a folder that a plugin uses.
 
 **What is sent to your configured AI model:** the note path, title and first 1,500 characters; candidate folder paths with the titles of their closest notes (up to 5); and, for a folder, its name and the 10 most recently edited note titles. A run makes at most 200 AI calls, and items beyond that are skipped and counted in the summary.
 
