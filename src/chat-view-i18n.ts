@@ -381,8 +381,8 @@ ${content}`,
     answerTruncated: "답이 모델의 출력 길이 한도에 닿아 잘렸습니다. 이어서 받으려면 다시 요청하세요.",
     contextLimitAnswered: "도구 결과가 한 답에 담기에 너무 커져, 지금까지 읽은 내용으로만 답했습니다.",
     ollamaContextTooSmall: (tokens: number) =>
-      `Ollama 가 이 모델을 문맥 ${tokens.toLocaleString("en-US")}토큰으로 띄웠습니다. 앱의 지시문과 도구 설명이 다 들어가지 않아 모델은 그 일부만 봅니다. ` +
-      "Ollama 설정(또는 OLLAMA_CONTEXT_LENGTH)에서 문맥 길이를 64K 이상으로 올리고 Ollama 를 다시 시작하세요.",
+      `Ollama가 이 모델을 문맥 ${tokens.toLocaleString("en-US")}토큰으로 띄웠습니다. 앱의 지시문과 도구 설명이 다 들어가지 않아 모델은 그 일부만 봅니다. ` +
+      "Ollama 설정(또는 OLLAMA_CONTEXT_LENGTH)에서 문맥 길이를 64K 이상으로 올리고 Ollama를 다시 시작하세요.",
     contextLimit: "도구 결과가 한 답에 담기에 너무 커져 답을 마치지 못했습니다. 범위를 좁혀 다시 물어 주세요.",
     attachedFileLabel: (path: string) => `[첨부 파일: ${path}]`,
     activeNoteLabel: (path: string) => `[현재 열린 노트 (사용자가 보고 있는 페이지): ${path}]`,
