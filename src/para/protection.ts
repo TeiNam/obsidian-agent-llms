@@ -137,3 +137,8 @@ export function protectionDisplay(index: ProtectionIndex): ProtectionDisplay {
 function entriesOf(value: object): [string, unknown][] {
   return Object.entries(value);
 }
+
+/** 같은 경로의 파일이나 폴더가 있다(NFC 로 비교). macOS 에서 NFC/NFD 로만 다른 이름은 같은 파일이다. */
+export function isPathTaken(paths: VaultPaths, path: string): boolean {
+  return paths.folder(path) !== null || paths.file(path) !== null;
+}
