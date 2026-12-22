@@ -520,3 +520,35 @@ describe("changedPaths", () => {
     expect(changedPaths({ ...base, after: [], moves: [{ from: "a.md", to: "P/a.md" }] })).toEqual(["P/a.md"]);
   });
 });
+
+describe("AiChangeLedger.runMoves — 이어진 이동", () => {
+  const move = (fs: ReturnType<typeof makeApp>, from: string, to: string) =>
+    fs.app.fileManager.renameFile(fs.app.vault.getAbstractFileByPath(from), to);
+
+  it("파일을 옮기고 그 폴더를 다시 옮겨도 되돌린다", async () => {
+    const fs = makeApp({ "todo.md": "T", "Inbox/keep.md": "K" });
+    const ledger = new AiChangeLedger(fs.app, ".ledger.json");
+    await ledger.runMoves("para-organize", ["todo.md", "Inbox", "P"], async () => {
+      await move(fs, "todo.md", "Inbox/todo.md");
+      await move(fs, "Inbox", "P/Inbox");
+    });
+
+    expect((await ledger.undoLast()).ok).toBe(true);
+    expect(fs.exists("todo.md")).toBe(true);
+    expect(fs.exists("Inbox/keep.md")).toBe(true);
+    expect(fs.exists("P/Inbox")).toBe(false);
+  });
+
+  it("옮긴 자리를 다른 이동이 다시 채워도 되돌린다", async () => {
+    const fs = makeApp({ "A/x.md": "1", "x.md": "2" });
+    const ledger = new AiChangeLedger(fs.app, ".ledger.json");
+    await ledger.runMoves("para-organize", ["A/x.md", "P/x.md", "x.md"], async () => {
+      await move(fs, "A/x.md", "P/x.md");
+      await move(fs, "x.md", "A/x.md");
+    });
+
+    expect((await ledger.undoLast()).ok).toBe(true);
+    expect(fs.text("A/x.md")).toBe("1");
+    expect(fs.text("x.md")).toBe("2");
+  });
+});

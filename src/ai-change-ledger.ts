@@ -385,26 +385,8 @@ export class AiChangeLedger {
     try {
       return await action();
     } finally {
-      await this.recordMoves(label, watcher.stop());
-    }
-  }
-
-  /** 이동이 있을 때만 기록한다. 오류는 record 처럼 로그만 남긴다. */
-  private async recordMoves(label: string, moves: AiPathMove[]): Promise<void> {
-    if (moves.length === 0) return;
-    try {
-      const record: AiChangeRecord = {
-        id: window.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
-        label,
-        createdAt: Date.now(),
-        before: [],
-        after: [],
-        moves,
-      };
-      this.records = [...this.records, record].slice(-AI_CHANGE_LEDGER_LIMIT);
-      await this.persist();
-    } catch (error) {
-      console.error("AI 변경 원장 기록 실패:", error);
+      const moves = watcher.stop();
+      if (moves.length > 0) await this.append(label, [], [], moves);
     }
   }
 
@@ -438,11 +420,25 @@ export class AiChangeLedger {
     try {
       const after = await Promise.all(roots.map((path) => snapshotPath(this.app, path, false)));
       if (sameState(before, after)) return;
+      await this.append(label, pruneUnneededData(before, after, moves), after, moves);
+    } catch (error) {
+      console.error("AI 변경 원장 기록 실패:", error);
+    }
+  }
+
+  /** 기록 하나를 만들어 붙이고 저장한다. 오류는 로그만 남긴다. */
+  private async append(
+    label: string,
+    before: AiPathSnapshot[],
+    after: AiPathSnapshot[],
+    moves: AiPathMove[]
+  ): Promise<void> {
+    try {
       const record: AiChangeRecord = {
         id: window.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
         label,
         createdAt: Date.now(),
-        before: pruneUnneededData(before, after, moves),
+        before,
         after,
         moves,
       };
@@ -457,7 +453,14 @@ export class AiChangeLedger {
   private async isUndoable(record: AiChangeRecord): Promise<boolean> {
     if (record.before.length === 0 && record.after.length === 0) {
       const { vault } = this.app;
-      return record.moves.every((move) => vault.getAbstractFileByPath(move.to) && !vault.getAbstractFileByPath(move.from));
+      // 되돌리기는 뒤 이동부터 하므로, 뒤 이동이 앞 이동의 to·from 을 바꿨을 수 있다.
+      return record.moves.every((move, index) => {
+        const later = record.moves.slice(index + 1);
+        return (
+          vault.getAbstractFileByPath(movedPath(move.to, later)) &&
+          (!vault.getAbstractFileByPath(move.from) || later.some((next) => next.to === move.from))
+        );
+      });
     }
     const current = await Promise.all(record.after.map((item) => snapshotPath(this.app, item.path, false)));
     return sameState(current, record.after);
