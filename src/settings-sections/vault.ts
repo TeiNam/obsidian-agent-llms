@@ -38,7 +38,7 @@ export function addVaultSettings(tab: GeminiSettingTab, ctx: SectionContext): vo
       .addButton((btn) =>
         btn
           .setButtonText(t.paraSetupBtn)
-          .onClick(() => new ParaModal(tab.app, tab.plugin, t).open())
+          .onClick(() => new ParaModal(tab.app, tab.plugin).open())
       );
   });
 }
