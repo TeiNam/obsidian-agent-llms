@@ -20,8 +20,9 @@ function openModal() {
   (modal as any).contentEl = fakeElement();
   modal.onOpen();
   const elements = () => allElements((modal as any).contentEl);
-  const click = (text: string) => elements().find((el) => el.tag === "button" && el.text === text).listeners.click();
-  return { modal, click, texts: () => textsOf((modal as any).contentEl) };
+  const button = (text: string) => elements().find((el) => el.tag === "button" && el.text === text);
+  const click = (text: string) => button(text).listeners.click();
+  return { modal, button, click, texts: () => textsOf((modal as any).contentEl) };
 }
 const planned = vi.mocked(planParaReorganize);
 
@@ -59,6 +60,20 @@ it("옮길 것이 없고 루트가 없으면 폴더 만들기 버튼으로 루�
   expect(ensureMissingRoots).toHaveBeenCalledOnce();
 });
 
+it("폴더 만들기를 누르면 끝날 때까지 버튼을 꺼 두 번 누를 수 없고, 실패하면 다시 켠다", async () => {
+  planned.mockResolvedValueOnce({ kind: "plan", plan: { ...EMPTY_PLAN, missingRoots: ["01. Projects"] } });
+  vi.mocked(ensureMissingRoots).mockRejectedValueOnce(new Error("disk full"));
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const m = openModal();
+  m.click(t.start);
+  await flush();
+  m.click(t.createRoots);
+  expect(m.button(t.createRoots).disabled).toBe(true);
+  await flush();
+  expect(m.button(t.createRoots).disabled).toBe(false);
+  log.mockRestore();
+});
+
 it("제안이 없는데 백엔드가 멈췄으면 멈춘 사실이 머리말이고, 요약에서 되풀이하지 않는다", async () => {
   planned.mockResolvedValueOnce({ kind: "plan", plan: { ...EMPTY_PLAN, backendStop: { unchecked: 7 } } });
   const m = openModal();
@@ -78,6 +93,15 @@ it("중지를 누르면 실행을 멈추고 '중지했습니다'를 보인다", 
   m.click(t.stop);
   await flush();
   expect(m.texts()).toContain(t.stopped);
+});
+
+it("중지를 누르면 진행 중인 호출이 끝나기를 기다리는 동안 '중지하는 중'을 보이고 중지 버튼을 끈다", () => {
+  planned.mockImplementationOnce(() => new Promise(() => {}));
+  const m = openModal();
+  m.click(t.start);
+  m.click(t.stop);
+  expect(m.texts()).toContain(t.stopping);
+  expect(m.button(t.stop).disabled).toBe(true);
 });
 
 it("그 밖의 예외는 실패 문구로 보인다", async () => {

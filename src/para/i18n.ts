@@ -15,6 +15,7 @@ const en = {
     "Only the moves you approve are applied.",
   start: "Start",
   stop: "Stop",
+  stopping: "Stopping... If an AI call is in progress, this waits for it to finish.",
   close: "Close",
   phaseNeighbors: (done: number, total: number) => `Finding similar notes: ${done} / ${total}`,
   phaseFolders: (done: number, total: number) => `Checking folders: ${done} / ${total}`,
@@ -75,16 +76,17 @@ const en = {
 export type ParaText = typeof en;
 
 const ko: ParaText = {
-  title: "P.A.R.A 로 정리",
+  title: "P.A.R.A로 정리",
   intro:
     "Projects, Areas, Resources, Archives 폴더를 찾고, 없으면 만듭니다. " +
     "그다음 P.A.R.A 밖의 폴더, 자리가 없는 노트, 지금 자리에 맞지 않는 노트를 어디로 옮길지 제안합니다. " +
     "플러그인이 쓰는 폴더는 건드리지 않고, Archives 로는 옮기지 않습니다. " +
-    "판단을 위해 설정한 AI 에 다음을 보냅니다. 노트의 경로, 제목, 본문 앞 1,500자, 후보 폴더 경로와 그 안의 가까운 노트 제목(최대 5개), " +
+    "판단을 위해 설정한 AI에 다음을 보냅니다. 노트의 경로, 제목, 본문 앞 1,500자, 후보 폴더 경로와 그 안의 가까운 노트 제목(최대 5개), " +
     `폴더를 판단할 때는 폴더 이름과 최근 노트 제목(최대 10개)입니다. AI 호출은 한 번 실행에 ${MAX_CALLS}번 이하입니다. ` +
     "승인한 것만 옮깁니다.",
   start: "시작",
   stop: "중지",
+  stopping: "중지하는 중... AI 호출이 진행 중이면 그 호출이 끝날 때까지 기다립니다.",
   close: "닫기",
   phaseNeighbors: (done, total) => `비슷한 노트 찾는 중: ${done} / ${total}`,
   phaseFolders: (done, total) => `폴더 확인 중: ${done} / ${total}`,
@@ -148,6 +150,7 @@ const ja: ParaText = {
     "承認したものだけを移動します。",
   start: "開始",
   stop: "中止",
+  stopping: "中止しています... AIの呼び出し中は、その呼び出しが終わるまで待ちます。",
   close: "閉じる",
   phaseNeighbors: (done, total) => `似たノートを探しています: ${done} / ${total}`,
   phaseFolders: (done, total) => `フォルダーを確認しています: ${done} / ${total}`,

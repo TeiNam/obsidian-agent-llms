@@ -39,8 +39,10 @@ export class ParaModal extends Modal {
     this.addButton(row, t.start, () => void this.run(), "mod-cta");
   }
 
-  private addButton(row: HTMLElement, text: string, onClick: () => void, cls?: string): void {
-    row.createEl("button", { text, cls }).addEventListener("click", onClick);
+  private addButton(row: HTMLElement, text: string, onClick: () => void, cls?: string): HTMLButtonElement {
+    const button = row.createEl("button", { text, cls });
+    button.addEventListener("click", onClick);
+    return button;
   }
 
   private progressText(progress: ParaProgress): string {
@@ -56,7 +58,12 @@ export class ParaModal extends Modal {
     contentEl.empty();
     const progressEl = contentEl.createEl("p", { text: t.phaseNeighbors(0, 0) });
     const row = contentEl.createDiv({ cls: "ba-approval-btn-row" });
-    this.addButton(row, t.stop, () => this.controller.abort());
+    const stopButton = this.addButton(row, t.stop, () => {
+      this.controller.abort();
+      // 진행 중인 AI 호출은 끊지 못해 끝나야 멈춘다. 그동안 누른 것이 먹혔음을 보인다.
+      stopButton.disabled = true;
+      progressEl.setText(t.stopping);
+    });
 
     let result: ParaRunResult;
     try {
@@ -118,11 +125,15 @@ export class ParaModal extends Modal {
     extra?.(contentEl);
     const row = contentEl.createDiv({ cls: "ba-approval-btn-row" });
     this.addButton(row, t.close, () => this.close());
-    if (canCreateRoots) this.addButton(row, t.createRoots, () => void this.createRoots(), "mod-cta");
+    if (canCreateRoots) {
+      const createButton = this.addButton(row, t.createRoots, () => void this.createRoots(createButton), "mod-cta");
+    }
   }
 
-  private async createRoots(): Promise<void> {
+  /** 끝날 때까지 버튼을 꺼 두 번 눌러도 한 번만 만든다. 실패하면 다시 누를 수 있다. */
+  private async createRoots(button: HTMLButtonElement): Promise<void> {
     const t = this.para;
+    button.disabled = true;
     try {
       const created = await ensureMissingRoots(this.app);
       new Notice(t.rootsCreated(created.join(", ")));
@@ -130,6 +141,7 @@ export class ParaModal extends Modal {
     } catch (error: unknown) {
       console.error("P.A.R.A 정리 실패:", error);
       new Notice(t.failed(getErrorMessage(error)));
+      button.disabled = false;
     }
   }
 
