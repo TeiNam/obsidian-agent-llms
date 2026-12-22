@@ -1,132 +1,140 @@
-// P.A.R.A 환경 설정 모달 — 시작 전 안내, 분류 진행, 결과 요약
+// P.A.R.A 정리 진행 모달 — 안내, 진행·중지, 결과. 노트는 옮기지 않는다.
 //
-// 분류 단계는 노트를 옮기지 않는다. 무엇을 옮길지는 검토 모달(ParaReviewModal)에서
-// 노트마다 고른다. 예전에는 모달이 열리자마자 확인 없이 노트를 옮겼다.
+// 무엇을 옮길지는 승인 화면(ParaReviewModal)에서 고른다.
 
-import { Modal } from "obsidian";
+import { Modal, Notice } from "obsidian";
 import type { App } from "obsidian";
-import type GeminiAssistantPlugin from "../main";
-import { ensureParaFolders, listRootNotes, planParaMoves, type ParaPlan, type ParaPlanText } from "../para-organizer";
+import { isAbortError } from "../abort-utils";
 import { getErrorMessage } from "../error-utils";
-import { ParaReviewModal } from "./para-review-modal";
+import { ensureMissingRoots } from "../para/apply";
+import { paraText, type ParaText } from "../para/i18n";
+import { MAX_CONSECUTIVE_ERRORS, planParaReorganize, type ParaHost, type ParaProgress, type ParaRunPlan, type ParaRunResult } from "../para/planner";
+import { ParaReviewModal, type ParaReviewHost } from "./para-review-modal";
+import { renderParaSummary } from "./para-summary";
 
-/** 설정 탭 i18n에서 전달받는 P.A.R.A 관련 텍스트 */
-export interface ParaI18n extends ParaPlanText {
-  paraModalTitle: string;
-  paraModalIntro: string;
-  paraModalRootCount: (count: number) => string;
-  paraModalStart: string;
-  paraModalCancel: string;
-  paraModalRunning: string;
-  paraModalCreated: string;
-  paraModalProposed: (count: number) => string;
-  paraModalSkipped: string;
-  paraModalErrors: string;
-  paraModalNoFiles: string;
-  paraModalReview: string;
-  paraModalClose: string;
-  paraReviewTitle: string;
-  paraReviewIntro: string;
-  paraReviewSelectAll: string;
-  paraReviewApply: (count: number) => string;
-  paraReviewApplying: string;
-  paraReviewApplied: (moved: number, skipped: number) => string;
-  paraReviewFailed: (message: string) => string;
-}
-
-/**
- * P.A.R.A 환경 설정 모달.
- * 안내와 루트 노트 수를 먼저 보여 주고, 사용자가 시작을 눌러야 폴더를 만들고 분류한다.
- */
 export class ParaModal extends Modal {
-  private plugin: GeminiAssistantPlugin;
-  private t: ParaI18n;
-  /** 모달을 닫으면 남은 분류를 멈춘다. 아무도 보지 않을 결과에 호출 비용을 쓰지 않는다. */
-  private controller = new AbortController();
+  private readonly plugin: ParaHost & ParaReviewHost;
+  /** 모달을 닫거나 중지를 누르면 실행을 멈춘다. 아무도 보지 않을 결과에 호출 비용을 쓰지 않는다. */
+  private readonly controller = new AbortController();
+  private isClosed = false;
 
-  constructor(app: App, plugin: GeminiAssistantPlugin, t: ParaI18n) {
+  constructor(app: App, plugin: ParaHost & ParaReviewHost) {
     super(app);
     this.plugin = plugin;
-    this.t = t;
+  }
+
+  // 기반 클래스들과 겹치지 않게 `t` 필드는 두지 않는다
+  private get para(): ParaText {
+    return paraText(this.plugin.settings.language);
   }
 
   onOpen(): void {
+    const t = this.para;
     const { contentEl } = this;
     contentEl.addClass("ba-para-modal");
-    this.setTitle(this.t.paraModalTitle);
-
-    contentEl.createEl("p", { text: this.t.paraModalIntro, cls: "setting-item-description" });
-    contentEl.createEl("p", { text: this.t.paraModalRootCount(listRootNotes(this.app).length) });
-
+    this.setTitle(t.title);
+    contentEl.createEl("p", { text: t.intro, cls: "setting-item-description" });
     const row = contentEl.createDiv({ cls: "ba-approval-btn-row" });
-    row.createEl("button", { text: this.t.paraModalCancel }).addEventListener("click", () => this.close());
-    row
-      .createEl("button", { text: this.t.paraModalStart, cls: "mod-cta" })
-      .addEventListener("click", () => void this.run());
+    this.addButton(row, t.close, () => this.close());
+    this.addButton(row, t.start, () => void this.run(), "mod-cta");
   }
 
-  /** 폴더를 만들고 루트 노트를 분류한다. 노트는 옮기지 않는다. */
+  private addButton(row: HTMLElement, text: string, onClick: () => void, cls?: string): void {
+    row.createEl("button", { text, cls }).addEventListener("click", onClick);
+  }
+
+  private progressText(progress: ParaProgress): string {
+    const t = this.para;
+    const phases = { neighbors: t.phaseNeighbors, folders: t.phaseFolders, notes: t.phaseNotes };
+    return phases[progress.phase](progress.done, progress.total);
+  }
+
   private async run(): Promise<void> {
+    const t = this.para;
     const { contentEl } = this;
+    // await 전에 진행 줄과 중지 버튼부터 그린다
     contentEl.empty();
-    contentEl.createEl("p", { text: this.t.paraModalRunning });
-    const progressEl = contentEl.createEl("p", { cls: "setting-item-description" });
+    const progressEl = contentEl.createEl("p", { text: t.phaseNeighbors(0, 0) });
+    const row = contentEl.createDiv({ cls: "ba-approval-btn-row" });
+    this.addButton(row, t.stop, () => this.controller.abort());
 
-    let created: string[];
-    let plan: ParaPlan;
+    let result: ParaRunResult;
     try {
-      created = await ensureParaFolders(this.app);
-      plan = await planParaMoves(
-        this.app,
-        this.plugin,
-        this.t,
-        (current, total, fileName) => progressEl.setText(`${current} / ${total} — ${fileName}`),
-        this.controller.signal
-      );
-    } catch (e: unknown) {
-      // 폴더를 만들지 못하면(같은 이름의 파일 등) 분류도 의미가 없다.
-      created = [];
-      plan = { proposals: [], skipped: [], errors: [getErrorMessage(e)] };
+      result = await planParaReorganize(this.plugin, {
+        signal: this.controller.signal,
+        onProgress: (progress) => progressEl.setText(this.progressText(progress)),
+      });
+    } catch (error: unknown) {
+      if (this.isClosed) return;
+      if (isAbortError(error, this.controller.signal)) {
+        this.showMessage(t.stopped);
+        return;
+      }
+      console.error("P.A.R.A 정리 실패:", error);
+      this.showMessage(t.failed(getErrorMessage(error)));
+      return;
     }
-
-    // 분류 중에 모달을 닫았으면 그리지 않는다.
-    if (this.controller.signal.aborted) return;
-    contentEl.empty();
-    this.renderSummary(created, plan);
+    // 닫은 뒤에 끝난 실행은 그리지 않는다
+    if (this.isClosed) return;
+    try {
+      this.showResult(result);
+    } catch (error: unknown) {
+      // 그리기 버그는 정리 실패가 아니다. 모달이 닫혔어도 조용히 삼키지 않는다.
+      console.error("P.A.R.A 결과 표시 실패:", error);
+    }
   }
 
-  private renderSummary(created: string[], plan: ParaPlan): void {
-    const { contentEl } = this;
-
-    if (created.length > 0) {
-      contentEl.createEl("p", { text: `${this.t.paraModalCreated}: ${created.join(", ")}` });
-    }
-    if (plan.proposals.length > 0) {
-      contentEl.createEl("p", { text: this.t.paraModalProposed(plan.proposals.length) });
-    } else if (plan.errors.length === 0) {
-      contentEl.createEl("p", { text: this.t.paraModalNoFiles });
-    }
-    if (plan.skipped.length > 0) {
-      contentEl.createEl("p", { text: `${this.t.paraModalSkipped}: ${plan.skipped.length}` });
-    }
-    if (plan.errors.length > 0) {
-      contentEl.createEl("p", { text: `${this.t.paraModalErrors}: ${plan.errors.length}` });
-      const ul = contentEl.createEl("ul");
-      for (const error of plan.errors) ul.createEl("li", { text: error });
-    }
-
-    const row = contentEl.createDiv({ cls: "ba-approval-btn-row" });
-    row.createEl("button", { text: this.t.paraModalClose }).addEventListener("click", () => this.close());
-    if (plan.proposals.length === 0) return;
-    row
-      .createEl("button", { text: this.t.paraModalReview, cls: "mod-cta" })
-      .addEventListener("click", () => {
-        this.close();
-        new ParaReviewModal(this.app, this.plugin, plan.proposals, this.t).open();
+  private showResult(result: ParaRunResult): void {
+    if (result.kind === "duplicate-roots") {
+      const t = this.para;
+      this.showMessage(t.duplicateRoots, (parent) => {
+        for (const { category, folders } of result.duplicates) {
+          parent.createDiv({ text: t.duplicateRootLine(t.categoryNames[category], folders.join(", ")) });
+        }
       });
+      return;
+    }
+    if (result.plan.proposals.length > 0) {
+      this.close();
+      new ParaReviewModal(this.app, this.plugin, result.plan).open();
+      return;
+    }
+    this.showNothingToMove(result.plan);
+  }
+
+  private showNothingToMove(plan: ParaRunPlan): void {
+    const t = this.para;
+    // 백엔드가 멈췄으면 그 사실이 머리말이다. 같은 문장을 요약에서 되풀이하지 않는다.
+    const headline = plan.backendStop ? t.backendStopped(MAX_CONSECUTIVE_ERRORS, plan.backendStop.unchecked) : t.nothingToMove;
+    this.showMessage(headline, (parent) => renderParaSummary(parent, { ...plan, backendStop: null }, t), plan.missingRoots.length > 0);
+  }
+
+  /** 메시지, 덧붙일 내용, [닫기] 를 보인다. 루트를 만들 수 있으면 [폴더 만들기] 도 둔다. */
+  private showMessage(message: string, extra?: (parent: HTMLElement) => void, canCreateRoots = false): void {
+    const t = this.para;
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.createEl("p", { text: message });
+    extra?.(contentEl);
+    const row = contentEl.createDiv({ cls: "ba-approval-btn-row" });
+    this.addButton(row, t.close, () => this.close());
+    if (canCreateRoots) this.addButton(row, t.createRoots, () => void this.createRoots(), "mod-cta");
+  }
+
+  private async createRoots(): Promise<void> {
+    const t = this.para;
+    try {
+      const created = await ensureMissingRoots(this.app);
+      new Notice(t.rootsCreated(created.join(", ")));
+      this.close();
+    } catch (error: unknown) {
+      console.error("P.A.R.A 정리 실패:", error);
+      new Notice(t.failed(getErrorMessage(error)));
+    }
   }
 
   onClose(): void {
+    this.isClosed = true;
     this.controller.abort();
     this.contentEl.empty();
   }

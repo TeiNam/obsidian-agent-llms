@@ -186,10 +186,30 @@
 /* P.A.R.A 이동 검토 모달 */
 .ba-para-proposal {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   font-size: var(--font-ui-small);
   word-break: break-all;
+}
+
+.ba-para-section {
+  margin-top: 12px;
+  font-weight: var(--font-semibold);
+}
+
+.ba-para-reason {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.ba-para-warning {
+  color: var(--text-warning);
+  font-size: var(--font-ui-small);
+}
+
+.ba-para-summary {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
 }
 
 /* 중복 후보 검토 모달 */

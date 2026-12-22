@@ -193,6 +193,11 @@ function withoutData(snapshot: AiPathSnapshot): AiPathSnapshot {
   return snapshot;
 }
 
+/** 기록이 바꾼 경로. 내용을 기록한 것은 after 경로, 이동만 한 것은 옮긴 뒤 경로다. */
+export function changedPaths(record: AiChangeRecord): string[] {
+  return record.after.length > 0 ? record.after.map((snapshot) => snapshot.path) : record.moves.map((move) => move.to);
+}
+
 function sameState(a: readonly AiPathSnapshot[], b: readonly AiPathSnapshot[]): boolean {
   return JSON.stringify(a.map(withoutData)) === JSON.stringify(b.map(withoutData));
 }
@@ -369,6 +374,22 @@ export class AiChangeLedger {
     return result;
   }
 
+  /**
+   * 이름 바꾸기만 기록한다. 내용을 읽지 않으므로 크기 제한이 없어 폴더째 옮겨도 되돌릴 수 있다.
+   * 작업이 예외로 끝나도 그때까지의 이동은 기록하고 원래 예외를 올린다.
+   */
+  async runMoves<T>(label: string, paths: readonly string[], action: () => Promise<T>): Promise<T> {
+    const roots = uniqueRoots(paths);
+    if (roots.length === 0) return action();
+    const watcher = this.watchMoves(roots);
+    try {
+      return await action();
+    } finally {
+      const moves = watcher.stop();
+      if (moves.length > 0) await this.append(label, [], [], moves);
+    }
+  }
+
   /** 작업 중 roots 안에서 일어난 이름 바꾸기를 모은다. stop() 이 구독을 끊고 모은 것을 돌려준다. */
   private watchMoves(roots: readonly string[]): { stop: () => AiPathMove[] } {
     const inRoots = (path: string): boolean => roots.some((root) => isWithin(path, root));
@@ -399,11 +420,25 @@ export class AiChangeLedger {
     try {
       const after = await Promise.all(roots.map((path) => snapshotPath(this.app, path, false)));
       if (sameState(before, after)) return;
+      await this.append(label, pruneUnneededData(before, after, moves), after, moves);
+    } catch (error) {
+      console.error("AI 변경 원장 기록 실패:", error);
+    }
+  }
+
+  /** 기록 하나를 만들어 붙이고 저장한다. 오류는 로그만 남긴다. */
+  private async append(
+    label: string,
+    before: AiPathSnapshot[],
+    after: AiPathSnapshot[],
+    moves: AiPathMove[]
+  ): Promise<void> {
+    try {
       const record: AiChangeRecord = {
         id: window.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`,
         label,
         createdAt: Date.now(),
-        before: pruneUnneededData(before, after, moves),
+        before,
         after,
         moves,
       };
@@ -414,14 +449,28 @@ export class AiChangeLedger {
     }
   }
 
+  /** 기록 뒤 사용자가 건드리지 않았는지. 이동만 한 기록은 옮긴 항목이 그 자리에 있고 원래 자리가 비었는지 본다. */
+  private async isUndoable(record: AiChangeRecord): Promise<boolean> {
+    if (record.before.length === 0 && record.after.length === 0) {
+      const { vault } = this.app;
+      // 되돌리기는 뒤 이동부터 하므로, 뒤 이동이 앞 이동의 to·from 을 바꿨을 수 있다.
+      return record.moves.every((move, index) => {
+        const later = record.moves.slice(index + 1);
+        return (
+          vault.getAbstractFileByPath(movedPath(move.to, later)) &&
+          (!vault.getAbstractFileByPath(move.from) || later.some((next) => next.to === move.from))
+        );
+      });
+    }
+    const current = await Promise.all(record.after.map((item) => snapshotPath(this.app, item.path, false)));
+    return sameState(current, record.after);
+  }
+
   async undoLast(): Promise<UndoResult> {
     const record = this.records.at(-1);
     if (!record) return { ok: false, reason: "empty" };
 
-    const current = await Promise.all(record.after.map((item) => snapshotPath(this.app, item.path, false)));
-    if (!sameState(current, record.after)) {
-      return { ok: false, reason: "conflict", record };
-    }
+    if (!(await this.isUndoable(record))) return { ok: false, reason: "conflict", record };
 
     // 이름 바꾸기부터 거꾸로 되돌린다. 지우고 새로 만들면 옮길 때 고쳐진 다른 노트의 링크가 깨진다.
     for (const move of [...record.moves].reverse()) {

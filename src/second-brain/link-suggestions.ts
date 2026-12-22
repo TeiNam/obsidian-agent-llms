@@ -47,6 +47,21 @@ export const MAX_SUGGESTIONS_PER_NOTE = 3;
 /** 이만큼 계산하면 한 번 쉬며 화면에 차례를 넘긴다. 큰 볼트에서는 계산이 수십 초 걸린다. */
 const SLICE_MS = 30;
 
+/**
+ * 시간 조각을 재는 쉼 함수. 부를 때마다 SLICE_MS 가 지났는지 보고, 지났으면 화면에 차례를 넘기고
+ * 중지를 확인한 뒤 true 를 돌려준다. 아직이면 false.
+ */
+export function createSlicePause(signal?: AbortSignal): () => Promise<boolean> {
+  let sliceStart = performance.now();
+  return async () => {
+    if (performance.now() - sliceStart < SLICE_MS) return false;
+    await sleep(0);
+    signal?.throwIfAborted();
+    sliceStart = performance.now();
+    return true;
+  };
+}
+
 /** 코사인 유사도(-1~1)를 0~1로 정규화한다. score-combiner와 같은 규약이다. */
 function normalize(cosine: number): number {
   return (cosine + 1) / 2;
@@ -59,7 +74,7 @@ function magnitude(vector: ArrayLike<number>): number {
 }
 
 /** 단위 벡터끼리의 내적 = 코사인 유사도. 합을 넷으로 나눠 앞 덧셈을 기다리지 않는다(재 보니 2배 빠르다). */
-function dot(a: Float32Array, b: Float32Array): number {
+export function dot(a: Float32Array, b: Float32Array): number {
   let s0 = 0;
   let s1 = 0;
   let s2 = 0;
@@ -212,15 +227,7 @@ export async function suggestLinks(
 ): Promise<LinkSuggestion[]> {
   const { signal, onProgress } = options;
   signal?.throwIfAborted();
-  let sliceStart = performance.now();
-  /** 이번 조각에 쓸 시간이 지났으면 쉰다. 쉬었으면 true. */
-  const pause = async (): Promise<boolean> => {
-    if (performance.now() - sliceStart < SLICE_MS) return false;
-    await sleep(0);
-    signal?.throwIfAborted();
-    sliceStart = performance.now();
-    return true;
-  };
+  const pause = createSlicePause(signal);
 
   const candidates: Candidate[] = [];
   for (const entry of allEntries) {

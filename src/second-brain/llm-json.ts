@@ -38,40 +38,53 @@ export interface JsonArrayParseResult<T> {
  * parseJsonArray가 판단한다) 여기서는 고르지 않고 전부 준다.
  */
 export function extractJsonArrayCandidates(text: string): string[] {
+  return extractJsonCandidates(text, "[");
+}
+
+/** 텍스트에서 JSON 객체로 파싱되는 모든 구간을 등장 순서대로 돌려준다. 고르는 일은 호출부 몫이다. */
+export function extractJsonObjectCandidates(text: string): string[] {
+  return extractJsonCandidates(text, "{");
+}
+
+/** `open`(`[` 또는 `{`)으로 시작하는 JSON 구간을 모은다. 배열·객체 추출이 이 루프를 함께 쓴다. */
+function extractJsonCandidates(text: string, open: "[" | "{"): string[] {
   let t = text;
   const fenceMatch = t.match(/```(?:json)?\s*([\s\S]*?)```/i);
   if (fenceMatch) t = fenceMatch[1].trim();
 
   const out: string[] = [];
-  for (let start = t.indexOf("["); start >= 0; start = t.indexOf("[", start + 1)) {
+  for (let start = t.indexOf(open); start >= 0; start = t.indexOf(open, start + 1)) {
     const end = findBalancedEnd(t, start);
     if (end < 0) continue;
     const candidate = t.slice(start, end + 1);
-    if (isJsonArray(candidate)) {
+    if (isJsonOfKind(candidate, open)) {
       out.push(candidate);
-      // 이 배열 안쪽의 `[`는 같은 구간을 다시 잡을 뿐이므로 건너뛴다.
+      // 이 구간 안쪽의 같은 여는 괄호는 같은 구간을 다시 잡을 뿐이므로 건너뛴다.
       start = end;
     }
   }
   return out;
 }
 
-/** 문자열이 JSON 배열로 파싱되는지. */
-function isJsonArray(text: string): boolean {
+/** 문자열이 `open` 에 맞는 종류(배열 또는 객체)의 JSON 으로 파싱되는지. */
+function isJsonOfKind(text: string, open: "[" | "{"): boolean {
   try {
-    return Array.isArray(JSON.parse(text));
+    const value: unknown = JSON.parse(text);
+    if (open === "[") return Array.isArray(value);
+    return typeof value === "object" && value !== null && !Array.isArray(value);
   } catch {
     return false;
   }
 }
 
 /**
- * `open` 위치의 `[`와 짝이 맞는 `]`의 인덱스. 없으면 -1.
+ * `open` 위치의 여는 괄호(`[` 또는 `{`)와 짝이 맞는 닫는 괄호의 인덱스. 없으면 -1.
  *
  * 문자열 안의 괄호는 세지 않는다 — `[{"note":"a]b"}]`처럼 값에 `]`가 들어 있으면
  * 균형 계산이 어긋난다.
  */
 function findBalancedEnd(text: string, open: number): number {
+  const closer = text[open] === "{" ? "}" : "]";
   let depth = 0;
   let inString = false;
   let escaped = false;
@@ -90,7 +103,7 @@ function findBalancedEnd(text: string, open: number): number {
     else if (ch === "[" || ch === "{") depth++;
     else if (ch === "]" || ch === "}") {
       depth--;
-      if (depth === 0) return ch === "]" ? i : -1;
+      if (depth === 0) return ch === closer ? i : -1;
       if (depth < 0) return -1;
     }
   }

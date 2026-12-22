@@ -14,7 +14,7 @@
 
 [English](README.md) | [한국어](README-KR.md) | [日本語](README-JA.md)
 
-This documentation describes **1.0.6**. See the [changelog](CHANGELOG.md) for version history.
+This documentation describes **1.1.0**. See the [changelog](CHANGELOG.md) for version history.
 
 An AI assistant sidebar plugin for Obsidian with multi-provider backend support — AWS Bedrock, Google Gemini, OpenAI, and Ollama.
 
@@ -47,7 +47,7 @@ An AI assistant sidebar plugin for Obsidian with multi-provider backend support 
 - **Reasoning Effort** — Set reasoning depth per model; omitted on models that do not support it
 - **Auto Tag Generation** — Analyze note content and suggest relevant tags
 - **Templates** — Custom templates with variable substitution
-- **P.A.R.A Organizer** — Set up the P.A.R.A folder structure (Projects, Areas, Resources, Archives); AI suggests a folder for each note at the vault root and moves only the ones you approve
+- **P.A.R.A Organizer** — Finds your Projects, Areas, Resources and Archives folders (creating missing ones) and suggests where folders and notes belong; only the moves you approve are applied, and they can be undone
 - **Web Clipper** — Fetch, translate, and summarize web pages as markdown notes
 - **MCP Server Integration (Desktop Only)** — Model Context Protocol servers (uvx, Docker)
 - **File Management** — Create, edit, move, and delete notes through AI
@@ -223,11 +223,21 @@ The generated frontmatter has four fields: `source` (the URL), `created` (the da
 
 ### P.A.R.A Organizer
 
-1. Open Settings → Agent LLMs and scroll to the **Vault** section
-2. Click **Set up P.A.R.A**. The dialog shows how many notes sit at the vault root and changes nothing until you click **Start**
-3. **Start** creates any missing root folders (`01. Projects`, `02. Areas`, `03. Resources`, `04. Archives`), then the configured AI model suggests a folder for each note at the vault root. Notes inside folders are never touched, and no note moves yet
-4. Click **Review suggestions**, check the notes to move (or **Select all**), and confirm. Links are updated according to your Obsidian settings
-5. To revert the moves, run the **Undo last AI change** command
+1. Open Settings → Agent LLMs, scroll to the **Vault** section, and click **Organize with P.A.R.A**. The dialog explains what is sent to the AI and changes nothing until you click **Start**
+2. The plugin finds your Projects, Areas, Resources and Archives folders by name, so `Projects`, `1 - Projects` and `03 자료` all work. If a root is missing, applying creates it as `01. Projects`, `02. Areas`, `03. Resources` or `04. Archives`. If two top-level folders match the same category, the run does not start and the dialog lists them. Merge them, then run again
+3. Each run suggests three kinds of moves:
+   - top-level folders outside P.A.R.A
+   - notes that look misplaced, because most of their closest notes in the index sit in one other subfolder (this needs the index; notes without an index vector are skipped)
+   - notes that have no place yet: notes at the vault root, in your new-note folder, or directly inside the Projects, Areas or Resources root
+4. While it runs, the dialog shows progress and a **Stop** button. Stopping discards the suggestions
+5. The review screen lists **Folders** and **Notes** separately. Each suggestion shows where it goes and the AI's reason. Every box starts unchecked, so check what you want, or click **Select all**. A summary above the list shows what was skipped, such as notes without an index vector, names already taken, and AI failures. Links are updated according to your Obsidian settings
+6. To revert, run the **Undo last AI change** command. It also reverts a whole folder move
+
+Nothing is ever moved into Archives. You choose what to archive yourself.
+
+**Protected from moves:** this plugin's own folders; the folders and files set in Obsidian's templates, daily notes, unique notes and attachment settings; the folders and files named in the settings of every installed plugin; and top-level folders named after a plugin. The review screen lists them. Detection can miss some plugins, so the review screen shows a warning whenever folder suggestions appear: do not check a folder that a plugin uses.
+
+**What is sent to your configured AI model:** the note path, title and first 1,500 characters; candidate folder paths with the titles of their closest notes (up to 5); and, for a folder, its name and the 10 most recently edited note titles. A run makes at most 200 AI calls, and items beyond that are skipped and counted in the summary.
 
 ### MCP Server (Desktop Only)
 

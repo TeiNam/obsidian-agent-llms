@@ -93,8 +93,12 @@ describe("isUpdateNoticeDue: 업데이트 안내 창을 띄울 사용자", () =>
   });
 
   it("1.0.5 안내를 본 설정에는 1.0.6 안내를 한 번 더 띄운다", () => {
-    expect(UPDATE_NOTICE_VERSION).toBe("1.0.6");
     expect(isUpdateNoticeDue({ settingsVersion: SETTINGS_VERSION, lastUpdateNotice: "1.0.5" })).toBe(true);
+  });
+
+  it("1.0.6 안내를 본 설정에는 1.1.0 안내를 한 번 더 띄운다", () => {
+    expect(UPDATE_NOTICE_VERSION).toBe("1.1.0");
+    expect(isUpdateNoticeDue({ settingsVersion: SETTINGS_VERSION, lastUpdateNotice: "1.0.6" })).toBe(true);
   });
 
   it("이미 이번 안내를 본 설정에는 띄우지 않는다", () => {

@@ -1,11 +1,28 @@
-// 업데이트 안내 창 문구 — 이번 버전(latest, 1.0.6)·1.0.5(v105)·1.0.2(v102)·1.0.1(previous)의 변경과 CHANGELOG 1.0.0 의 전체 변경을 사용자 말로 간추린다.
+// 업데이트 안내 창 문구 — 이번 버전(latest, 1.1.0)·1.0.6(v106)·1.0.5(v105)·1.0.2(v102)·1.0.1(previous)의 변경과 CHANGELOG 1.0.0 의 전체 변경을 사용자 말로 간추린다.
 import type { Locale } from "./types";
 
 export const UPDATE_NOTICE_I18N = {
   en: {
-    title: "Agent LLMs 1.0.6 update",
-    intro: "1.0.6 shows the progress of Second Brain commands, opens the knowledge gap report as soon as it is written, and keeps the notices at the end of answers in exported and reopened chats. The changes from 1.0.3 and 1.0.4, which were not released separately, are under 1.0.5. Below that are the changes in 1.0.5, 1.0.2, and 1.0.1, and everything that changed in the 1.0.0 major update, which focused Agent LLMs on AI chat and the LLM wiki (knowledge base).",
+    title: "Agent LLMs 1.1.0 update",
+    intro: "1.1.0 rebuilds P.A.R.A organization. Every run now suggests where your folders and notes belong, and the P.A.R.A folders are created if they are missing. Below that are the changes in 1.0.6, 1.0.5, 1.0.2, and 1.0.1, and everything that changed in the 1.0.0 major update, which focused Agent LLMs on AI chat and the LLM wiki (knowledge base). The changes from 1.0.3 and 1.0.4, which were not released separately, are under 1.0.5.",
     latest: {
+      heading: "Changed in 1.1.0",
+      sections: {
+        para: {
+          heading: "P.A.R.A organization",
+          items: {
+            run: "Settings → Vault → Organize with P.A.R.A now suggests moves every time you run it: top-level folders outside P.A.R.A, notes that look misplaced, and notes that have no place yet (at the vault root, in your new-note folder, or directly inside the Projects, Areas, or Resources folder). It replaces the old setup, which only sorted notes at the vault root.",
+            misplaced: "A note looks misplaced when most of its closest notes in the index sit in one other subfolder. This needs the vault index, and notes without an index vector are skipped.",
+            roots: "Your P.A.R.A folders are found by name, so Projects, 1 - Projects, and 03 자료 all work. Missing ones are created as 01. Projects, 02. Areas, 03. Resources, and 04. Archives when you apply. If two top-level folders match the same category, the run does not start and lists them.",
+            protect: "Folders and files that plugins use stay where they are: this plugin's folders, the folders and files set in Obsidian's templates, daily notes, unique notes, and attachment settings, the folders and files named in the settings of every installed plugin, and top-level folders named after a plugin. Nothing is ever moved into Archives. You choose what to archive.",
+            review: "The review screen lists Folders and Notes separately and shows the AI's reason for each suggestion. Every box starts unchecked, and you can stop a run while it works. When there is nothing to suggest, the heading says why, for example that AI calls kept failing and the run stopped.",
+            undo: "The Undo last AI change command reverts P.A.R.A moves, even a whole folder of any size. If one move fails, the rest still go through, and the notice says how many could not be moved. A name that differs only in upper and lower case counts as already taken.",
+            ai: "The AI receives each note's path, title, and first 1,500 characters, the candidate folder paths with the titles of up to 5 nearby notes, and for a folder, its name and up to 10 recent note titles. One run makes at most 200 AI calls.",
+          },
+        },
+      },
+    },
+    v106: {
       heading: "Changed in 1.0.6",
       sections: {
         secondBrain: {
@@ -177,9 +194,26 @@ export const UPDATE_NOTICE_I18N = {
     sponsor: "If Agent LLMs helps you, please consider supporting its development.",
   },
   ko: {
-    title: "Agent LLMs 1.0.6 업데이트 안내",
-    intro: "1.0.6은 Second Brain 명령이 도는 동안 진행 상황을 보여 주고, 지식 공백 리포트를 쓰면 바로 열며, 내보내거나 다시 연 대화에도 답 끝의 안내를 남기도록 고친 업데이트입니다. 따로 내지 않은 1.0.3과 1.0.4의 변경은 1.0.5에 들어 있습니다. 그 아래에 1.0.5, 1.0.2, 1.0.1의 변경, 그리고 AI 채팅과 LLM 위키(지식 베이스)에 집중하도록 크게 바꾼 1.0.0의 변경을 모두 정리했습니다.",
+    title: "Agent LLMs 1.1.0 업데이트 안내",
+    intro: "1.1.0은 P.A.R.A 정리를 새로 만든 업데이트입니다. 이제 실행할 때마다 폴더와 노트가 어디에 있어야 할지 제안하고, P.A.R.A 폴더가 없으면 만듭니다. 그 아래에 1.0.6, 1.0.5, 1.0.2, 1.0.1의 변경, 그리고 AI 채팅과 LLM 위키(지식 베이스)에 집중하도록 크게 바꾼 1.0.0의 변경을 모두 정리했습니다. 따로 내지 않은 1.0.3과 1.0.4의 변경은 1.0.5에 들어 있습니다.",
     latest: {
+      heading: "1.1.0에서 바뀐 것",
+      sections: {
+        para: {
+          heading: "P.A.R.A 정리",
+          items: {
+            run: "설정 → 볼트 관리 → P.A.R.A 정리하기는 이제 실행할 때마다 이동을 제안합니다. P.A.R.A 밖의 최상위 폴더, 자리가 맞지 않아 보이는 노트, 아직 자리가 없는 노트(볼트 루트, 새 노트 폴더, Projects·Areas·Resources 폴더 바로 안)가 대상입니다. 볼트 루트의 노트만 분류하던 예전 설정을 대신합니다.",
+            misplaced: "색인에서 가장 가까운 노트 대부분이 다른 하위 폴더 한 곳에 있으면 자리가 맞지 않아 보이는 노트로 봅니다. 볼트 색인이 필요하고, 색인 벡터가 없는 노트는 건너뜁니다.",
+            roots: "P.A.R.A 폴더는 이름으로 찾아서 Projects, 1 - Projects, 03 자료 모두 알아봅니다. 없는 폴더는 적용할 때 01. Projects, 02. Areas, 03. Resources, 04. Archives로 만듭니다. 같은 분류에 해당하는 최상위 폴더가 둘이면 실행하지 않고 그 폴더를 보여 줍니다.",
+            protect: "플러그인이 쓰는 폴더와 파일은 옮기지 않습니다. 이 플러그인의 폴더, Obsidian 템플릿·일일 노트·고유 노트·첨부 파일 설정에 지정한 폴더와 파일, 설치된 모든 플러그인의 설정에 적힌 폴더와 파일, 플러그인 이름과 같은 최상위 폴더입니다. Archives로는 아무것도 옮기지 않으니 보관할 것은 직접 고르세요.",
+            review: "검토 화면은 폴더와 노트를 나눠 보여 주고, 제안마다 AI가 든 이유를 보입니다. 체크박스는 모두 비어 있고, 실행 중에는 중지할 수 있습니다. 제안이 하나도 없으면 머리말이 이유를 알려 줍니다. 예를 들어 AI 호출이 계속 실패해 멈췄다고 알립니다.",
+            undo: "마지막 AI 변경 되돌리기 명령으로 P.A.R.A 이동을 되돌립니다. 폴더를 통째로 옮긴 것도 크기와 상관없이 되돌립니다. 이동 중 한 항목이 실패해도 나머지는 옮기고, 옮기지 못한 개수는 알림에 적습니다. 대소문자만 다른 이름도 이미 있는 이름으로 봅니다.",
+            ai: "AI에는 노트의 경로, 제목, 본문 앞 1,500자, 후보 폴더 경로와 그 안의 가까운 노트 제목(최대 5개), 폴더를 판단할 때는 폴더 이름과 최근 노트 제목(최대 10개)을 보냅니다. AI 호출은 한 번 실행에 200번 이하입니다.",
+          },
+        },
+      },
+    },
+    v106: {
       heading: "1.0.6에서 바뀐 것",
       sections: {
         secondBrain: {
@@ -351,9 +385,26 @@ export const UPDATE_NOTICE_I18N = {
     sponsor: "Agent LLMs가 도움이 되었다면 개발을 후원해 주세요.",
   },
   ja: {
-    title: "Agent LLMs 1.0.6 アップデートのお知らせ",
-    intro: "1.0.6は、Second Brainのコマンドの進行状況を表示し、知識ギャップレポートを書き込んだらすぐに開き、エクスポートした会話や開き直した会話にも回答末尾の案内を残すようにしたアップデートです。単独で公開しなかった1.0.3と1.0.4の変更は1.0.5に含まれています。その下に、1.0.5、1.0.2、1.0.1の変更点と、AIチャットとLLM Wiki(ナレッジベース)に集中するための大型アップデート1.0.0の変更点をすべてまとめました。",
+    title: "Agent LLMs 1.1.0 アップデートのお知らせ",
+    intro: "1.1.0は、P.A.R.Aでの整理を作り直したアップデートです。実行のたびにフォルダーとノートの置き場所を提案し、P.A.R.Aのフォルダーがなければ作成します。その下に、1.0.6、1.0.5、1.0.2、1.0.1の変更点と、AIチャットとLLM Wiki(ナレッジベース)に集中するための大型アップデート1.0.0の変更点をすべてまとめました。単独で公開しなかった1.0.3と1.0.4の変更は1.0.5に含まれています。",
     latest: {
+      heading: "1.1.0の変更点",
+      sections: {
+        para: {
+          heading: "P.A.R.Aで整理",
+          items: {
+            run: "設定 → ボルト管理 → P.A.R.A で整理は、実行のたびに移動を提案するようになりました。対象は、P.A.R.Aの外にある最上位フォルダー、場所が合っていないように見えるノート、まだ置き場所のないノート(ボルトのルート、新規ノートのフォルダー、Projects・Areas・Resourcesのフォルダー直下)です。ボルトのルートにあるノートだけを分類していた以前の設定に代わるものです。",
+            misplaced: "インデックス上で最も近いノートの多くが別の1つのサブフォルダーにあると、場所が合っていないように見えるノートとみなします。ボルトのインデックスが必要で、インデックスのベクトルがないノートはスキップします。",
+            roots: "P.A.R.Aのフォルダーは名前で探すため、Projects、1 - Projects、03 자료のどれも認識します。ないフォルダーは、適用時に01. Projects、02. Areas、03. Resources、04. Archivesとして作成します。同じ分類に当たる最上位フォルダーが2つあるときは実行せず、そのフォルダーを表示します。",
+            protect: "プラグインが使うフォルダーとファイルは移動しません。このプラグインのフォルダー、Obsidianのテンプレート・デイリーノート・ユニークノート・添付ファイルの設定で指定したフォルダーとファイル、インストール済みのすべてのプラグインの設定に書かれたフォルダーとファイル、プラグイン名と同じ名前の最上位フォルダーです。Archivesへは何も移動しないので、アーカイブするものはご自身で選んでください。",
+            review: "確認画面はフォルダーとノートを分けて表示し、提案ごとにAIが挙げた理由を表示します。チェックボックスはすべて未チェックで、実行中は中止できます。提案が1つもないときは、見出しでその理由を知らせます。たとえば、AIの呼び出しが続けて失敗して止まったことを知らせます。",
+            undo: "最後のAI変更を元に戻すコマンドで、P.A.R.Aの移動を元に戻せます。フォルダーごとの移動も、大きさに関係なく元に戻せます。移動中に1件が失敗しても残りは移動し、移動できなかった件数を通知に表示します。大文字と小文字だけが違う名前も、すでにある名前とみなします。",
+            ai: "AIには、ノートのパス、タイトル、本文の先頭1,500文字、候補フォルダーのパスとその中の近いノートのタイトル(最大5件)、フォルダーを判断するときはフォルダー名と最近のノートのタイトル(最大10件)を送ります。AIの呼び出しは1回の実行につき200回までです。",
+          },
+        },
+      },
+    },
+    v106: {
       heading: "1.0.6の変更点",
       sections: {
         secondBrain: {

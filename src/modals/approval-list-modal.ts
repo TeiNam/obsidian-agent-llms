@@ -67,6 +67,9 @@ export abstract class ApprovalListModal<T> extends Modal {
   /** 승인된 항목을 적용하고 사용자에게 보여줄 요약을 돌려준다. */
   protected abstract applyApproved(approved: T[]): Promise<string>;
 
+  /** 있으면 안내문 다음, 모두 선택 앞에 그린다. 목록 위에 보일 경고·요약용. */
+  protected renderHeader?(parent: HTMLElement): void;
+
   /** contentEl에 붙일 CSS 클래스. */
   protected abstract containerClass(): string;
 
@@ -112,6 +115,7 @@ export abstract class ApprovalListModal<T> extends Modal {
     this.setTitle(labels.title);
 
     contentEl.createEl("p", { text: labels.intro, cls: "setting-item-description" });
+    this.renderHeader?.(contentEl);
     if (labels.selectAll) this.renderSelectAll(contentEl, labels.selectAll);
 
     this.renderItems(contentEl.createDiv({ cls: "ba-approval-list" }));
