@@ -1,4 +1,4 @@
-import { type App, TFile, TFolder } from "obsidian";
+import { type App, type TAbstractFile, TFile, TFolder } from "obsidian";
 import { PARA_CATEGORIES, PARA_DEFAULT_ROOT_NAMES, listTopLevelFolders, paraCategoryOf } from "./roots";
 import { isPathTaken, vaultPathsOf } from "./protection";
 
@@ -33,7 +33,7 @@ export async function ensureMissingRoots(app: App): Promise<string[]> {
 }
 
 /** 지금 볼트에서도 제안대로 옮길 수 있으면 그 원본을, 아니면 null */
-function movableSource(app: App, proposal: ParaMoveProposal): TFile | TFolder | null {
+function movableSource(app: App, proposal: ParaMoveProposal): TAbstractFile | null {
   const source = app.vault.getAbstractFileByPath(proposal.from);
   const isExpectedKind = proposal.kind === "note" ? source instanceof TFile : source instanceof TFolder;
   if (!isExpectedKind) return null;
