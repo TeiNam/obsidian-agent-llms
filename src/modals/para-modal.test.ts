@@ -98,3 +98,17 @@ it("닫은 뒤에 끝난 실행은 아무것도 그리지 않는다", async () =
   await flush();
   expect(m.texts()).toEqual([]);
 });
+
+it("결과를 그리다 난 오류는 사라지지 않고 로그로 남으며, 실패 문구로 보이지 않는다", async () => {
+  planned.mockResolvedValueOnce({ kind: "plan", plan: { ...EMPTY_PLAN, proposals: [noteMove] } });
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const m = openModal();
+  // 실제 Obsidian 의 close() 는 onClose() 를 부른다
+  vi.spyOn(ParaModal.prototype, "close").mockImplementationOnce(() => m.modal.onClose());
+  vi.spyOn(ParaReviewModal.prototype, "open").mockImplementationOnce(() => { throw new Error("render boom"); });
+  m.click(t.start);
+  await flush();
+  expect(log).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ message: "render boom" }));
+  expect(m.texts()).not.toContain(t.failed("render boom"));
+  log.mockRestore();
+});

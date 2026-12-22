@@ -58,14 +58,12 @@ export class ParaModal extends Modal {
     const row = contentEl.createDiv({ cls: "ba-approval-btn-row" });
     this.addButton(row, t.stop, () => this.controller.abort());
 
+    let result: ParaRunResult;
     try {
-      const result = await planParaReorganize(this.plugin, {
+      result = await planParaReorganize(this.plugin, {
         signal: this.controller.signal,
         onProgress: (progress) => progressEl.setText(this.progressText(progress)),
       });
-      // 닫은 뒤에 끝난 실행은 그리지 않는다
-      if (this.isClosed) return;
-      this.showResult(result);
     } catch (error: unknown) {
       if (this.isClosed) return;
       if (isAbortError(error, this.controller.signal)) {
@@ -74,6 +72,15 @@ export class ParaModal extends Modal {
       }
       console.error("P.A.R.A 정리 실패:", error);
       this.showMessage(t.failed(getErrorMessage(error)));
+      return;
+    }
+    // 닫은 뒤에 끝난 실행은 그리지 않는다
+    if (this.isClosed) return;
+    try {
+      this.showResult(result);
+    } catch (error: unknown) {
+      // 그리기 버그는 정리 실패가 아니다. 모달이 닫혔어도 조용히 삼키지 않는다.
+      console.error("P.A.R.A 결과 표시 실패:", error);
     }
   }
 
