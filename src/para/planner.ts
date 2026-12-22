@@ -21,7 +21,7 @@ import {
   rootOptions,
 } from "./judge";
 import { buildNeighborPool, findSuspects, neighborCandidates, noteVectorFor, type NeighborPool, type Suspect } from "./neighbors";
-import { isPathTaken, isWithinFolder, protectionDisplay, type ProtectionDisplay, type VaultPaths, vaultPathsOf } from "./protection";
+import { isPathTaken, isWithinFolder, pathKey, protectionDisplay, type ProtectionDisplay, type VaultPaths, vaultPathsOf } from "./protection";
 import { type ProtectionScan, scanProtectedPaths } from "./protection-scan";
 import {
   detectParaRoots,
@@ -90,7 +90,7 @@ interface JudgeItem {
 
 interface RunState {
   proposals: readonly ParaMoveProposal[];
-  targets: readonly string[]; // 이번 실행에서 제안한 대상(NFC)
+  targets: readonly string[]; // 이번 실행에서 제안한 대상(NFC·소문자)
   errors: readonly string[];
   nameTaken: number;
   llmFailed: number;
@@ -200,7 +200,7 @@ function mergeOutcome(state: RunState, item: JudgeItem, outcome: Outcome, paths:
   if (reply.kind === "keep") return { ...answered, kept: state.kept + 1 };
   if (reply.kind === "invalid") return { ...answered, llmFailed: state.llmFailed + 1 };
   const to = `${reply.option.folder}/${item.name}`;
-  const key = to.normalize("NFC");
+  const key = pathKey(to);
   if (isPathTaken(paths, to) || state.targets.includes(key)) return { ...answered, nameTaken: state.nameTaken + 1 };
   const proposal: ParaMoveProposal = { kind: item.kind, from: item.from, to, reason: reply.reason };
   return { ...answered, proposals: [...state.proposals, proposal], targets: [...state.targets, key] };

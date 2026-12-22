@@ -8,7 +8,7 @@ import { isAbortError } from "../abort-utils";
 import { getErrorMessage } from "../error-utils";
 import { ensureMissingRoots } from "../para/apply";
 import { paraText, type ParaText } from "../para/i18n";
-import { planParaReorganize, type ParaHost, type ParaProgress, type ParaRunPlan, type ParaRunResult } from "../para/planner";
+import { MAX_CONSECUTIVE_ERRORS, planParaReorganize, type ParaHost, type ParaProgress, type ParaRunPlan, type ParaRunResult } from "../para/planner";
 import { ParaReviewModal, type ParaReviewHost } from "./para-review-modal";
 import { renderParaSummary } from "./para-summary";
 
@@ -104,7 +104,9 @@ export class ParaModal extends Modal {
 
   private showNothingToMove(plan: ParaRunPlan): void {
     const t = this.para;
-    this.showMessage(t.nothingToMove, (parent) => renderParaSummary(parent, plan, t), plan.missingRoots.length > 0);
+    // 백엔드가 멈췄으면 그 사실이 머리말이다. 같은 문장을 요약에서 되풀이하지 않는다.
+    const headline = plan.backendStop ? t.backendStopped(MAX_CONSECUTIVE_ERRORS, plan.backendStop.unchecked) : t.nothingToMove;
+    this.showMessage(headline, (parent) => renderParaSummary(parent, { ...plan, backendStop: null }, t), plan.missingRoots.length > 0);
   }
 
   /** 메시지, 덧붙일 내용, [닫기] 를 보인다. 루트를 만들 수 있으면 [폴더 만들기] 도 둔다. */

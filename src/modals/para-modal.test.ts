@@ -59,6 +59,17 @@ it("옮길 것이 없고 루트가 없으면 폴더 만들기 버튼으로 루�
   expect(ensureMissingRoots).toHaveBeenCalledOnce();
 });
 
+it("제안이 없는데 백엔드가 멈췄으면 멈춘 사실이 머리말이고, 요약에서 되풀이하지 않는다", async () => {
+  planned.mockResolvedValueOnce({ kind: "plan", plan: { ...EMPTY_PLAN, backendStop: { unchecked: 7 } } });
+  const m = openModal();
+  m.click(t.start);
+  await flush();
+  const stopped = t.backendStopped(10, 7);
+  expect(m.texts()).not.toContain(t.nothingToMove);
+  expect(m.texts().filter((text) => text === stopped)).toHaveLength(1);
+  expect(textsOf((m.modal as any).contentEl)[0]).toBe(stopped);
+});
+
 it("중지를 누르면 실행을 멈추고 '중지했습니다'를 보인다", async () => {
   planned.mockImplementationOnce((_host, { signal }) => new Promise((_resolve, reject) =>
     signal.addEventListener("abort", () => reject(new DOMException("stopped", "AbortError")))));

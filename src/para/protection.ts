@@ -17,6 +17,13 @@ export interface ProtectedPath {
 export interface VaultPaths {
   folder(path: string): string | null;
   file(path: string): string | null;
+  /** 같은 경로의 폴더나 파일이 있다. 대소문자는 가리지 않는다(adapter 가 그렇게 본다). */
+  isTaken(path: string): boolean;
+}
+
+/** 이름 충돌 비교 키: NFC 로 맞추고 소문자로 낮춘다. Obsidian adapter 는 대소문자 무시로 대상을 찾는다. */
+export function pathKey(path: string): string {
+  return path.normalize("NFC").toLowerCase();
 }
 
 export interface MatchedPath {
@@ -27,16 +34,19 @@ export interface MatchedPath {
 export function vaultPathsOf(app: App): VaultPaths {
   const folders = new Map<string, string>();
   const files = new Map<string, string>();
+  const takenKeys = new Set<string>();
   for (const entry of app.vault.getAllLoadedFiles()) {
     // 볼트 루트("/")는 어느 쪽에도 넣지 않는다
     if (entry.path === "/" || entry.path === "") continue;
     const key = entry.path.normalize("NFC");
+    takenKeys.add(pathKey(entry.path));
     if (entry instanceof TFolder) folders.set(key, entry.path);
     else if (entry instanceof TFile) files.set(key, entry.path);
   }
   return {
     folder: (path) => folders.get(path.normalize("NFC")) ?? null,
     file: (path) => files.get(path.normalize("NFC")) ?? null,
+    isTaken: (path) => takenKeys.has(pathKey(path)),
   };
 }
 
@@ -138,7 +148,7 @@ function entriesOf(value: object): [string, unknown][] {
   return Object.entries(value);
 }
 
-/** 같은 경로의 파일이나 폴더가 있다(NFC 로 비교). macOS 에서 NFC/NFD 로만 다른 이름은 같은 파일이다. */
+/** 같은 경로의 파일이나 폴더가 있다(NFC·소문자로 비교). NFC/NFD 나 대소문자로만 다른 이름은 같은 파일로 취급된다. */
 export function isPathTaken(paths: VaultPaths, path: string): boolean {
-  return paths.folder(path) !== null || paths.file(path) !== null;
+  return paths.isTaken(path);
 }

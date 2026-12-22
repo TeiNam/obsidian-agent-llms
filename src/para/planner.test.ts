@@ -90,6 +90,13 @@ it("대상에 같은 이름이 있거나 이번 실행에서 이미 제안한 �
   expect(plan.skipped.nameTaken).toBe(2);
 });
 
+it("대소문자로만 다른 이름이 대상에 있으면 이름 충돌로 센다", async () => {
+  const { host } = setup({ files: ["todo.md", "02. Areas/TODO.md"] }, (p) => (p.includes("Path: todo.md") ? choose("areas") : choose("keep")));
+  const plan = await planOf(host);
+  expect(plan.proposals).toEqual([]);
+  expect(plan.skipped.nameTaken).toBe(1);
+});
+
 it("보호된 폴더와 노트는 묻지 않는다", async () => {
   const { host, converseLight } = setup(
     { files: ["Templates/t.md", "Home.md"], config: { "plugins/homepage/data.json": JSON.stringify({ file: "Home" }) } },

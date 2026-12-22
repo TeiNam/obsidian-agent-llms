@@ -12,6 +12,8 @@ export interface ParaMoveProposal {
 export interface ParaApplyResult {
   moved: ParaMoveProposal[];
   skipped: ParaMoveProposal[];
+  /** 옮기려 했지만 renameFile 이 던진 항목(잠금·동기화 충돌 등) */
+  failed: ParaMoveProposal[];
   createdRoots: string[];
 }
 
@@ -30,32 +32,38 @@ export async function ensureMissingRoots(app: App): Promise<string[]> {
   return created;
 }
 
-/** 지금 볼트에서도 제안대로 옮길 수 있는가 */
-function isStillMovable(app: App, proposal: ParaMoveProposal): boolean {
+/** 지금 볼트에서도 제안대로 옮길 수 있으면 그 원본을, 아니면 null */
+function movableSource(app: App, proposal: ParaMoveProposal): TFile | TFolder | null {
   const source = app.vault.getAbstractFileByPath(proposal.from);
   const isExpectedKind = proposal.kind === "note" ? source instanceof TFile : source instanceof TFolder;
-  if (!isExpectedKind) return false;
+  if (!isExpectedKind) return null;
   const paths = vaultPathsOf(app);
-  if (isPathTaken(paths, proposal.to)) return false;
+  if (isPathTaken(paths, proposal.to)) return null;
   // 대상 하위 폴더는 새로 만들지 않는다. 최상위 대상(부모가 볼트 루트)은 허용한다.
   const slash = proposal.to.lastIndexOf("/");
-  return slash < 0 || paths.folder(proposal.to.slice(0, slash)) !== null;
+  return slash < 0 || paths.folder(proposal.to.slice(0, slash)) !== null ? source : null;
 }
 
 export async function applyParaMoves(app: App, approved: readonly ParaMoveProposal[]): Promise<ParaApplyResult> {
   const createdRoots = await ensureMissingRoots(app);
   const moved: ParaMoveProposal[] = [];
   const skipped: ParaMoveProposal[] = [];
+  const failed: ParaMoveProposal[] = [];
   for (const proposal of approved) {
     // 앞 항목의 이동이 반영되도록 항목마다 다시 확인한다
-    if (!isStillMovable(app, proposal)) {
+    const source = movableSource(app, proposal);
+    if (source === null) {
       skipped.push(proposal);
       continue;
     }
-    const source = app.vault.getAbstractFileByPath(proposal.from);
-    if (source === null) continue;
-    await app.fileManager.renameFile(source, proposal.to);
-    moved.push(proposal);
+    try {
+      await app.fileManager.renameFile(source, proposal.to);
+      moved.push(proposal);
+    } catch (error: unknown) {
+      // 한 항목의 실패가 나머지를 멈추지 않는다. 이미 옮긴 것은 되돌리기 기록에 남아 있다.
+      console.error(`P.A.R.A 이동 실패: ${proposal.from}`, `→ ${proposal.to}`, error);
+      failed.push(proposal);
+    }
   }
-  return { moved, skipped, createdRoots };
+  return { moved, skipped, failed, createdRoots };
 }

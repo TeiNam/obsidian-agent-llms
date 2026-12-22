@@ -83,6 +83,6 @@ export class ParaReviewModal extends ApprovalListModal<ParaMoveProposal> {
       approved.flatMap((proposal) => [proposal.from, proposal.to]),
       () => applyParaMoves(this.app, approved)
     );
-    return this.para.applied(result.moved.length, result.skipped.length);
+    return this.para.applied(result.moved.length, result.skipped.length, result.failed.length);
   }
 }

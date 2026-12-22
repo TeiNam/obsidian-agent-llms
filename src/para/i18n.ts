@@ -23,7 +23,7 @@ const en = {
   duplicateRoots: "There is more than one root folder for the same category. Merge them into one, then run this again.",
   duplicateRootLine: (category: string, folders: string) => `${category}: ${folders}`,
   categoryNames: { projects: "Projects", areas: "Areas", resources: "Resources", archives: "Archives" },
-  nothingToMove: "Nothing to move.",
+  nothingToMove: "No moves to suggest.",
   createRoots: "Create P.A.R.A folders",
   rootsCreated: (names: string) => `Created folders: ${names}`,
   failed: (message: string) => `Could not organize: ${message}`,
@@ -38,10 +38,14 @@ const en = {
   rootsToCreate: (names: string) => `Applying will create these folders: ${names}`,
   apply: (n: number) => `Apply ${n} move${n === 1 ? "" : "s"}`,
   applying: "Applying...",
-  applied: (moved: number, skipped: number) =>
-    skipped > 0
-      ? `Moved ${moved}. Skipped ${skipped} because the vault changed after the suggestion.`
-      : `Moved ${moved}.`,
+  applied: (moved: number, skipped: number, failed: number) =>
+    [
+      `Moved ${moved}.`,
+      skipped > 0 ? `Skipped ${skipped} because the vault changed after the suggestion.` : "",
+      failed > 0 ? `${failed} could not be moved. See the developer console for the paths.` : "",
+    ]
+      .filter(Boolean)
+      .join(" "),
   applyFailed: (message: string) => `Could not apply the moves: ${message}`,
   protectedHeading: (n: number) => `Protected folders (${n})`,
   protectedFiles: (source: string, n: number) => `Protected notes (${source}): ${n}`,
@@ -89,7 +93,7 @@ const ko: ParaText = {
   duplicateRoots: "같은 분류의 루트 폴더가 여러 개입니다. 하나로 합친 뒤 다시 실행해 주세요.",
   duplicateRootLine: (category, folders) => `${category}: ${folders}`,
   categoryNames: { projects: "Projects", areas: "Areas", resources: "Resources", archives: "Archives" },
-  nothingToMove: "옮길 것이 없습니다.",
+  nothingToMove: "제안할 이동이 없습니다.",
   createRoots: "P.A.R.A 폴더 만들기",
   rootsCreated: (names) => `폴더를 만들었습니다: ${names}`,
   failed: (message) => `정리하지 못했습니다: ${message}`,
@@ -103,10 +107,14 @@ const ko: ParaText = {
   rootsToCreate: (names) => `적용하면 이 폴더를 새로 만듭니다: ${names}`,
   apply: (n) => `${n}개 이동 적용`,
   applying: "적용하는 중...",
-  applied: (moved, skipped) =>
-    skipped > 0
-      ? `${moved}개를 옮겼습니다. 제안 뒤 볼트가 바뀌어 ${skipped}개는 건너뛰었습니다.`
-      : `${moved}개를 옮겼습니다.`,
+  applied: (moved, skipped, failed) =>
+    [
+      `${moved}개를 옮겼습니다.`,
+      skipped > 0 ? `제안 뒤 볼트가 바뀌어 ${skipped}개는 건너뛰었습니다.` : "",
+      failed > 0 ? `${failed}개는 옮기지 못했습니다. 경로는 개발자 콘솔에서 볼 수 있습니다.` : "",
+    ]
+      .filter(Boolean)
+      .join(" "),
   applyFailed: (message) => `이동을 적용하지 못했습니다: ${message}`,
   protectedHeading: (n) => `보호 폴더 (${n})`,
   protectedFiles: (source, n) => `보호 노트 (${source}): ${n}개`,
@@ -148,7 +156,7 @@ const ja: ParaText = {
   duplicateRoots: "同じ分類のルートフォルダーが複数あります。1 つにまとめてから、もう一度実行してください。",
   duplicateRootLine: (category, folders) => `${category}: ${folders}`,
   categoryNames: { projects: "Projects", areas: "Areas", resources: "Resources", archives: "Archives" },
-  nothingToMove: "移動するものはありません。",
+  nothingToMove: "提案する移動はありません。",
   createRoots: "P.A.R.A フォルダーを作成",
   rootsCreated: (names) => `フォルダーを作成しました: ${names}`,
   failed: (message) => `整理できませんでした: ${message}`,
@@ -162,10 +170,14 @@ const ja: ParaText = {
   rootsToCreate: (names) => `適用すると次のフォルダーを新しく作成します: ${names}`,
   apply: (n) => `${n}件の移動を適用`,
   applying: "適用しています...",
-  applied: (moved, skipped) =>
-    skipped > 0
-      ? `${moved}件を移動しました。提案の後で保管庫が変わったため、${skipped}件はスキップしました。`
-      : `${moved}件を移動しました。`,
+  applied: (moved, skipped, failed) =>
+    [
+      `${moved}件を移動しました。`,
+      skipped > 0 ? `提案の後で保管庫が変わったため、${skipped}件はスキップしました。` : "",
+      failed > 0 ? `${failed}件は移動できませんでした。パスは開発者コンソールで確認できます。` : "",
+    ]
+      .filter(Boolean)
+      .join(""),
   applyFailed: (message) => `移動を適用できませんでした: ${message}`,
   protectedHeading: (n) => `保護フォルダー (${n})`,
   protectedFiles: (source, n) => `保護ノート (${source}): ${n}件`,

@@ -6,7 +6,7 @@ import { paraText } from "../para/i18n";
 import { ParaReviewModal } from "./para-review-modal";
 
 vi.mock("../para/apply", () => ({
-  applyParaMoves: vi.fn(async (_app: unknown, approved: unknown[]) => ({ moved: approved, skipped: [], createdRoots: [] })),
+  applyParaMoves: vi.fn(async (_app: unknown, approved: unknown[]) => ({ moved: approved, skipped: [], failed: [], createdRoots: [] })),
 }));
 const t = paraText("en");
 const folderMove = { kind: "folder", from: "Inbox", to: "01. Projects/Inbox", reason: "Project notes." } as const;
@@ -55,5 +55,10 @@ it("승인한 것만 원장의 runMoves 로 한 번에 옮긴다", async () => {
   const summary = await (modal as any).applyApproved([noteMove]);
   expect(owner.aiChangeLedger.runMoves).toHaveBeenCalledWith("para-organize", [noteMove.from, noteMove.to], expect.any(Function));
   expect(applyParaMoves).toHaveBeenCalledWith(expect.anything(), [noteMove]);
-  expect(summary).toBe(t.applied(1, 0));
+  expect(summary).toBe(t.applied(1, 0, 0));
+});
+
+it("실패한 항목이 있을 때만 알림에 실패 수를 보인다", () => {
+  expect(t.applied(2, 0, 0)).not.toMatch(/could not be moved/);
+  expect(t.applied(2, 1, 3)).toContain("3 could not be moved");
 });

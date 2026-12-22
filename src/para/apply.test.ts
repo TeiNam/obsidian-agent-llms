@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { makeFakeVault } from "../__mocks__/fake-vault";
 import { applyParaMoves, ensureMissingRoots } from "./apply";
 
@@ -51,5 +51,59 @@ describe("applyParaMoves", () => {
     const result = await applyParaMoves(fake.app, [folder("Inbox", "01. Projects/Inbox")]);
     expect(fake.createdFolders).not.toContain("01. Projects");
     expect(result.skipped).toHaveLength(1);
+  });
+
+  it("대소문자로만 다른 같은 이름이 대상에 있으면 renameFile 을 부르지 않고 건너뛴다", async () => {
+    const fake = makeFakeVault({ files: ["note.md", "02. Areas/g/Note.md"], folders: ["01. Projects"] });
+    const result = await applyParaMoves(fake.app, [note("note.md", "02. Areas/g/note.md")]);
+    expect(result.skipped).toHaveLength(1);
+    expect(result.failed).toEqual([]);
+    expect(fake.renamed).toEqual([]);
+  });
+
+  it("renameFile 이 한 항목에서 실패해도 나머지는 옮기고, 실패는 따로 세어 경로와 함께 로그로 남긴다", async () => {
+    const fake = makeFakeVault({ files: ["a.md", "b.md", "c.md"], folders: ["02. Areas"] });
+    const rename = fake.app.fileManager.renameFile;
+    fake.app.fileManager.renameFile = async (file: { path: string }, to: string) => {
+      if (file.path === "b.md") throw new Error("locked");
+      return rename(file, to);
+    };
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const result = await applyParaMoves(fake.app, [note("a.md", "02. Areas/a.md"), note("b.md", "02. Areas/b.md"), note("c.md", "02. Areas/c.md")]);
+    expect(result.moved.map((p) => p.from)).toEqual(["a.md", "c.md"]);
+    expect(result.failed.map((p) => p.from)).toEqual(["b.md"]);
+    expect(result.skipped).toEqual([]);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("b.md"), expect.stringContaining("02. Areas/b.md"), expect.any(Error));
+    error.mockRestore();
+  });
+
+  it("같은 대상으로 가는 두 항목은 뒤의 것을 건너뛴다", async () => {
+    const fake = makeFakeVault({ files: ["a/x.md", "b/x.md"], folders: ["02. Areas/g"] });
+    const result = await applyParaMoves(fake.app, [note("a/x.md", "02. Areas/g/x.md"), note("b/x.md", "02. Areas/g/x.md")]);
+    expect(result.moved.map((p) => p.from)).toEqual(["a/x.md"]);
+    expect(result.skipped.map((p) => p.from)).toEqual(["b/x.md"]);
+  });
+
+  it("앞서 옮긴 폴더 안의 노트는 원본이 사라졌으니 건너뛴다", async () => {
+    const fake = makeFakeVault({ files: ["Inbox/a.md"] });
+    const result = await applyParaMoves(fake.app, [folder("Inbox", "01. Projects/Inbox"), note("Inbox/a.md", "02. Areas/a.md")]);
+    expect(result.moved.map((p) => p.from)).toEqual(["Inbox"]);
+    expect(result.skipped.map((p) => p.from)).toEqual(["Inbox/a.md"]);
+  });
+
+  it("루트를 만들다 실패하면 아무것도 옮기기 전에 던진다", async () => {
+    const fake = makeFakeVault({ files: ["a.md"] });
+    fake.app.vault.createFolder = async () => {
+      throw new Error("disk full");
+    };
+    await expect(applyParaMoves(fake.app, [note("a.md", "02. Areas/a.md")])).rejects.toThrow("disk full");
+    expect(fake.renamed).toEqual([]);
+  });
+
+  it("승인한 항목이 없으면 루트만 만들고 아무것도 옮기지 않는다", async () => {
+    const fake = makeFakeVault();
+    const result = await applyParaMoves(fake.app, []);
+    expect(result.createdRoots).toHaveLength(4);
+    expect(result).toMatchObject({ moved: [], skipped: [], failed: [] });
   });
 });
