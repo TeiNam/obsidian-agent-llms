@@ -5,6 +5,7 @@ import {
   AI_CHANGE_LEDGER_LIMIT,
   AI_CHANGE_SNAPSHOT_MAX_BYTES,
   AiChangeLedger,
+  changedPaths,
 } from "./ai-change-ledger";
 
 function makeApp(initial: Record<string, string> = {}) {
@@ -407,5 +408,115 @@ describe("AiChangeLedger 환경", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe("AiChangeLedger.runMoves — 이름 바꾸기만 기록한다", () => {
+  const move = (fs: ReturnType<typeof makeApp>, from: string, to: string) =>
+    fs.app.fileManager.renameFile(fs.app.vault.getAbstractFileByPath(from), to);
+
+  it("파일 내용을 읽지 않고 이동만 기록한다", async () => {
+    const fs = makeApp({ "Inbox/a.md": "A", "todo.md": "T" });
+    const ledger = new AiChangeLedger(fs.app, ".ledger.json");
+    const readBinary = vi.spyOn(fs.app.vault, "readBinary");
+
+    await ledger.runMoves("para-organize", ["Inbox", "P/Inbox", "todo.md", "A/todo.md"], async () => {
+      await move(fs, "Inbox", "P/Inbox");
+      await move(fs, "todo.md", "A/todo.md");
+    });
+
+    expect(readBinary).not.toHaveBeenCalled();
+    expect(fs.stored()).toEqual([
+      expect.objectContaining({
+        label: "para-organize",
+        before: [],
+        after: [],
+        moves: [{ from: "Inbox", to: "P/Inbox" }, { from: "todo.md", to: "A/todo.md" }],
+      }),
+    ]);
+  });
+
+  it("20MB 를 넘는 폴더 이동도 기록하고 되돌린다", async () => {
+    // run() 은 이 크기면 기록 없이 실행한다. 폴더째 옮기면 쉽게 넘는다.
+    const fs = makeApp({ "Big/a.md": "x".repeat(AI_CHANGE_SNAPSHOT_MAX_BYTES + 1) });
+    const ledger = new AiChangeLedger(fs.app, ".ledger.json");
+    await ledger.runMoves("para-organize", ["Big", "P/Big"], () => move(fs, "Big", "P/Big"));
+
+    expect((await ledger.undoLast()).ok).toBe(true);
+    expect(fs.exists("Big/a.md")).toBe(true);
+    expect(fs.exists("P/Big")).toBe(false);
+  });
+
+  it("이동이 없으면 기록하지 않는다", async () => {
+    const fs = makeApp({ "todo.md": "T" });
+    const ledger = new AiChangeLedger(fs.app, ".ledger.json");
+    await ledger.runMoves("para-organize", ["todo.md", "A/todo.md"], async () => undefined);
+    expect(fs.stored()).toEqual([]);
+  });
+
+  it("작업이 예외로 끝나면 그때까지의 이동을 기록하고 원래 예외를 올린다", async () => {
+    const fs = makeApp({ "a.md": "A", "b.md": "B" });
+    const ledger = new AiChangeLedger(fs.app, ".ledger.json");
+    await expect(
+      ledger.runMoves("para-organize", ["a.md", "P/a.md", "b.md", "P/b.md"], async () => {
+        await move(fs, "a.md", "P/a.md");
+        throw new Error("디스크 오류");
+      })
+    ).rejects.toThrow("디스크 오류");
+    expect(fs.stored()[0].moves).toEqual([{ from: "a.md", to: "P/a.md" }]);
+  });
+
+  it("되돌리면 이름만 되돌리고 그사이 고친 내용은 남긴다", async () => {
+    const fs = makeApp({ "todo.md": "T" });
+    const ledger = new AiChangeLedger(fs.app, ".ledger.json");
+    await ledger.runMoves("para-organize", ["todo.md", "A/todo.md"], () => move(fs, "todo.md", "A/todo.md"));
+    fs.write("A/todo.md", "고침");
+
+    expect((await ledger.undoLast()).ok).toBe(true);
+    expect(fs.text("todo.md")).toBe("고침");
+  });
+
+  it("옮긴 항목이 그 자리에 없으면 아무것도 되돌리지 않고 충돌로 알린다", async () => {
+    const fs = makeApp({ "a.md": "A", "b.md": "B" });
+    const ledger = new AiChangeLedger(fs.app, ".ledger.json");
+    await ledger.runMoves("para-organize", ["a.md", "P/a.md", "b.md", "P/b.md"], async () => {
+      await move(fs, "a.md", "P/a.md");
+      await move(fs, "b.md", "P/b.md");
+    });
+    await move(fs, "P/b.md", "R/b.md"); // 사용자가 다시 옮겼다
+    fs.app.fileManager.renameFile.mockClear();
+
+    expect(await ledger.undoLast()).toMatchObject({ ok: false, reason: "conflict" });
+    expect(fs.app.fileManager.renameFile).not.toHaveBeenCalled();
+    expect(fs.exists("P/a.md")).toBe(true);
+  });
+
+  it("원래 자리가 차 있으면 충돌로 알린다", async () => {
+    const fs = makeApp({ "todo.md": "T" });
+    const ledger = new AiChangeLedger(fs.app, ".ledger.json");
+    await ledger.runMoves("para-organize", ["todo.md", "A/todo.md"], () => move(fs, "todo.md", "A/todo.md"));
+    fs.write("todo.md", "새 노트");
+
+    expect(await ledger.undoLast()).toMatchObject({ ok: false, reason: "conflict" });
+    expect(fs.text("todo.md")).toBe("새 노트");
+  });
+
+  it("이동만 한 기록도 다시 불러온 원장에서 되돌린다", async () => {
+    const fs = makeApp({ "todo.md": "T" });
+    await new AiChangeLedger(fs.app, ".ledger.json").runMoves(
+      "para-organize", ["todo.md", "A/todo.md"], () => move(fs, "todo.md", "A/todo.md"));
+    const reloaded = new AiChangeLedger(fs.app, ".ledger.json");
+    await reloaded.load();
+
+    expect((await reloaded.undoLast()).ok).toBe(true);
+    expect(fs.exists("todo.md")).toBe(true);
+  });
+});
+
+describe("changedPaths", () => {
+  it("내용을 기록한 것은 after 경로를, 이동만 한 것은 옮긴 뒤 경로를 돌려준다", () => {
+    const base = { id: "1", label: "x", createdAt: 0, before: [] };
+    expect(changedPaths({ ...base, after: [{ path: "a.md", kind: "missing" }], moves: [] })).toEqual(["a.md"]);
+    expect(changedPaths({ ...base, after: [], moves: [{ from: "a.md", to: "P/a.md" }] })).toEqual(["P/a.md"]);
   });
 });

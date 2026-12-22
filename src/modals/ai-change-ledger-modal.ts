@@ -1,5 +1,6 @@
 import { Modal, Setting } from "obsidian";
 import type { App } from "obsidian";
+import { changedPaths } from "../ai-change-ledger";
 import type { AiChangeLedger, AiChangeRecord } from "../ai-change-ledger";
 import { getErrorMessage } from "../error-utils";
 import type { Locale } from "../types";
@@ -98,7 +99,7 @@ class AiChangeConflictModal extends Modal {
     this.contentEl.createEl("p", { text: this.labels.conflictDetail(this.record.label) });
     this.contentEl.createDiv({
       cls: "setting-item-description",
-      text: this.record.after.map((snapshot) => snapshot.path).join(", "),
+      text: changedPaths(this.record).join(", "),
     });
     new Setting(this.contentEl)
       .addButton((button) => button.setButtonText(this.labels.skip).setDestructive().onClick(() => this.answer(true)))
@@ -142,7 +143,7 @@ export class AiChangeLedgerModal extends Modal {
       row.createSpan({ text: ` — ${new Date(record.createdAt).toLocaleString()}` });
       row.createDiv({
         cls: "setting-item-description",
-        text: record.after.map((snapshot) => snapshot.path).join(", "),
+        text: changedPaths(record).join(", "),
       });
     }
   }
