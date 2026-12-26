@@ -21,6 +21,8 @@
 
 [English](README.md) · **한국어** · [日本語](README.ja.md)
 
+<img src="docs/assets/demo.gif" alt="사이드바에서 백업을 어떻게 정했는지 묻자 비서가 볼트의 노트를 근거로 링크와 함께 답한다. 할 일을 추가해 달라고 하면 바뀔 내용을 먼저 보여 주고, Execute 를 누른 뒤에야 열린 노트에 할 일이 생긴다" width="800">
+
 </div>
 
 Agent LLMs는 Obsidian에 채팅 사이드바를 더한다. 볼트를 찾아 읽고, 근거로 쓴 노트를 밝히고, 부탁하면 노트도 고친다.
