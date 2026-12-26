@@ -1,6 +1,6 @@
 # Graph RAG & Second Brain
 
-[← 戻る: README-JA.md](../README-JA.md)
+[← 戻る: README.ja.md](../README.ja.md)
 
 [English](second-brain-en.md) | [한국어](second-brain-kr.md) | [日本語](second-brain-ja.md)
 

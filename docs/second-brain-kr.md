@@ -1,6 +1,6 @@
 # Graph RAG & Second Brain
 
-[← 돌아가기: README-KR.md](../README-KR.md)
+[← 돌아가기: README.ko.md](../README.ko.md)
 
 [English](second-brain-en.md) | [한국어](second-brain-kr.md) | [日本語](second-brain-ja.md)
 

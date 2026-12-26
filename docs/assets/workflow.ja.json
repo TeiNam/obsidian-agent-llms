@@ -1,0 +1,159 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "チャットの依頼が処理される流れ",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "hidden"
+    },
+    "output": "out/workflow.ja.html"
+  },
+  "lanes": [
+    {
+      "id": "you",
+      "label": "あなた"
+    },
+    {
+      "id": "ai",
+      "label": "AIモデル"
+    },
+    {
+      "id": "vault",
+      "label": "ボルト"
+    }
+  ],
+  "mainPath": [
+    "ask",
+    "decide",
+    "search",
+    "draft",
+    "approve",
+    "apply",
+    "answer"
+  ],
+  "nodes": [
+    {
+      "id": "ask",
+      "lane": "you",
+      "col": 0,
+      "type": "external",
+      "label": "サイドバーで依頼",
+      "sublabel": "質問や作業"
+    },
+    {
+      "id": "decide",
+      "lane": "ai",
+      "col": 0,
+      "type": "backend",
+      "label": "必要なものを判断",
+      "sublabel": "使うツールを選ぶ"
+    },
+    {
+      "id": "search",
+      "lane": "vault",
+      "col": 1,
+      "type": "database",
+      "label": "ノートを探して読む",
+      "sublabel": "意味・単語・リンク"
+    },
+    {
+      "id": "draft",
+      "lane": "ai",
+      "col": 1,
+      "type": "backend",
+      "label": "結果を作成",
+      "sublabel": "回答またはノート編集"
+    },
+    {
+      "id": "approve",
+      "lane": "you",
+      "col": 2,
+      "type": "security",
+      "label": "承認する？",
+      "sublabel": "変更内容を先に確認"
+    },
+    {
+      "id": "apply",
+      "lane": "vault",
+      "col": 2,
+      "type": "database",
+      "label": "ノートを変更",
+      "sublabel": "取り消し用に控えを保存"
+    },
+    {
+      "id": "answer",
+      "lane": "you",
+      "col": 3,
+      "type": "external",
+      "label": "回答を確認",
+      "sublabel": "根拠ノートのパス付き"
+    }
+  ],
+  "edges": [
+    {
+      "id": "ask-decide",
+      "from": "ask",
+      "to": "decide",
+      "variant": "emphasis"
+    },
+    {
+      "id": "decide-search",
+      "from": "decide",
+      "to": "search",
+      "label": "自分の記録",
+      "variant": "emphasis"
+    },
+    {
+      "id": "decide-draft",
+      "from": "decide",
+      "to": "draft",
+      "label": "一般的な質問",
+      "variant": "default"
+    },
+    {
+      "id": "search-draft",
+      "from": "search",
+      "to": "draft",
+      "label": "見つけた内容",
+      "variant": "emphasis"
+    },
+    {
+      "id": "draft-approve",
+      "from": "draft",
+      "to": "approve",
+      "label": "ノート変更",
+      "variant": "security"
+    },
+    {
+      "id": "approve-apply",
+      "from": "approve",
+      "to": "apply",
+      "label": "承認",
+      "variant": "emphasis"
+    },
+    {
+      "id": "approve-answer",
+      "from": "approve",
+      "to": "answer",
+      "label": "拒否",
+      "variant": "dashed",
+      "role": "branch"
+    },
+    {
+      "id": "draft-answer",
+      "from": "draft",
+      "to": "answer",
+      "label": "回答",
+      "variant": "default"
+    },
+    {
+      "id": "apply-answer",
+      "from": "apply",
+      "to": "answer",
+      "label": "完了",
+      "variant": "emphasis"
+    }
+  ]
+}
