@@ -21,6 +21,8 @@
 
 **English** · [한국어](README.ko.md) · [日本語](README.ja.md)
 
+<img src="docs/assets/demo.gif" alt="In the sidebar, the assistant is asked what was decided about backups and answers from the vault with links to the notes. Asked to add a task, it shows the change first, and the task appears in the open note only after Execute is clicked" width="800">
+
 </div>
 
 Agent LLMs adds a chat sidebar to Obsidian that searches your vault, cites the notes it used, and edits notes when you ask.
