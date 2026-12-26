@@ -1,0 +1,159 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "채팅 요청이 처리되는 흐름",
+    "locale": "ko",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "hidden"
+    },
+    "output": "out/workflow.ko.html"
+  },
+  "lanes": [
+    {
+      "id": "you",
+      "label": "나"
+    },
+    {
+      "id": "ai",
+      "label": "AI 모델"
+    },
+    {
+      "id": "vault",
+      "label": "내 볼트"
+    }
+  ],
+  "mainPath": [
+    "ask",
+    "decide",
+    "search",
+    "draft",
+    "approve",
+    "apply",
+    "answer"
+  ],
+  "nodes": [
+    {
+      "id": "ask",
+      "lane": "you",
+      "col": 0,
+      "type": "external",
+      "label": "사이드바에서 요청",
+      "sublabel": "질문이나 할 일"
+    },
+    {
+      "id": "decide",
+      "lane": "ai",
+      "col": 0,
+      "type": "backend",
+      "label": "필요한 것 판단",
+      "sublabel": "쓸 도구를 고름"
+    },
+    {
+      "id": "search",
+      "lane": "vault",
+      "col": 1,
+      "type": "database",
+      "label": "노트 찾아 읽기",
+      "sublabel": "의미·단어·링크"
+    },
+    {
+      "id": "draft",
+      "lane": "ai",
+      "col": 1,
+      "type": "backend",
+      "label": "결과 작성",
+      "sublabel": "답변 또는 노트 수정"
+    },
+    {
+      "id": "approve",
+      "lane": "you",
+      "col": 2,
+      "type": "security",
+      "label": "승인할까?",
+      "sublabel": "바뀔 내용을 먼저 확인"
+    },
+    {
+      "id": "apply",
+      "lane": "vault",
+      "col": 2,
+      "type": "database",
+      "label": "노트 변경",
+      "sublabel": "되돌릴 사본 보관"
+    },
+    {
+      "id": "answer",
+      "lane": "you",
+      "col": 3,
+      "type": "external",
+      "label": "답변 확인",
+      "sublabel": "근거 노트 경로 포함"
+    }
+  ],
+  "edges": [
+    {
+      "id": "ask-decide",
+      "from": "ask",
+      "to": "decide",
+      "variant": "emphasis"
+    },
+    {
+      "id": "decide-search",
+      "from": "decide",
+      "to": "search",
+      "label": "내 기록 질문",
+      "variant": "emphasis"
+    },
+    {
+      "id": "decide-draft",
+      "from": "decide",
+      "to": "draft",
+      "label": "일반 질문",
+      "variant": "default"
+    },
+    {
+      "id": "search-draft",
+      "from": "search",
+      "to": "draft",
+      "label": "찾은 내용",
+      "variant": "emphasis"
+    },
+    {
+      "id": "draft-approve",
+      "from": "draft",
+      "to": "approve",
+      "label": "노트 변경",
+      "variant": "security"
+    },
+    {
+      "id": "approve-apply",
+      "from": "approve",
+      "to": "apply",
+      "label": "승인",
+      "variant": "emphasis"
+    },
+    {
+      "id": "approve-answer",
+      "from": "approve",
+      "to": "answer",
+      "label": "거부",
+      "variant": "dashed",
+      "role": "branch"
+    },
+    {
+      "id": "draft-answer",
+      "from": "draft",
+      "to": "answer",
+      "label": "답변",
+      "variant": "default"
+    },
+    {
+      "id": "apply-answer",
+      "from": "apply",
+      "to": "answer",
+      "label": "완료",
+      "variant": "emphasis"
+    }
+  ]
+}

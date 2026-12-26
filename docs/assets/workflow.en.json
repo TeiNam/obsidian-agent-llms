@@ -1,0 +1,159 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "How a chat request flows",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "hidden"
+    },
+    "output": "out/workflow.en.html"
+  },
+  "lanes": [
+    {
+      "id": "you",
+      "label": "You"
+    },
+    {
+      "id": "ai",
+      "label": "AI model"
+    },
+    {
+      "id": "vault",
+      "label": "Your vault"
+    }
+  ],
+  "mainPath": [
+    "ask",
+    "decide",
+    "search",
+    "draft",
+    "approve",
+    "apply",
+    "answer"
+  ],
+  "nodes": [
+    {
+      "id": "ask",
+      "lane": "you",
+      "col": 0,
+      "type": "external",
+      "label": "Ask in the sidebar",
+      "sublabel": "question or task"
+    },
+    {
+      "id": "decide",
+      "lane": "ai",
+      "col": 0,
+      "type": "backend",
+      "label": "Decide what it needs",
+      "sublabel": "picks tools"
+    },
+    {
+      "id": "search",
+      "lane": "vault",
+      "col": 1,
+      "type": "database",
+      "label": "Search and read",
+      "sublabel": "meaning, words, links"
+    },
+    {
+      "id": "draft",
+      "lane": "ai",
+      "col": 1,
+      "type": "backend",
+      "label": "Write the result",
+      "sublabel": "answer or note edit"
+    },
+    {
+      "id": "approve",
+      "lane": "you",
+      "col": 2,
+      "type": "security",
+      "label": "Approve?",
+      "sublabel": "see the change first"
+    },
+    {
+      "id": "apply",
+      "lane": "vault",
+      "col": 2,
+      "type": "database",
+      "label": "Change the note",
+      "sublabel": "keeps an undo copy"
+    },
+    {
+      "id": "answer",
+      "lane": "you",
+      "col": 3,
+      "type": "external",
+      "label": "Read the answer",
+      "sublabel": "with note paths"
+    }
+  ],
+  "edges": [
+    {
+      "id": "ask-decide",
+      "from": "ask",
+      "to": "decide",
+      "variant": "emphasis"
+    },
+    {
+      "id": "decide-search",
+      "from": "decide",
+      "to": "search",
+      "label": "your notes",
+      "variant": "emphasis"
+    },
+    {
+      "id": "decide-draft",
+      "from": "decide",
+      "to": "draft",
+      "label": "general question",
+      "variant": "default"
+    },
+    {
+      "id": "search-draft",
+      "from": "search",
+      "to": "draft",
+      "label": "matches",
+      "variant": "emphasis"
+    },
+    {
+      "id": "draft-approve",
+      "from": "draft",
+      "to": "approve",
+      "label": "note change",
+      "variant": "security"
+    },
+    {
+      "id": "approve-apply",
+      "from": "approve",
+      "to": "apply",
+      "label": "approve",
+      "variant": "emphasis"
+    },
+    {
+      "id": "approve-answer",
+      "from": "approve",
+      "to": "answer",
+      "label": "deny",
+      "variant": "dashed",
+      "role": "branch"
+    },
+    {
+      "id": "draft-answer",
+      "from": "draft",
+      "to": "answer",
+      "label": "answer",
+      "variant": "default"
+    },
+    {
+      "id": "apply-answer",
+      "from": "apply",
+      "to": "answer",
+      "label": "done",
+      "variant": "emphasis"
+    }
+  ]
+}
